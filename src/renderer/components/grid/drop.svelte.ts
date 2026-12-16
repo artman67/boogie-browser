@@ -1,5 +1,5 @@
 // Drag and drop on the grid. Out: tiles start a drag of the selection. In: files and folders from
-// other apps are imported (a folder keeps its tree, as in Eagle), links are imported by URL, and
+// other apps are imported (a folder keeps its tree), links are imported by URL, and
 // our own tiles dropped inside a folder reorder it (manual order).
 import { api } from '../../lib/api';
 import { beginItemDrag, dragHasPayload, ownDragIds, readDrop } from '../../lib/dnd';

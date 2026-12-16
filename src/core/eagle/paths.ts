@@ -58,11 +58,11 @@ export function childPath(dir: string, fileName: string): string {
   return join(dir, fileName);
 }
 
-export function originalFileName(rec: Pick<EagleItemRecord, 'name' | 'ext'>): string {
+function originalFileName(rec: Pick<EagleItemRecord, 'name' | 'ext'>): string {
   return `${rec.name}.${rec.ext}`;
 }
 
-export function thumbnailFileName(rec: Pick<EagleItemRecord, 'name'>): string {
+function thumbnailFileName(rec: Pick<EagleItemRecord, 'name'>): string {
   return `${rec.name}_thumbnail.png`;
 }
 

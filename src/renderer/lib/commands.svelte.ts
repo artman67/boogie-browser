@@ -61,7 +61,7 @@ class Focus {
 export const focus = new Focus();
 
 /** The context for a key press right now. */
-export function liveContext(): CommandContext {
+function liveContext(): CommandContext {
   return { region: focus.region };
 }
 
@@ -80,11 +80,6 @@ export function enterMode(name: string, keeps: (c: Command) => boolean): () => v
   // Often called from an effect: reading the stack there must not make the effect depend on it.
   modes = [...untrack(() => modes), mode];
   return () => (modes = untrack(() => modes).filter((m) => m !== mode));
-}
-
-/** The full-window mode on top, if any ('triage', 'slideshow', 'viewer', 'dialog'). */
-export function topMode(): string | null {
-  return modes.at(-1)?.name ?? null;
 }
 
 function kept(c: Command): boolean {

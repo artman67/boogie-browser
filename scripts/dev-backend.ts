@@ -5,9 +5,8 @@
 // /__dev/files/<thumb|file|preview>/<library>/<item> (the desktop app's boogie:// URLs).
 //
 // Env (all optional):
-//   BOOGIE_DEV_LIBRARY=<path>  library to copy and open (default: the Art Archive template, or the
-//                              committed test fixture when the private templates are missing)
-//   BOOGIE_DEV_READONLY=1      open it read-only (the real banner, every write refused)
+//   BOOGIE_DEV_LIBRARY=<path>  library to copy and open (default: the big private sample library,
+//                              or the committed sample fixture on a clone without it)
 //   BOOGIE_DEV_REUSE=1         keep the copy and app data from the last run on this port
 // The copies, app data (BOOGIE_HOME) and the only writable root live in .tmp/dev/<port>/.
 import { execFileSync } from 'node:child_process';
@@ -18,12 +17,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin, ViteDevServer } from 'vite';
 import type { CoreHost } from '../src/core/contracts';
 import type { BoogieEventName } from '../src/shared/api';
+import { fixtureLibrary, privateLibrary } from '../test/libraries';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const TEMPLATES = join(ROOT, 'private/research/sandbox/templates');
-const FIXTURES = join(ROOT, 'test/fixtures/libraries');
 
-/** Every core event, forwarded to the page. The check fails the build if the contract gains one. */
+/** Every core event, forwarded to the page. The check fails the build if BoogieEvents gains one. */
 const EVENTS = [
   'library',
   'itemsChanged',
@@ -49,11 +47,6 @@ const revive = (_k: string, v: unknown) =>
   v && typeof v === 'object' && typeof (v as { $bytes?: unknown }).$bytes === 'string'
     ? new Uint8Array(Buffer.from((v as { $bytes: string }).$bytes, 'base64'))
     : v;
-
-function template(name: string): string {
-  const own = join(TEMPLATES, name);
-  return existsSync(own) ? own : join(FIXTURES, name);
-}
 
 /** A fresh copy of each library in `dir` (reflinked, so a 6 GB library copies in under a second). */
 function stage(dir: string, sources: string[], reuse: boolean): string[] {
@@ -81,14 +74,19 @@ export function devBackend(): Plugin {
       await g.__boogieDevHost?.close().catch(() => {});
       const port = server.config.server.port ?? 5200;
       const dir = join(ROOT, '.tmp', 'dev', String(port));
-      const main = resolve(process.env.BOOGIE_DEV_LIBRARY ?? template('art-archive.library'));
+      const sample = fixtureLibrary('sample');
+      const main = resolve(
+        process.env.BOOGIE_DEV_LIBRARY ?? privateLibrary('art-archive') ?? sample,
+      );
       // A second, small library so switching libraries can be tried.
-      const other = template('sample.library');
-      const sources = main === other ? [main] : [main, other];
-      const [mainCopy, ...otherCopies] = stage(dir, sources, process.env.BOOGIE_DEV_REUSE === '1');
+      const other = main === sample ? fixtureLibrary('pictures') : sample;
+      const [mainCopy, ...otherCopies] = stage(
+        dir,
+        [main, other],
+        process.env.BOOGIE_DEV_REUSE === '1',
+      );
 
       // Before the core loads: its write guard reads these once. Only the copy is writable.
-      // (The switch for protected places comes from this private home's settings.json: off.)
       const home = join(dir, 'home');
       process.env.BOOGIE_HOME = home;
       process.env.BOOGIE_WRITABLE_ROOTS = dir;
@@ -100,17 +98,14 @@ export function devBackend(): Plugin {
       const { createProtocolHandler } = await load('src/app/protocol.ts');
       const { urlsFromClipboardText } = await load('src/app/links.ts');
 
-      // Discovery must not read your real Eagle settings or ~/Dropbox.
-      const host: CoreHost = await createCoreHost({
-        discovery: { home, settingsFiles: [], dropboxDir: join(home, 'no-dropbox') },
-      });
+      // Discovery looks only in this private home, never in your real one.
+      const host: CoreHost = await createCoreHost({ discovery: { home } });
       g.__boogieDevHost = host;
       host.setPorts({ reason: 'Web dev server: no Eagle API or MCP' });
       for (const lib of [mainCopy, ...otherCopies]) await host.api.addLibrary(lib);
-      const readOnly = process.env.BOOGIE_DEV_READONLY === '1';
-      await host.api.openLibrary(mainCopy, readOnly ? { readOnly } : undefined);
+      await host.api.openLibrary(mainCopy);
       console.log(
-        `[dev] real core on ${mainCopy}${readOnly ? ' (read-only)' : ''}, ready in ${Math.round(performance.now() - t0)} ms`,
+        `[dev] real core on ${mainCopy}, ready in ${Math.round(performance.now() - t0)} ms`,
       );
 
       const clients = new Set<ServerResponse>();

@@ -1,6 +1,5 @@
 <script lang="ts">
-  // App shell: layout regions + startup. Owned by the orchestrator. Each region component is
-  // owned by one UI agent. Keep this file thin.
+  // App shell: layout regions + startup. Keep this file thin: each region is its own component.
   import { onMount, untrack } from 'svelte';
   import { api, on } from './lib/api';
   import { revealThing } from './lib/reveal';
@@ -24,6 +23,7 @@
   import Inspector from './components/inspector/Inspector.svelte';
   import StatusStrip from './components/status/StatusStrip.svelte';
   import Banner from './components/status/Banner.svelte';
+  import ToolsNotice from './components/status/ToolsNotice.svelte';
   import Toasts from './components/status/Toasts.svelte';
   import Viewer from './components/viewer/Viewer.svelte';
   import CommandPalette from './components/command/CommandPalette.svelte';
@@ -79,6 +79,7 @@
     <Toolbar />
     <PathBar />
     <Banner />
+    <ToolsNotice />
     <FilterBar />
     <div class="gridwrap"><Grid /></div>
   </main>

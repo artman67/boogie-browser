@@ -3,7 +3,7 @@
 // Shift+R rotate, the Ctrl zoom keys, Left/Right or A/D step), and the window's older single keys
 // (H, G, R, 1-9 and 0 for opacity) stay as shortcuts.
 
-export type RefAction =
+type RefAction =
   | 'close'
   | 'zoomIn'
   | 'zoomOut'

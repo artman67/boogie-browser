@@ -37,14 +37,12 @@ const ITEM_COLS = [
   'annotation',
   'comments',
   'is_deleted',
-  'deleted_time',
   'imported_at',
   'imported_at_str',
   'last_modified',
   'btime',
   'mtime',
   'duration',
-  'no_thumbnail',
   'no_preview',
   'tag_count',
   'folder_count',
@@ -98,10 +96,10 @@ export function prepare(db: Database.Database) {
     clearFolders: db.prepare('DELETE FROM folders'),
     clearClosure: db.prepare('DELETE FROM folder_closure'),
     insertFolderRow: db.prepare(
-      'INSERT INTO folders (id, parent_id, name, description, path, depth, position, auto_tags, order_by, sort_increase, locked) VALUES (@id, @parent_id, @name, @description, @path, @depth, @position, @auto_tags, @order_by, @sort_increase, @locked)',
+      'INSERT INTO folders (id, parent_id, name, description, path, order_by, sort_increase, locked) VALUES (@id, @parent_id, @name, @description, @path, @order_by, @sort_increase, @locked)',
     ),
     insertClosure: db.prepare(
-      'INSERT INTO folder_closure (ancestor_id, descendant_id, distance) VALUES (@ancestor_id, @descendant_id, @distance)',
+      'INSERT INTO folder_closure (ancestor_id, descendant_id) VALUES (@ancestor_id, @descendant_id)',
     ),
     folderText: db.prepare('SELECT id, name, description FROM folders').raw(),
     closurePairs: db.prepare('SELECT descendant_id, ancestor_id FROM folder_closure').raw(),
@@ -167,18 +165,18 @@ export function prepare(db: Database.Database) {
       .raw(),
 
     hashes: db.prepare(
-      'SELECT item_id AS id, size, md5, dhash, file_mtime AS fileMtime, computed_at AS computedAt FROM hashes',
+      'SELECT item_id AS id, size, md5, dhash, file_mtime AS fileMtime FROM hashes',
     ),
     hashesFor: db.prepare(
-      'SELECT item_id AS id, size, md5, dhash, file_mtime AS fileMtime, computed_at AS computedAt FROM hashes WHERE item_id IN (SELECT value FROM json_each(?))',
+      'SELECT item_id AS id, size, md5, dhash, file_mtime AS fileMtime FROM hashes WHERE item_id IN (SELECT value FROM json_each(?))',
     ),
     // Same size + mtime: the new hash adds to what we know. Different: the old hashes describe another file, drop them.
     setHash: db.prepare(
-      `INSERT INTO hashes (item_id, size, file_mtime, md5, dhash, computed_at) VALUES (@id, @size, @fileMtime, @md5, @dhash, @now)
+      `INSERT INTO hashes (item_id, size, file_mtime, md5, dhash) VALUES (@id, @size, @fileMtime, @md5, @dhash)
        ON CONFLICT(item_id) DO UPDATE SET
          md5 = CASE WHEN size = excluded.size AND file_mtime = excluded.file_mtime THEN coalesce(excluded.md5, md5) ELSE excluded.md5 END,
          dhash = CASE WHEN size = excluded.size AND file_mtime = excluded.file_mtime THEN coalesce(excluded.dhash, dhash) ELSE excluded.dhash END,
-         size = excluded.size, file_mtime = excluded.file_mtime, computed_at = excluded.computed_at`,
+         size = excluded.size, file_mtime = excluded.file_mtime`,
     ),
     deleteHashes: db.prepare(
       'DELETE FROM hashes WHERE item_id IN (SELECT value FROM json_each(?))',

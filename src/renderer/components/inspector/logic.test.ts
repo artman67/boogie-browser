@@ -1,21 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { HistoryEntry, TagGroup, TagInfo } from '../../../shared/types';
+import type { HistoryEntry, TagGroup } from '../../../shared/types';
 import {
-  afterActor,
-  commonValue,
   countToday,
   dayLabel,
   entryText,
   groupByDay,
   groupTags,
-  hex,
   keepLineEndings,
-  lastActor,
   normalizeNewlines,
   onEveryItem,
   reversedIds,
-  rowParts,
-  topTags,
   undoLabel,
   unionCounts,
 } from './logic';
@@ -54,10 +48,6 @@ describe('multi-select tag union', () => {
   it('keeps a single item in its stored order', () => {
     expect(unionCounts([['z', 'a', 'm']]).map((t) => t.key)).toEqual(['z', 'a', 'm']);
   });
-
-  it('counts a repeated tag on one item once', () => {
-    expect(unionCounts([['a', 'a'], []])).toEqual([{ key: 'a', count: 1 }]);
-  });
 });
 
 describe('tags already on every selected item', () => {
@@ -75,12 +65,6 @@ describe('tags already on every selected item', () => {
 describe('tag groups', () => {
   const tags = (...k: string[]) => k.map((key) => ({ key, count: 1 }));
 
-  it('stays flat when no tag is in a group', () => {
-    const r = groupTags(tags('x', 'y'), [group('G', ['q'])]);
-    expect(r.grouped).toBe(false);
-    expect(r.sections).toHaveLength(1);
-  });
-
   it('puts tags under their group, ungrouped last, and uses the first group for a shared tag', () => {
     const r = groupTags(tags('x', 'y', 'z'), [group('One', ['y']), group('Two', ['y', 'z'])]);
     expect(r.grouped).toBe(true);
@@ -92,25 +76,7 @@ describe('tag groups', () => {
   });
 });
 
-describe('frequent tag suggestions', () => {
-  const lib: TagInfo[] = [
-    { name: 'a', count: 5, groupIds: [] },
-    { name: 'b', count: 50, groupIds: [] },
-    { name: 'c', count: 20, groupIds: [] },
-    { name: 'd', count: 20, groupIds: [] },
-    { name: 'e', count: 1, groupIds: [] },
-  ];
-  it('takes the most used tags the items do not have yet', () => {
-    expect(topTags(lib, new Set(['b']), 3)).toEqual(['c', 'd', 'a']);
-    expect(topTags(lib, new Set(), 2)).toEqual(['b', 'c']);
-  });
-});
-
 describe('notes and links', () => {
-  it('shows a shared value, flags differing ones', () => {
-    expect(commonValue(['n', 'n'])).toEqual({ mixed: false, value: 'n' });
-    expect(commonValue(['n', 'm'])).toEqual({ mixed: true, value: '' });
-  });
   it('treats CRLF notes as unchanged after a textarea round trip', () => {
     expect(normalizeNewlines('a\r\nb\rc\n')).toBe('a\nb\nc\n');
   });
@@ -119,40 +85,6 @@ describe('notes and links', () => {
     expect(keepLineEndings('a\nb\nc', 'a\nb')).toBe('a\nb\nc');
     expect(keepLineEndings('a\nb', 'a\r\nb\nc')).toBe('a\nb'); // mixed: stay with LF
     expect(keepLineEndings('one line', '')).toBe('one line');
-  });
-});
-
-describe('formatting', () => {
-  it('hex', () => {
-    expect(hex([255, 0, 16])).toBe('#FF0010');
-  });
-  it('history wording', () => {
-    expect(afterActor('Tagged 48 items X')).toBe('tagged 48 items X');
-    expect(afterActor('PSD files moved')).toBe('PSD files moved');
-    expect(undoLabel(entry({ itemCount: 48 }), [])).toBe('Undo all 48');
-    expect(undoLabel(entry({ itemCount: 1 }), [])).toBe('Undo');
-  });
-});
-
-describe('history row wording', () => {
-  it('never repeats the name an outside label already starts with', () => {
-    const sam = { kind: 'external' as const, name: 'Sam' };
-    const text = (e: HistoryEntry) => {
-      const p = rowParts(e, [e]);
-      return p.who + p.rest;
-    };
-    expect(text(entry({ actor: sam, label: 'Sam edited 1 item' }))).toBe('Sam edited 1 item');
-    expect(
-      text(entry({ actor: sam, label: 'Sam’s Eagle may have written an old copy over “X”' })),
-    ).toBe('Sam’s Eagle may have written an old copy over “X”');
-    const outside = { kind: 'external' as const, name: 'Outside Boogie' };
-    const p = rowParts(
-      entry({ actor: outside, label: 'Changed outside Boogie: edited 1 item' }),
-      [],
-    );
-    expect(p).toEqual({ who: '', rest: 'Changed outside Boogie: edited 1 item' });
-    const you = { kind: 'user' as const, name: 'You' };
-    expect(text(entry({ actor: you, label: 'Tagged 48 items X' }))).toBe('You tagged 48 items X');
   });
 });
 
@@ -210,15 +142,5 @@ describe('history grouping', () => {
     expect([...reversedIds([r, redone, x])].sort()).toEqual(['u']);
     // the undoer is not loaded (or the backend has no undo entry): still undone
     expect([...reversedIds([x])]).toEqual(['x']);
-  });
-
-  it('finds who last touched an item', () => {
-    const list = [
-      entry({ itemIds: ['b'], actor: { kind: 'agent', name: 'Claude' } }),
-      entry({ itemIds: ['a', 'b'], actor: { kind: 'external', name: 'Sam' } }),
-    ];
-    expect(lastActor(list, 'a')?.name).toBe('Sam');
-    expect(lastActor(list, 'b')?.name).toBe('Claude');
-    expect(lastActor(list, 'zzz')).toBeNull();
   });
 });

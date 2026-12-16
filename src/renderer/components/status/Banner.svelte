@@ -6,25 +6,18 @@
   import Lock from '@lucide/svelte/icons/lock';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import { api } from '../../lib/api';
-  import { quoted } from '../../lib/format';
   import { library } from '../../lib/stores/library.svelte';
   import { errorText } from '../../lib/edit';
   import { ui } from '../../lib/stores/ui.svelte';
-  import { PROTECTED_WRITES } from '../dialogs/settings';
   import { offlineWarning } from './strip';
 
   const st = $derived(library.state);
   const reason = $derived(
     st?.readOnly ? (st.readOnlyReason ?? 'This library is read-only.') : null,
   );
-  // Why it's read-only, as the core says it in code: 'guard' (not in the editable places yet) and
-  // 'protected' (allowed, but in Dropbox or on a drive, which has its own switch in Settings) can
-  // both be allowed from here.
+  // Why it's read-only, as the core says it in code. Only Eagle being open here goes away by
+  // itself, so only that gets a "Check again"; the user's own tick is changed in Libraries.
   const kind = $derived(st?.readOnly ? (st.readOnlyKind ?? null) : null);
-  const eagleHere = $derived(
-    !!st && !!library.status?.eagle.running && library.status.eagle.openLibraryPath === st.ref.path,
-  );
   // Present only while Boogie's background writes keep failing (older cores never send it).
   const writeProblem = $derived(
     typeof library.status?.writeProblem === 'string' ? library.status.writeProblem.trim() : '',
@@ -61,71 +54,14 @@
       busy = false;
     }
   }
-
-  async function allowEditing(): Promise<void> {
-    if (!st) return;
-    const { path, name } = st.ref;
-    const { ok } = await ui.confirmWith(
-      'Allow editing this library?',
-      `Boogie will change the real files in ${quoted(name)}. If it lives in Dropbox, your partner will see your changes in their Eagle. Every change can be undone from History.`,
-      { confirmLabel: 'Allow editing' },
-    );
-    if (!ok) return;
-    busy = true;
-    try {
-      const roots = library.settings?.writableRoots ?? (await api.getSettings()).writableRoots;
-      if (!roots.includes(path)) await library.updateSettings({ writableRoots: [...roots, path] });
-      await library.open(path);
-      // In Dropbox or on a drive, the folder alone isn't enough: ask for that switch next.
-      if (library.state?.readOnlyKind === 'protected') await allowProtected();
-      else tellResult(name);
-    } catch (e) {
-      ui.toast(`Couldn’t turn editing on. ${errorText(e)}`, { kind: 'error' });
-    } finally {
-      busy = false;
-    }
-  }
-
-  /** The Settings switch for Dropbox and external drives, with the same question Settings asks. */
-  async function allowProtected(): Promise<void> {
-    if (!st) return;
-    const { name } = st.ref;
-    const { confirmTitle, confirmBody, confirmLabel } = PROTECTED_WRITES;
-    if (!(await ui.confirm(confirmTitle, confirmBody, confirmLabel))) return;
-    busy = true;
-    try {
-      await library.updateSettings({ allowProtectedWrites: true });
-      // The core reopened the library for editing while saving; take its answer now rather than
-      // wait for the 'library' event.
-      const now = await api.getLibraryState();
-      if (now) library.state = now;
-      tellResult(name);
-    } catch (e) {
-      ui.toast(`Couldn’t turn editing on. ${errorText(e)}`, { kind: 'error' });
-    } finally {
-      busy = false;
-    }
-  }
-
-  function tellResult(name: string): void {
-    if (!library.readOnly) ui.toast(`Editing is on for ${quoted(name)}`, { kind: 'ok' });
-    else
-      ui.toast(`Still read-only. ${library.state?.readOnlyReason ?? ''}`.trim(), { kind: 'warn' });
-  }
 </script>
 
 {#if reason}
   <div class="bar warn" role="status">
     <Lock size={14} />
     <span class="msg">{reason}</span>
-    {#if kind === 'guard'}
-      <button class="act" disabled={busy} onclick={allowEditing}>Allow editing…</button>
-    {:else if kind === 'protected'}
-      <button class="act" disabled={busy} onclick={allowProtected}>Allow editing…</button>
-    {:else if kind === 'eagle' || eagleHere}
+    {#if kind === 'eagle'}
       <button class="act" disabled={busy} onclick={reopen}>Check again</button>
-    {:else if kind === 'user'}
-      <button class="act" disabled={busy} onclick={reopen}>Open for editing</button>
     {/if}
   </div>
 {/if}

@@ -1,7 +1,7 @@
 // "Skipped" lines of a MutationResult: which ids an action left alone, and why. `kind` lets the UI
 // tell "already that way" (no warning) from a real problem without matching the reason's words.
 import type { MutationResult } from '../../shared/types';
-import { isItemId } from './group';
+import { isItemId } from '../eagle/ids';
 import type { Touch } from './types';
 
 export type Skip = MutationResult['skipped'][number];

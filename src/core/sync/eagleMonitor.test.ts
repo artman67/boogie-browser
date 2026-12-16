@@ -7,14 +7,11 @@ import { SCRATCH } from './testUtil';
 
 describe('wineToPosix', () => {
   it.each([
-    [
-      'Z:\\home\\user\\Dropbox\\Course Library.library',
-      '/home/user/Dropbox/Course Library.library',
-    ],
+    ['Z:\\home\\user\\Pictures\\Sketch Book.library', '/home/user/Pictures/Sketch Book.library'],
     ['z:/home/user/x.library', '/home/user/x.library'],
     [
-      'Z:\\run\\media\\user\\Drive\\Eagle Libraries\\Master Art Library.library',
-      '/run/media/user/Drive/Eagle Libraries/Master Art Library.library',
+      'Z:\\run\\media\\user\\Drive\\Libraries\\Big Library.library',
+      '/run/media/user/Drive/Libraries/Big Library.library',
     ],
     ['Z:\\home\\user\\x.library\\', '/home/user/x.library'],
     ['Z:\\', '/'],
@@ -140,8 +137,8 @@ describe('createEagleMonitor', () => {
         status: 'success',
         data: {
           library: {
-            path: 'Z:\\home\\user\\Dropbox\\Course Library.library',
-            name: 'Course Library',
+            path: 'Z:\\home\\user\\Pictures\\Sketch Book.library',
+            name: 'Sketch Book',
           },
         },
       },
@@ -153,7 +150,7 @@ describe('createEagleMonitor', () => {
     });
     expect(await m.check()).toEqual({
       running: true,
-      openLibraryPath: '/home/user/Dropbox/Course Library.library',
+      openLibraryPath: '/home/user/Pictures/Sketch Book.library',
     });
   });
 
@@ -161,11 +158,11 @@ describe('createEagleMonitor', () => {
     const procDir = fakeProc('fallback', [EAGLE]);
     const users = fakeBottle(
       'fallback',
-      'Z:\\run\\media\\user\\Drive\\Eagle Libraries\\Master Art Library.library',
+      'Z:\\run\\media\\user\\Drive\\Libraries\\Big Library.library',
     );
     const want = {
       running: true,
-      openLibraryPath: '/run/media/user/Drive/Eagle Libraries/Master Art Library.library',
+      openLibraryPath: '/run/media/user/Drive/Libraries/Big Library.library',
     };
     // nothing listening
     expect(

@@ -9,12 +9,12 @@ import { view } from '../stores/view.svelte';
 const ZOOM_STEP = 20;
 
 /** Ctrl+K: toggles the palette. Ctrl+F: opens it with the current keywords ready to edit. */
-export function toggleCommandBar(): void {
+function toggleCommandBar(): void {
   if (ui.overlay?.kind === 'command') ui.closeOverlay();
   else ui.openOverlay('command');
 }
 
-export function openSearch(): void {
+function openSearch(): void {
   ui.openOverlay('command', { text: view.filter.keywords ?? '' });
 }
 

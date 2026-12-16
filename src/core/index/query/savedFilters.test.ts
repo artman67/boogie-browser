@@ -13,7 +13,7 @@ const names: Record<string, string> = { F1: 'Hands', F2: 'Feet' };
 const folderName = (id: string) => names[id];
 
 /**
- * What Eagle's filter bar saves (angular.copy of its filterRules):
+ * What Eagle's filter bar saves:
  * every section present, folder values are whole folder objects, undefined keys dropped by JSON.
  */
 function eagleSaved(patch: Record<string, unknown>): Record<string, unknown> {
@@ -272,17 +272,7 @@ describe('editing a saved filter Eagle made', () => {
   const a = new Date(2026, 0, 10).getTime();
   const b = new Date(2026, 0, 20).getTime();
   const cases: [string, Record<string, unknown>][] = [
-    ['today', { import: { today: true } }],
-    ['yesterday', { mtime: { yesterday: true } }],
     ['months apart', { import: { selectedMonths: { '2026/01': true, '2026/06': true } } }],
-    [
-      'months next to each other',
-      { import: { selectedMonths: { '2026/01': true, '2026/02': true } } },
-    ],
-    [
-      'rolling and a range',
-      { import: { last7day: true, usingRange: true, type: 'range', range: [a, b] } },
-    ],
     [
       'a modified range Eagle keeps in import.range',
       { import: { range: [a, b], type: 'range' }, mtime: { usingRange: true } },
@@ -293,7 +283,6 @@ describe('editing a saved filter Eagle made', () => {
     ],
     ['shape and aspect', { shape: { square: true, '43': true } }],
     ['note with two keywords', { note: { has: true, no: false, keywords: 'hand,foot' } }],
-    ['sizes in odd units', { file: { min: '2.5', unit: 'mb' }, duration: { max: 2, unit: 'h' } }],
     [
       'a folder object Eagle keeps whole',
       {

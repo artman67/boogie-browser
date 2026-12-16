@@ -1,8 +1,7 @@
 -- Boogie Browser per-library index. One SQLite file per library at
 -- ~/.cache/boogie-browser/index/<libraryId>.sqlite. Disposable: rebuilt from the library's
--- JSON files at any time. Owned by the orchestrator; index agent implements load/migrate,
--- query agent reads it. Bump schema_version in `meta` when this changes: the index is rebuilt,
--- unless libraryIndex.ts has a migration from the old version (3 -> 4 has one).
+-- JSON files at any time. Bump schema_version in `meta` when this changes: the index is rebuilt,
+-- unless open.ts has a migration from the old version.
 
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
@@ -12,7 +11,7 @@ CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 ) WITHOUT ROWID;
--- keys: schema_version ('5'), library_path, root_modification_time, root_text (last root JSON),
+-- keys: schema_version ('6'), library_path, root_modification_time, root_text (last root JSON),
 --       last_full_scan (ms), mtime_json_text_hash, unreadable, images_dir_stamp (skip listing
 --       images/ when unchanged), verify_stamp (service/storage: when the stat pass last ran)
 
@@ -29,14 +28,12 @@ CREATE TABLE IF NOT EXISTS items (
   annotation       TEXT NOT NULL DEFAULT '',
   comments         TEXT NOT NULL DEFAULT '',     -- region/timecode comment texts, one per line
   is_deleted       INTEGER NOT NULL DEFAULT 0,
-  deleted_time     INTEGER,
   imported_at      REAL NOT NULL,               -- Number(modificationTime)
   imported_at_str  TEXT NOT NULL,               -- String(modificationTime): MANUAL-order fallback key
   last_modified    INTEGER NOT NULL DEFAULT 0,
   btime            INTEGER NOT NULL DEFAULT 0,
   mtime            INTEGER NOT NULL DEFAULT 0,
   duration         REAL,
-  no_thumbnail     INTEGER NOT NULL DEFAULT 0,
   no_preview       INTEGER NOT NULL DEFAULT 0,
   tag_count        INTEGER NOT NULL DEFAULT 0,
   folder_count     INTEGER NOT NULL DEFAULT 0,  -- counts only folder ids that exist in the tree
@@ -76,18 +73,14 @@ CREATE TABLE IF NOT EXISTS folders (
   name        TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   path        TEXT NOT NULL,                     -- "Parent / Child" for display and fuzzy search
-  depth       INTEGER NOT NULL,
-  position    INTEGER NOT NULL,                  -- index among siblings
-  auto_tags   TEXT NOT NULL DEFAULT '[]',        -- own tags JSON
   order_by    TEXT,
   sort_increase INTEGER,
   locked      INTEGER NOT NULL DEFAULT 0         -- has a password: Eagle hides its items (and its subfolders') while locked
 ) WITHOUT ROWID;
--- Ancestor closure (includes self at distance 0) for "show subfolder contents".
+-- Ancestor closure (includes self) for "show subfolder contents".
 CREATE TABLE IF NOT EXISTS folder_closure (
   ancestor_id   TEXT NOT NULL,
   descendant_id TEXT NOT NULL,
-  distance      INTEGER NOT NULL,
   PRIMARY KEY (ancestor_id, descendant_id)
 ) WITHOUT ROWID;
 
@@ -126,6 +119,5 @@ CREATE TABLE IF NOT EXISTS hashes (
   size       INTEGER NOT NULL,
   file_mtime INTEGER NOT NULL,
   md5        TEXT,
-  dhash      TEXT,                               -- 16 hex chars (64-bit)
-  computed_at INTEGER NOT NULL
+  dhash      TEXT                                -- 16 hex chars (64-bit)
 ) WITHOUT ROWID;

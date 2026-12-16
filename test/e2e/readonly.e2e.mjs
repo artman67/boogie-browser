@@ -1,27 +1,32 @@
-// Read-only libraries in the real app: a library outside the places Boogie may edit opens
-// read-only with a banner; every way of changing it is refused with a reason and nothing on disk
-// changes; browsing still works; "Allow editing…" turns editing on; "Open read-only" from the
-// Libraries dialog works too. A library in a Dropbox folder stays read-only until the Settings
-// switch for Dropbox and external drives is turned on (toolbar button, confirmation), and goes
-// back when it's turned off.
+// Editing and read-only in the real app. A fresh profile creates its first library and edits it
+// with nothing to switch on first. A library the user ticks "Read-only" (its menu in Libraries)
+// refuses every edit with the reason, changes nothing on disk, stays read-only after a restart,
+// and edits again once unticked.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe } from 'node:test';
 import {
-  ROOT,
   WORK,
   freshLibrary,
   itemMeta,
   launch,
   makeFixtures,
-  readJson,
+  rootMeta,
   sleep,
   until,
   withShots,
 } from './lib/harness.mjs';
-import { dropFiles, menu, nav, tile, tileIds, waitCount, waitToast } from './lib/ui.mjs';
+import {
+  dropFiles,
+  menu,
+  nav,
+  stubOpenDialog,
+  tile,
+  tileIds,
+  waitCount,
+  waitToast,
+} from './lib/ui.mjs';
 
 /** Every file under a folder with its size and mtime, to prove nothing was touched. */
 function snapshot(dir) {
@@ -40,36 +45,76 @@ function snapshot(dir) {
   return out;
 }
 
-describe('read-only libraries', () => {
+describe('a fresh profile', () => {
+  let ctx;
+  const it = withShots(() => ctx);
+  const parent = join(WORK, 'first-run');
+
+  before(async () => {
+    rmSync(parent, { recursive: true, force: true }); // only ever WORK/first-run
+    mkdirSync(join(parent, 'home'), { recursive: true });
+    // An empty HOME too, so first-run discovery finds nothing of yours.
+    ctx = await launch({ name: 'first-run', env: { HOME: join(parent, 'home') } });
+  });
+  after(() => ctx?.close());
+
+  it('creates its first library and adds a folder to it', async () => {
+    const { win, app } = ctx;
+    const dlg = win.locator('.dg-panel');
+    await dlg.waitFor();
+    await dlg.getByRole('button', { name: 'Create new library…' }).click();
+    await dlg.locator('#nl-name').fill('First');
+    await stubOpenDialog(app, [parent]);
+    await dlg.getByRole('button', { name: 'Choose…' }).click();
+    await until(async () => (await dlg.innerText()).includes('First.library'), 'the location');
+    await dlg.getByRole('button', { name: 'Create library' }).click();
+    await win.waitForSelector('.dg-scrim', { state: 'detached' });
+
+    const st = await ctx.call('getLibraryState');
+    assert.equal(st.readOnly, false, st.readOnlyReason);
+    assert.equal(await win.locator('.bar.warn').count(), 0, 'a read-only banner on a new library');
+    await ctx.call('createFolder', 'Sketches', null);
+    const lib = join(parent, 'First.library');
+    await until(
+      () => rootMeta(lib).folders.some((f) => f.name === 'Sketches'),
+      'the folder on disk',
+    );
+  });
+});
+
+describe('the read-only tick', () => {
   let ctx;
   let lib;
   let before0;
   const it = withShots(() => ctx);
-  // Only WORK/editable is writable in this run; the library lives next to it, outside.
-  const editable = join(WORK, 'editable');
 
   before(async () => {
     makeFixtures();
     lib = freshLibrary('readonly');
-    before0 = snapshot(lib);
-    ctx = await launch({
-      name: 'readonly',
-      open: lib,
-      settings: { writableRoots: [editable] },
-      env: { BOOGIE_WRITABLE_ROOTS: editable },
-    });
+    ctx = await launch({ name: 'readonly', open: lib });
   });
   after(() => ctx?.close());
 
-  it('opens read-only with a banner and says so in the sidebar', async () => {
+  it('opens editable; ticking "Read-only" in Libraries makes it read-only with a quiet banner', async () => {
     const { win } = ctx;
-    const st = await ctx.call('getLibraryState');
-    assert.equal(st.readOnly, true);
-    assert.equal(st.readOnlyKind, 'guard');
+    assert.equal((await ctx.call('getLibraryState')).readOnly, false);
+    await win.locator('button.lib').click();
+    await menu(win, 'Manage libraries');
+    const dlg = win.locator('.dg-panel');
+    await dlg.getByRole('button', { name: 'More for readonly' }).click();
+    await menu(win, 'Read-only');
+    await until(
+      async () => (await ctx.call('getLibraryState'))?.readOnlyKind === 'user',
+      'user read-only',
+    );
+    await until(async () => (await dlg.innerText()).includes('Read-only'), 'the row badge');
+    await win.keyboard.press('Escape');
     const banner = win.locator('.bar.warn');
-    assert.match(await banner.innerText(), /Editing is off/);
-    assert.ok(await banner.getByRole('button', { name: 'Allow editing…' }).count());
+    await until(async () => (await banner.count()) === 1, 'the banner');
+    assert.match(await banner.innerText(), /You set this library to read-only in Libraries/);
+    assert.equal(await banner.getByRole('button').count(), 0, 'the banner offers a button');
     assert.match(await win.locator('.lib .sub').innerText(), /Read-only/);
+    before0 = snapshot(lib);
   });
 
   it('refuses every kind of edit with the reason, and browsing still works', async () => {
@@ -109,143 +154,24 @@ describe('read-only libraries', () => {
     assert.deepEqual(snapshot(lib), before0, 'a file in the read-only library changed');
   });
 
-  it('"Allow editing…" adds the library to the editable places and reopens it for editing', async () => {
+  it('is still read-only after a restart, and unticking makes it editable', async () => {
+    await ctx.close();
+    ctx = await launch({ name: 'readonly', keepHome: true });
     const { win } = ctx;
-    await win.locator('.bar.warn').getByRole('button', { name: 'Allow editing…' }).click();
-    await win.locator('.dg-panel').getByRole('button', { name: 'Allow editing' }).click();
-    await until(async () => (await ctx.call('getLibraryState')).readOnly === false, 'editable');
-    await until(async () => !(await win.locator('.bar.warn').count()), 'the banner to go');
-    const settings = await ctx.call('getSettings');
-    assert.ok(
-      settings.writableRoots.some((r) => lib.startsWith(r)),
-      JSON.stringify(settings.writableRoots),
-    );
-  });
-
-  it('"Open read-only" from the Libraries dialog, then "Open for editing"', async () => {
-    const { win } = ctx;
-    await win.locator('button.lib').click();
-    await menu(win, 'Manage libraries');
-    const dlg = win.locator('.dg-panel');
-    await dlg.getByRole('button', { name: 'More for readonly' }).click();
-    await menu(win, 'Open read-only');
     await until(
       async () => (await ctx.call('getLibraryState'))?.readOnlyKind === 'user',
-      'user read-only',
+      'read-only after the restart',
+      20_000,
     );
-    const banner = win.locator('.bar.warn');
-    assert.match(await banner.innerText(), /You opened it for viewing only/);
-    await banner.getByRole('button', { name: 'Open for editing' }).click();
-    await until(
-      async () => (await ctx.call('getLibraryState')).readOnly === false,
-      'editable again',
-    );
-  });
-});
-
-describe('libraries in Dropbox and on drives', () => {
-  let ctx;
-  let lib;
-  const it = withShots(() => ctx);
-  // Its own folder with Dropbox's marker file, so no other test's library counts as Dropbox.
-  const dropboxDir = join(WORK, 'protected');
-
-  before(async () => {
-    rmSync(dropboxDir, { recursive: true, force: true }); // only ever WORK/protected
-    mkdirSync(dropboxDir, { recursive: true });
-    writeFileSync(join(dropboxDir, '.dropbox'), '{}');
-    lib = join(dropboxDir, 'shared.library');
-    execFileSync('cp', [
-      '-a',
-      '--reflink=auto',
-      join(ROOT, 'private/research/sandbox/templates/sample.library'),
-      lib,
-    ]);
-    // Allowed as an editable place, but no environment root covers it (the last test takes it out).
-    ctx = await launch({
-      name: 'protected',
-      open: lib,
-      settings: { writableRoots: [dropboxDir] },
-      env: { BOOGIE_WRITABLE_ROOTS: join(WORK, 'editable') },
-    });
-  });
-  after(() => ctx?.close());
-
-  it('the Settings button, then the switch with its confirmation, makes it editable at once', async () => {
-    const { win } = ctx;
-    assert.equal((await ctx.call('getLibraryState')).readOnlyKind, 'protected');
-    assert.match(await win.locator('.bar.warn').innerText(), /Dropbox and on external drives/);
-
-    await win.locator('.tb').getByRole('button', { name: 'Settings' }).click();
-    const dlg = win.locator('.dg-panel');
-    const box = dlg
-      .locator('label.dg-check', { hasText: 'Allow editing libraries in Dropbox' })
-      .locator('input');
-    await box.click();
-    // Nothing changes until the question is answered.
-    const ask = dlg.locator('.ask');
-    assert.match(await ask.innerText(), /Allow editing in Dropbox and on drives\?/);
-    assert.equal(await box.isChecked(), false);
-    assert.equal((await ctx.call('getSettings')).allowProtectedWrites, false);
-    await ask.getByRole('button', { name: 'Allow editing' }).click();
-
-    await until(async () => (await ctx.call('getLibraryState')).readOnly === false, 'editable');
-    assert.equal(await box.isChecked(), true);
-    assert.equal(readJson(join(ctx.home, 'config/settings.json')).allowProtectedWrites, true);
-    await dlg.getByRole('button', { name: 'Done' }).click();
+    await win.locator('button.lib').click();
+    await menu(win, 'Manage libraries');
+    await win.locator('.dg-panel').getByRole('button', { name: 'More for readonly' }).click();
+    await menu(win, 'Read-only');
+    await until(async () => (await ctx.call('getLibraryState'))?.readOnly === false, 'editable');
+    await win.keyboard.press('Escape');
     await until(async () => !(await win.locator('.bar.warn').count()), 'the banner to go');
-    // A real edit lands on disk.
     const [id] = (await ctx.call('query', { scope: { kind: 'all' }, filter: {}, sort: null })).ids;
     await ctx.call('updateItems', [id], { star: 4 });
     await until(() => itemMeta(lib, id).star === 4, 'the rating on disk');
-  });
-
-  it('turning it off needs no question and makes it read-only again; the banner turns it back on', async () => {
-    const { win } = ctx;
-    await win.locator('.scroller').focus();
-    await win.keyboard.press('Control+,');
-    const box = win
-      .locator('.dg-panel label.dg-check', { hasText: 'Allow editing libraries in Dropbox' })
-      .locator('input');
-    await box.uncheck();
-    await until(
-      async () => (await ctx.call('getLibraryState')).readOnlyKind === 'protected',
-      'read-only again',
-    );
-    await win.keyboard.press('Escape');
-    const banner = win.locator('.bar.warn');
-    await until(async () => (await banner.count()) === 1, 'the banner');
-
-    await banner.getByRole('button', { name: 'Allow editing…' }).click();
-    await win.locator('.dg-panel').getByRole('button', { name: 'Allow editing' }).click();
-    await until(async () => (await ctx.call('getLibraryState')).readOnly === false, 'editable');
-    await until(async () => !(await banner.count()), 'the banner to go');
-    assert.equal((await ctx.call('getSettings')).allowProtectedWrites, true);
-  });
-
-  it('a Dropbox library not allowed yet: "Allow editing…" asks for the folder, then for Dropbox', async () => {
-    const { win } = ctx;
-    await ctx.call('setSettings', { writableRoots: [], allowProtectedWrites: false });
-    const banner = win.locator('.bar.warn');
-    await until(
-      async () => /Editing is off for this library/.test(await banner.innerText()),
-      'guard',
-    );
-    await banner.getByRole('button', { name: 'Allow editing…' }).click();
-    const dlg = win.locator('.dg-panel');
-    assert.match(await dlg.innerText(), /Allow editing this library\?/);
-    await dlg.getByRole('button', { name: 'Allow editing' }).click();
-    await until(
-      async () => /Allow editing in Dropbox and on drives\?/.test(await dlg.innerText()),
-      'the second question',
-    );
-    await dlg.getByRole('button', { name: 'Allow editing' }).click();
-    await until(async () => (await ctx.call('getLibraryState')).readOnly === false, 'editable');
-    const settings = await ctx.call('getSettings');
-    assert.equal(settings.allowProtectedWrites, true);
-    assert.ok(
-      settings.writableRoots.some((r) => lib.startsWith(r)),
-      JSON.stringify(settings),
-    );
   });
 });

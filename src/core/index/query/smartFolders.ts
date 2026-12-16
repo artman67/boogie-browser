@@ -19,7 +19,7 @@ import { FALSE, TRUE, frag, joinFrags, not, placeholders, type SqlFrag } from '.
 
 const DAY = 86_400_000;
 
-// Type groups from Eagle's own config (facts about which extensions belong together).
+// Type groups: the extensions each of Eagle's type names stands for in a rule.
 // prettier-ignore
 export const VIDEO_EXTS = ['ts', '3gp', '360', 'afx', 'vap', 'eva', 'mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi', 'wmv', 'mpg', 'mts', 'flv', 'm2ts', 'f4v'];
 export const AUDIO_EXTS = ['mp3', 'wav', 'flac', 'ogg', 'aac', 'm4a'];
@@ -117,15 +117,15 @@ export function evaluateSmartFolder(
   if (rec.isDeleted) return false;
   if ((folder.conditions ?? []).length === 0) {
     // Opened directly, a group shows the union of its children. Each child is judged on its own
-    // conditions plus its ancestors' (Eagle's existInSmartFilter), so a group nested inside a group
-    // has no conditions and passes everything its ancestors pass. That is Eagle's behavior; we copy it.
+    // conditions plus its ancestors', so a group nested inside a group has no conditions and passes
+    // everything its ancestors pass. Eagle counts it the same way, so the counts match.
     const chain = [...ancestors, folder];
     return (folder.children ?? []).some((child) => passes(child, chain, rec, ctx));
   }
   return passes(folder, ancestors, rec, ctx);
 }
 
-/** Eagle's existInSmartFilter: this folder's conditions, then every ancestor's. A throwing rule = not in the folder. */
+/** This folder's conditions, then every ancestor's. A throwing rule = not in the folder. */
 function passes(
   node: EagleSmartFolderRecord,
   ancestors: EagleSmartFolderRecord[],
@@ -138,12 +138,12 @@ function passes(
       ancestors.every((a) => matchesConditions(a.conditions ?? [], rec, ctx))
     );
   } catch {
-    return false; // Eagle's catch around existInSmartFilter: one bad rule = not in the folder
+    return false; // one bad rule = not in the folder, as in Eagle's counts
   }
 }
 
 /** All conditions of one folder, joined by AND. */
-export function matchesConditions(
+function matchesConditions(
   conditions: SmartCondition[],
   rec: EagleItemRecord,
   ctx: EvalContext = {},
@@ -157,7 +157,9 @@ function conditionMatches(c: SmartCondition, rec: EagleItemRecord, ctx: EvalCont
   if (rules.length === 0) ok = true;
   else if (c.match === 'OR') ok = rules.some((r) => ruleMatches(r, rec, ctx));
   else if (c.match === 'AND') ok = rules.every((r) => ruleMatches(r, rec, ctx));
-  else ok = rules.map((r) => ruleMatches(r, rec, ctx)).every(Boolean); // missing or odd: AND, but Eagle never exits early
+  // A missing or odd match is AND over every rule, so a broken rule empties the folder even after
+  // an earlier rule failed (that matters when the condition is negated). Eagle lists the same.
+  else ok = rules.map((r) => ruleMatches(r, rec, ctx)).every(Boolean);
   return ok !== (c.boolean === 'FALSE'); // XOR: FALSE negates the whole condition
 }
 
@@ -385,7 +387,7 @@ function setRule(list: unknown, rule: SmartRule, isTags: boolean): boolean {
       if (isTags && vals.length === 0) return false; // for folders an empty list matches everything
       return vals.every((v) => list.includes(v));
     case 'equal':
-      if (isTags && vals.length === 0) return false; // Eagle's equal is "intersection and same length"
+      if (isTags && vals.length === 0) return false; // like an empty tag "has all of", as in Eagle
       return vals.every((v) => list.includes(v)) && list.length === vals.length;
     case 'identity':
       return !vals.some((v) => list.includes(v));
@@ -413,7 +415,7 @@ function typeRule(r: Rec, rule: SmartRule): boolean {
 }
 
 /**
- * "none" = unrated, "1".."5" = that star count. Eagle reads the value with parseInt and treats
+ * "none" = unrated, "1".."5" = that star count. Eagle reads the value's leading number and treats
  * anything that is not a positive number (none, 0, junk) as "unrated", so `equal` on junk finds
  * the unrated items.
  */
@@ -428,7 +430,7 @@ function ratingRule(star: number, rule: SmartRule): boolean {
       return star !== ratingTarget(v);
     case 'contain':
       // Free-text substring test: "345" matches 3, 4 and 5 stars, and any "none" matches everything
-      // (an Eagle bug we copy). An unrated item only ever matches through "none".
+      // (a quirk of Eagle's, kept so counts match). An unrated item only ever matches through "none".
       return v.includes('none') || (star !== 0 && v.includes(String(star)));
     default:
       return false;
@@ -436,9 +438,9 @@ function ratingRule(star: number, rule: SmartRule): boolean {
 }
 
 /**
- * Exclusive shapes. Panoramic starts at 2.5:1. Eagle compares the raw fields, so an item with no
- * width and no height at all counts as "square" (undefined === undefined); with only one of them
- * it has no shape. Copied, so counts match Eagle's.
+ * Exclusive shapes. Panoramic starts at 2.5:1. An item with no width and no height at all counts
+ * as "square", and one with only one of them has no shape. Eagle sorts these the same way, and a
+ * smart folder must list the same items in both apps.
  */
 function shapeRule(r: Rec, rule: SmartRule): boolean {
   const w = r.width as number;
@@ -666,8 +668,8 @@ function compileRating(rule: SmartRule): SqlFrag | null {
   }
 }
 
-// Eagle's shape test on the raw fields (see shapeRule). Ratios are compared by multiplying through, which
-// gives the same answer as Eagle's division for whole-number sizes and also covers a zero side.
+// shapeRule in SQL. Ratios are compared by multiplying through, which agrees with dividing for
+// whole-number sizes and also covers a zero side.
 const SHAPE_SQL: Record<string, string> = {
   square: '(i.width IS NULL AND i.height IS NULL) OR i.width = i.height',
   landscape: 'i.width > i.height AND i.width < 2.5 * i.height',
@@ -739,7 +741,7 @@ function compileCondition(c: SmartCondition, now: number): SqlFrag | null {
   return c.boolean === 'FALSE' ? not(body) : body;
 }
 
-export interface CompiledSmartFolder extends SqlFrag {
+interface CompiledSmartFolder extends SqlFrag {
   /** true: the SQL alone is the whole answer. false: it is a superset; run the evaluator on the rows it returns. */
   exact: boolean;
 }

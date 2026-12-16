@@ -1,11 +1,8 @@
 <script lang="ts">
   // Settings. Every change saves right away through library.updateSettings.
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
-  import Plus from '@lucide/svelte/icons/plus';
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import X from '@lucide/svelte/icons/x';
   import { api, inElectron } from '../../lib/api';
   import { library } from '../../lib/stores/library.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
@@ -13,9 +10,8 @@
   import type { AppSettings } from '../../../shared/types';
   import { errorText } from '../../lib/edit';
   import { LAYOUTS } from '../../lib/prefs';
-  import { onEscape } from './escape';
   import Modal from './Modal.svelte';
-  import { clampInt, extensionStatus, mcpCommand, mcpStatus, PROTECTED_WRITES } from './settings';
+  import { clampInt, extensionStatus, mcpCommand, mcpStatus } from './settings';
 
   const s = $derived(library.settings);
   const ports = $derived(library.status?.ports ?? null);
@@ -54,18 +50,16 @@
   // Numbers: type freely, save (clamped) when the field is left.
   let portText = $state('');
   let thresholdText = $state('');
-  let nameMaxText = $state('');
   $effect(() => {
     if (s) {
       portText = String(s.mcpPort);
       thresholdText = String(s.bulkConfirmThreshold);
-      nameMaxText = String(s.windowsNameMaxChars);
     }
   });
 
   function commitNumber(
     text: string,
-    key: 'mcpPort' | 'bulkConfirmThreshold' | 'windowsNameMaxChars',
+    key: 'mcpPort' | 'bulkConfirmThreshold',
     min: number,
     max: number,
   ) {
@@ -74,8 +68,7 @@
     if (n === null || n === s[key]) {
       // Put the real value back if what was typed wasn't usable.
       if (key === 'mcpPort') portText = String(s[key]);
-      else if (key === 'bulkConfirmThreshold') thresholdText = String(s[key]);
-      else nameMaxText = String(s[key]);
+      else thresholdText = String(s[key]);
       return;
     }
     void save({ [key]: n });
@@ -85,43 +78,7 @@
   onDestroy(() => {
     commitNumber(portText, 'mcpPort', 1024, 65535);
     commitNumber(thresholdText, 'bulkConfirmThreshold', 1, 1_000_000);
-    commitNumber(nameMaxText, 'windowsNameMaxChars', 20, 250);
   });
-
-  // ── libraries Boogie may edit ──
-  async function addRoot() {
-    if (!s) return;
-    try {
-      const dir = await api.pickDirectory('Choose a folder Boogie may edit');
-      if (dir && !s.writableRoots.includes(dir))
-        await save({ writableRoots: [...s.writableRoots, dir] });
-    } catch (e) {
-      error = errorText(e);
-    }
-  }
-  const removeRoot = (dir: string) =>
-    s && save({ writableRoots: s.writableRoots.filter((r) => r !== dir) });
-
-  // Dropbox and external drives: turning it on waits for a yes below the box; off is immediate.
-  // The core re-decides the open library right away, and the banner follows its 'library' event.
-  let confirmingProtected = $state(false);
-  function toggleProtected(box: HTMLInputElement) {
-    if (!box.checked) return void save({ allowProtectedWrites: false });
-    box.checked = false; // stays off until confirmed
-    confirmingProtected = true;
-  }
-  async function allowProtected() {
-    confirmingProtected = false;
-    await save({ allowProtectedWrites: true });
-  }
-  // Escape cancels the question before it closes the dialog.
-  onMount(() =>
-    onEscape(() => {
-      if (!confirmingProtected) return false;
-      confirmingProtected = false;
-      return true;
-    }),
-  );
 
   // ── connect command ──
   let copied = $state(false);
@@ -279,71 +236,6 @@
     </section>
 
     <section class="dg-section">
-      <h3>Libraries Boogie may edit</h3>
-      <p class="dg-hint" style="margin-bottom:8px">
-        Libraries inside these folders open for editing. Anywhere else opens read-only.
-      </p>
-      {#if s.writableRoots.length}
-        <ul class="roots">
-          {#each s.writableRoots as r (r)}
-            <li>
-              <span class="rp" title={r}>{r}</span><button
-                class="dg-ib"
-                aria-label="Stop allowing {r}"
-                title="Remove"
-                onclick={() => removeRoot(r)}><X size={14} /></button
-              >
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="dg-hint">None yet. Every library opens read-only.</p>
-      {/if}
-      <div class="dg-row" style="margin-top:8px">
-        <button class="dg-btn sm" onclick={addRoot}><Plus size={13} />Add folder…</button>
-      </div>
-      <div class="dg-note-box" style="margin-top:10px">
-        <TriangleAlert size={14} />
-        <span
-          >Boogie changes the real library files inside these folders. If a library is shared over
-          Dropbox, your partner sees every change. All changes can be undone from History.</span
-        >
-      </div>
-      <div class="dg-field">
-        <label class="dg-check">
-          <input
-            type="checkbox"
-            checked={s.allowProtectedWrites}
-            onchange={(e) => toggleProtected(e.currentTarget)}
-          />
-          <span>{PROTECTED_WRITES.label}<span class="dg-sub">{PROTECTED_WRITES.hint}</span></span>
-        </label>
-        {#if confirmingProtected}
-          <div
-            class="dg-note-box ask"
-            role="group"
-            aria-label={PROTECTED_WRITES.confirmTitle}
-            {@attach (node) => node.scrollIntoView({ block: 'nearest' })}
-          >
-            <TriangleAlert size={14} />
-            <div class="ask-body">
-              <strong>{PROTECTED_WRITES.confirmTitle}</strong>
-              <span>{PROTECTED_WRITES.confirmBody}</span>
-              <div class="dg-row ask-btns">
-                <button class="dg-btn sm" onclick={() => (confirmingProtected = false)}
-                  >Cancel</button
-                >
-                <button class="dg-btn sm pri" onclick={allowProtected}
-                  >{PROTECTED_WRITES.confirmLabel}</button
-                >
-              </div>
-            </div>
-          </div>
-        {/if}
-      </div>
-    </section>
-
-    <section class="dg-section">
       <h3>Safety limits</h3>
       <div class="dg-field">
         <div class="dg-row">
@@ -360,22 +252,6 @@
           />
         </div>
       </div>
-      <div class="dg-field">
-        <div class="dg-row">
-          <label class="dg-label" for="namemax" style="flex:1"
-            >Longest file name for new files (characters)</label
-          >
-          <input
-            id="namemax"
-            class="dg-input num"
-            inputmode="numeric"
-            bind:value={nameMaxText}
-            onchange={() => commitNumber(nameMaxText, 'windowsNameMaxChars', 20, 250)}
-            onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          />
-        </div>
-        <p class="dg-hint">Keeps paths short enough for Eagle on Windows.</p>
-      </div>
     </section>
   {/if}
 
@@ -387,48 +263,3 @@
     <button class="dg-btn pri" onclick={() => ui.closeDialog()}>Done</button>
   {/snippet}
 </Modal>
-
-<style>
-  .roots {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .roots li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 3px 4px 3px 10px;
-    border-radius: 6px;
-    background: var(--fld);
-    border: 1px solid var(--line);
-  }
-  .ask {
-    margin-left: 22px;
-  }
-  .ask-body {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-  }
-  .ask-body strong {
-    font-weight: 600;
-  }
-  .ask-btns {
-    justify-content: flex-end;
-    margin-top: 6px;
-  }
-  .rp {
-    flex: 1;
-    min-width: 0;
-    font: 12px/1.5 var(--mono);
-    color: var(--mu);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-</style>

@@ -48,5 +48,3 @@ export async function paletteOf(
     return null;
   }
 }
-
-export { mmcqPalette } from './mmcq';

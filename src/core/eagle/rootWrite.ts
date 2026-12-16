@@ -100,7 +100,7 @@ async function backupRoot(d: RootWriteDeps, text: string): Promise<void> {
 // ───────────────────────── tags.json, saved-filters.json ─────────────────────────
 
 /** How one small root file is shaped, and what Eagle creates when it is missing. */
-export interface SmallJsonKind<T> {
+interface SmallJsonKind<T> {
   file: string;
   shape: (v: unknown) => boolean;
   empty: () => T;
@@ -163,7 +163,7 @@ export async function writeSmall<T>(
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 
 /** The local-time stamp in Eagle's backup file names: `YYYY-MM-DD HH.mm.ss.SSS`. */
-export function backupStamp(d: Date): string {
+function backupStamp(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
 }
 
@@ -171,7 +171,7 @@ export function backupStamp(d: Date): string {
 const ownJson = (f: EagleFolderRecord) =>
   JSON.stringify(f, (k, v) => (k === 'children' ? undefined : v));
 
-export function folderOwnSnapshot(
+function folderOwnSnapshot(
   folders: unknown,
   into = new Map<string, string>(),
 ): Map<string, string> {
@@ -185,7 +185,7 @@ export function folderOwnSnapshot(
 }
 
 /** Eagle never writes these three; drop them from the records we changed (and only those). */
-export function stripRuntimeFolderKeys(folders: unknown, before: Map<string, string>): void {
+function stripRuntimeFolderKeys(folders: unknown, before: Map<string, string>): void {
   if (!Array.isArray(folders)) return;
   for (const f of folders as EagleFolderRecord[]) {
     if (!isPlainObject(f)) continue;

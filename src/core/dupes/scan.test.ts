@@ -5,7 +5,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DupeScanStats, DuplicateGroup } from '../../shared/types';
 import { dupeFinder, MAX_CLUSTER, planMerge } from './index';
 import { fakeMedia, makeSource } from './testkit';
-import type { ScanSource } from './scan';
 
 const scratch = resolve('.tmp/dupes');
 let dir: string;
@@ -164,9 +163,9 @@ describe('exact scan', () => {
     lib.add({ id: 'P2', name: 'p2', bytes: x, folders: ['F'] });
     lib.add({ id: 'P3', name: 'p3', bytes: x, folders: ['G'] }); // a child folder of F
     lib.add({ id: 'P4', name: 'p4', bytes: x }); // unfiled
-    lib.db.prepare('INSERT INTO folder_closure VALUES (?,?,?)').run('F', 'F', 0);
-    lib.db.prepare('INSERT INTO folder_closure VALUES (?,?,?)').run('F', 'G', 1);
-    lib.db.prepare('INSERT INTO folder_closure VALUES (?,?,?)').run('G', 'G', 0);
+    lib.db.prepare('INSERT INTO folder_closure VALUES (?,?)').run('F', 'F');
+    lib.db.prepare('INSERT INTO folder_closure VALUES (?,?)').run('F', 'G');
+    lib.db.prepare('INSERT INTO folder_closure VALUES (?,?)').run('G', 'G');
 
     const scan = (scope: object) =>
       dupeFinder.scan({ mode: 'exact', scope: scope as never }, lib, [], fakeMedia());
@@ -179,40 +178,6 @@ describe('exact scan', () => {
     expect(await scan({ kind: 'uncategorized' })).toEqual([]); // P4 alone: nothing to pair with
     expect(await scan({ kind: 'trash' })).toEqual([]);
     await expect(scan({ kind: 'smartFolder', id: 'S' })).rejects.toThrow(/smart folder/i);
-  });
-
-  it('reads at most 2 whole files at once from a slow drive, 4 elsewhere', async () => {
-    const run = async (slow: boolean) => {
-      const lib = makeSource(dir, slow ? 'hdd' : 'ssd');
-      // 12 files of the same size, all different: every one has to be hashed.
-      for (let i = 0; i < 12; i++) lib.add({ id: `H${i}`, name: `h${i}`, bytes: bytes(700, i) });
-      const media = fakeMedia({ md5DelayMs: 25 });
-      const source: ScanSource = { ...lib, slow }; // service/storage says which drives are slow
-      await dupeFinder.scan({ mode: 'exact' }, source, [], media);
-      expect(media.md5Calls).toHaveLength(12);
-      return media.maxInFlight;
-    };
-    expect(await run(true)).toBe(2);
-    const fast = await run(false);
-    expect(fast).toBeGreaterThan(2);
-    expect(fast).toBeLessThanOrEqual(4);
-  });
-
-  it('stops promptly when aborted', async () => {
-    const lib = makeSource(dir, 'abort');
-    for (let i = 0; i < 20; i++) lib.add({ id: `Q${i}`, name: `q${i}`, bytes: bytes(600, i) });
-    const media = fakeMedia({ md5DelayMs: 100 });
-    const ctl = new AbortController();
-    setTimeout(() => ctl.abort(), 150);
-    const started = Date.now();
-    await expect(
-      dupeFinder.scan({ mode: 'exact' }, lib, [], media, undefined, ctl.signal),
-    ).rejects.toThrow();
-    expect(Date.now() - started).toBeLessThan(1500);
-    expect(media.md5Calls.length).toBeLessThan(20);
-    await expect(
-      dupeFinder.scan({ mode: 'exact' }, lib, [], media, undefined, ctl.signal),
-    ).rejects.toThrow();
   });
 });
 

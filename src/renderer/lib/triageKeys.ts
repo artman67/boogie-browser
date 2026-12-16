@@ -38,7 +38,7 @@ const slots = (v: unknown, n: number): (string | null)[] =>
   });
 
 /** A stored map, cleaned up (anything malformed reads as empty keys); null when there is none. */
-export function parseKeyMap(v: unknown): KeyMap | null {
+function parseKeyMap(v: unknown): KeyMap | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as { folders?: unknown; tags?: unknown };
   if (!Array.isArray(o.folders) && !Array.isArray(o.tags)) return null;

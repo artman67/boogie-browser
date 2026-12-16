@@ -159,7 +159,7 @@ async function reportUndo(r: UndoResult, label: string | undefined, verb: 'Undid
  * after this action." or "1 change left alone: the earlier thumbnail wasn't kept, so the new one
  * stays (and 1 other reason)."
  */
-export function conflictText(conflicts: UndoResult['conflicts']): string {
+function conflictText(conflicts: UndoResult['conflicts']): string {
   const reasons = [
     ...new Set(
       conflicts.map((c) => (c.reason === 'changed since' ? 'edited after this action' : c.reason)),

@@ -27,8 +27,8 @@ const IMAGE_EXTS = [
 const DOC_EXTS = ['pdf', 'txt', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'potx', 'key', 'pages', 'number', 'numbers', 'html', 'mhtml', 'url', 'xmind', 'mindnode', 'graffle', 'eddx', 'emmx'];
 const MODEL_EXTS = ['glb', 'obj', 'fbx', '3ds', '3mf', 'dae', 'ifc', 'ply', 'stl', 'blend', 'c4d', 'skp', 'dwg']; // prettier-ignore
 
-/** Type-filter groups (Eagle's `config.js` lists for video/audio/font/3D; the rest is ours). */
-export const TYPE_GROUP_EXTS: Record<string, string[]> = {
+/** Type-filter groups (video/audio/font/3D hold the same extensions as Eagle's groups; the rest is ours). */
+const TYPE_GROUP_EXTS: Record<string, string[]> = {
   image: IMAGE_EXTS,
   images: IMAGE_EXTS,
   video: VIDEO_EXTS,
@@ -108,7 +108,7 @@ export interface CompiledFilter {
 const DAY = 86_400_000;
 
 /**
- * The filter bar's shapes (Eagle's `filterData`, not its smart-folder rule): landscape and portrait
+ * The filter bar's shapes (as Eagle's filter bar counts them, not its smart-folder rule): landscape and portrait
  * are just wider / taller, so they include the panoramic ones, which start at 2.5:1; square is
  * exactly square. Items without a size have no shape (Eagle would call them square).
  */
@@ -120,7 +120,7 @@ const SHAPE_SQL: Record<string, string> = {
   'panoramic-portrait': 'i.height > i.width AND i.height >= 2.5 * i.width',
 };
 
-/** "Last N days" is rolling, like Eagle's last7day...: newer than now minus N days. */
+/** "Last N days" is rolling (as saved filters' `last7day` and friends mean it): newer than now minus N days. */
 function within(expr: string, days: number | undefined, now: number): SqlFrag | null {
   if (typeof days !== 'number' || !Number.isFinite(days) || days <= 0) return null;
   return frag(`${expr} > ?`, now - days * DAY);

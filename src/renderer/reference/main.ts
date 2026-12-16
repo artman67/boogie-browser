@@ -1,4 +1,4 @@
-// Floating reference window entry. Owned by ui-viewer.
+// Floating reference window entry.
 import { mount } from 'svelte';
 import '../styles/tokens.css';
 import '../styles/base.css';

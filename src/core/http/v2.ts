@@ -178,12 +178,12 @@ export function v2Routes(ctx: Ctx): RouteTable {
     }
     if (image) {
       // Eagle takes a full data URL here; bare base64 is fine too.
-      if (image.startsWith('data:')) return urlEntry(r, image, spec, folders);
+      if (image.startsWith('data:')) return urlEntry(ctx, r, image, spec, folders);
       const { bytes, ext } = decodeImageData(image);
       return bytesEntry(bytes, `${spec.name ?? 'image'}.${ext}`, spec, folders);
     }
-    if (url) return urlEntry(r, url, spec, folders);
-    if (path) return pathEntry(r, path, spec, folders);
+    if (url) return urlEntry(ctx, r, url, spec, folders);
+    if (path) return pathEntry(ctx, r, path, spec, folders);
     throw new HttpError(400, 'One of url, path, base64 or bookmarkURL is required.');
   };
 
@@ -285,7 +285,7 @@ export function v2Routes(ctx: Ctx): RouteTable {
     const id = await itemOr404(str(r.args.itemId));
     const file = str(r.args.filePath);
     if (!file) throw new HttpError(400, 'filePath is required.');
-    await checkFile(r, file);
+    await checkFile(ctx, r, file);
     await writer(ctx, r).setCustomThumbnail(id, file);
     return true;
   };

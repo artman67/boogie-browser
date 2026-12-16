@@ -1,6 +1,6 @@
 // Where Boogie keeps its own files. Never inside a library.
-// BOOGIE_HOME puts everything under one folder (tests and parallel agents use this so they
-// don't share caches); otherwise XDG locations.
+// BOOGIE_HOME puts everything under one folder (tests use this so parallel runs don't share
+// caches); otherwise XDG locations.
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { AppPaths } from './contracts';

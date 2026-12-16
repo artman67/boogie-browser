@@ -1,6 +1,6 @@
 <script lang="ts">
   // The Folders section: the tree, inline rename / new folder, drag and drop, keyboard, and
-  // virtual scrolling for libraries with thousands of folders (the Art library has 6,554). Also
+  // virtual scrolling for libraries with thousands of folders (some have over 6,000). Also
   // focus on one branch and the pill back to the current folder. The filter box is FolderFilter.
   import { onMount, tick, untrack } from 'svelte';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -424,7 +424,7 @@
         run: collapseAll,
       },
       // `*` is Shift+8 on a US keyboard (the key handler reports digits by code), Shift+* elsewhere.
-      // It works from anywhere, as in Eagle, not only while the sidebar has the keyboard.
+      // It works from anywhere, not only while the sidebar has the keyboard.
       {
         id: 'sidebar.toggleAll',
         mainWindow: true,
@@ -440,7 +440,7 @@
       { ...keyed('cursorDown', ['ArrowDown'], () => moveCursor(1)), repeat: true },
       { ...keyed('collapse', ['ArrowLeft'], leftKey), repeat: true },
       { ...keyed('expand', ['ArrowRight'], rightKey), repeat: true },
-      // As in Eagle, Enter renames the folder under the cursor (so do F2 and Ctrl+R); a click or
+      // Enter renames the folder under the cursor (so do F2 and Ctrl+R); a click or
       // Space opens it.
       keyed(
         'open',
@@ -461,7 +461,7 @@
         () => void (canEdit() && ui.openDialog('folderEdit', { id: cursorId, focus: 'tags' })),
         hasCursor,
       ),
-      // Eagle's keys: Ctrl+] up, Ctrl+[ down, with Shift to the top or the bottom.
+      // Ctrl+] up, Ctrl+[ down, with Shift to the top or the bottom.
       keyed('folderUp', ['Ctrl+]'], () => moveSibling('up')),
       keyed('folderDown', ['Ctrl+['], () => moveSibling('down')),
       keyed('folderTop', ['Ctrl+Shift+]', 'Ctrl+Shift+}'], () => moveSibling('top')),

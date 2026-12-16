@@ -85,7 +85,7 @@ describe('Eagle HTTP API and MCP server', () => {
     const before = itemMeta(lib, ITEM);
     const up = await eagle('/api/item/update', {
       id: ITEM,
-      tags: ['Atelier Gerome', 'via api'],
+      tags: ['Atelier Sam', 'via api'],
       star: 2,
     });
     assert.equal(up.status, 'success', JSON.stringify(up));

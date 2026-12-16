@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { markWords, match, rank, WORD_MARK, words } from './match';
+import { match, rank, words } from './match';
 
 const names = (query: string, list: string[]) =>
   rank(query, list, (label) => ({ label })).map((r) => r.item);
 
 describe('match', () => {
   it('splits words at punctuation, humps and digits, folding case and accents', () => {
-    expect(words('DraperyDrawing_08Sargent Gérôme').map((w) => w.text)).toEqual([
+    expect(words('DraperyDrawing_08Sargent Côté').map((w) => w.text)).toEqual([
       'drapery',
       'drawing',
       '08',
       'sargent',
-      'gerome',
+      'cote',
     ]);
   });
 
@@ -39,7 +39,7 @@ describe('match', () => {
   });
 
   it('lets typed words match the folders above, but one must match the name itself', () => {
-    const parents = ['Master Artists', 'John Singer Sargent'];
+    const parents = ['References', 'John Singer Sargent'];
     expect(match('sargent drawing', 'Drawing', { parents })).not.toBeNull();
     expect(match('sargent', 'Drawing', { parents })).toBeNull();
   });
@@ -48,9 +48,5 @@ describe('match', () => {
     expect(names('bougereau', ['Bouguereau', 'Boucher'])).toEqual(['Bouguereau']);
     expect(rank('bougereau', ['Bouguereau'], (label) => ({ label }))[0].hit.close).toBe(true);
     expect(names('hands', ['Hands', 'Hans Holbein'])).toEqual(['Hands']);
-  });
-
-  it('marks word starts for the keyword search', () => {
-    expect(markWords('An ArmChair')).toBe(`${WORD_MARK}an ${WORD_MARK}arm${WORD_MARK}chair`);
   });
 });

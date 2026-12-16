@@ -1,4 +1,4 @@
-// Boogie's timestamps against Eagle's own rules: its watch callback skips an item edit whose mtime.json value is less than 500 ms
+// Boogie's timestamps against Eagle's rules: a running Eagle skips an item edit whose mtime.json value is less than 500 ms
 // behind its clock, and its UI unfiles an item whose only folder it doesn't know when the item is
 // older than the library's modificationTime.
 import { describe, expect, it } from 'vitest';
@@ -11,7 +11,7 @@ describe('item stamps and a partner Eagle with a different clock', () => {
   const now = 1_790_000_000_000;
   const delivery = 3_000; // Dropbox plus their 4 s poll
 
-  it('our clock 6 s ahead of theirs (the proof run): a plain Date.now() is skipped, our stamp is not', () => {
+  it('our clock 6 s ahead of theirs: a plain Date.now() is skipped, our stamp is not', () => {
     const theirNowAtRead = now + delivery - 6_000;
     expect(eagleSkips(now, theirNowAtRead)).toBe(true);
     expect(eagleSkips(itemStamp(now, 0, 0, 0), theirNowAtRead)).toBe(false);

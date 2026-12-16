@@ -83,7 +83,7 @@ button.sb-row {
 }
 
 /* folder tree rows are a little tighter and indent 16px per level. Past level 6 the indent
-   shrinks to 6px so a 13-deep folder (the Art library has them) still has room for its name. */
+   shrinks to 6px so a 13-deep folder (real libraries have them) still has room for its name. */
 .sb-row.tree {
   --d: 0;
   --b: 0;

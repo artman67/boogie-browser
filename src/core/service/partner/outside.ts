@@ -8,7 +8,7 @@ import { itemsText, quoted } from '../labels';
 import type { Session } from '../types';
 import { judgeOutsideWrite, writerOf } from './judge';
 
-/** How a Boogie on another computer (the user's second machine) shows up in History. */
+/** How a Boogie on another computer shows up in History. */
 export const OTHER_BOOGIE: Actor = { kind: 'external', name: 'Boogie on another computer' };
 
 export type Writer = 'partner' | 'boogie';

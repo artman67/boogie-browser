@@ -16,7 +16,7 @@ const WIDTH_FIRST = new Set(
 );
 /** Eagle's palette analyzer needs a size, and skips images taller than this many times their width. */
 const MAX_PALETTE_ASPECT = 30_000_000 / 480 ** 2;
-/** SVG flags Eagle's svg generator writes before the size. */
+/** Flags Eagle writes before the size in an SVG record. */
 const SVG_FLAGS = ['removeThumbnail', 'forceThumbnail'];
 
 /** Keys `createItem` sets itself, so `init.extra` may not override them. */
@@ -48,8 +48,8 @@ const OWN_KEYS = new Set([
  * `id, name, size, btime, mtime, ext, tags, folders, isDeleted, url, annotation, modificationTime,
  * [star], height, width, [extra...], [duration], [noThumbnail], [noPreview], [processingPalette],
  * lastModified, [palettes]`. Video and other width-first types get `width, height` with
- * `noThumbnail` before them (a webp: `noThumbnail, width, height`); an SVG gets its flags and `noThumbnail` before the size, like Eagle's svg
- * generator.
+ * `noThumbnail` before them (a webp: `noThumbnail, width, height`); an SVG gets its flags and `noThumbnail` before the size, as
+ * Eagle writes SVG records.
  */
 export function buildItemRecord(
   id: string,

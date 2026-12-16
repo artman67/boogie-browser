@@ -121,13 +121,13 @@ export function redo(s: Session, actor: Actor): Promise<UndoResult> {
 }
 
 /** "Put back your change to “Study”": the undo of a stale-overwrite entry ("Put my change back"). */
-export function putBackLabel(s: Session, e: HistoryEntry): string {
+function putBackLabel(s: Session, e: HistoryEntry): string {
   const one = e.itemCount === 1 ? s.index.getRecord(e.itemIds[0] ?? '')?.name : undefined;
   return `Put back ${one !== undefined ? `your change to ${quoted(one)}` : `your changes to ${itemsText(e.itemCount)}`}`;
 }
 
 /** Runs inside the lock (undo/redo hold it). Also puts right old copies (partner/outside.ts). */
-export async function applyUndo(
+async function applyUndo(
   s: Session,
   actor: Actor,
   target: string,

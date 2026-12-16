@@ -5,8 +5,8 @@
 // writing an old copy looks like, and also what a deliberate edit of theirs looks like (they
 // removed the tag, renamed it, moved the item back): the files can't tell them apart. So it is
 // never repaired by itself. It is logged as "may have written an old copy", with "Put my change
-// back" (undo of the entry) and "Keep theirs" one click away. (An automatic repair existed until
-// round 7; four reviews in a row found it overriding the partner's real edits, so it is gone.)
+// back" (undo of the entry) and "Keep theirs" one click away. (An automatic repair would override
+// the partner's real edits.)
 //
 // The other decisions keep that from happening in the first place (re-sending while their Eagle
 // runs), and tell their Eagle apart from a Boogie on another computer.
@@ -28,8 +28,7 @@ export type Verdict = 'stale' | 'none';
 
 /**
  * Did an outside write put back (part of) a change of ours their Eagle may not have shown? `base`:
- * the item as their Eagle last had it (null: not known). (`seen` no longer changes the verdict:
- * without automatic repair there is only one kind; it stays optional for older callers.)
+ * the item as their Eagle last had it (null: not known). `seen` does not change the verdict.
  */
 export function judgeOutsideWrite(w: {
   base: Rec | null;
@@ -142,9 +141,8 @@ export function onlyStampChanged(before: Rec | null, after: Rec | null): boolean
  * `now`: the id's value in the file now.
  * - reraise: it put our value back or dropped the id. Their memory holds an older value (or none),
  *   so writing our same value to mtime.json again is enough: their poll sees it go up (or sees a
- *   new id, which background.js refreshLibrary reads as "create", known item or not) and reads the
- *   file. No need to rewrite the item. Read from Eagle's code; not yet run
- *   against real Eagle.
+ *   new id, which Eagle treats as a new item, known or not) and reads the file. No need to rewrite
+ *   the item. Not yet checked against real Eagle.
  * - bump: it kept our value but the id had no entry before (its map lacked it while the item was
  *   known): maybe adopted without a read, so only a higher value, a touch, makes it look.
  * - kept: their memory holds our value: their poll saw it go up and re-read the item. (A new item

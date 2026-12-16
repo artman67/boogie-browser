@@ -18,7 +18,7 @@ export interface Change {
   in_trash?: true;
 }
 
-export const CHANGES_SHOWN = 20;
+const CHANGES_SHOWN = 20;
 const GROUPS_SHOWN = 10;
 const EXAMPLES = 3;
 const CLIP = 200;

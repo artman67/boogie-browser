@@ -18,11 +18,11 @@ export interface KnownStore {
   forget(path: string): Promise<void>;
   setOptions(
     path: string,
-    opts: { partnerName?: string | null; shared?: boolean },
+    opts: { partnerName?: string | null; shared?: boolean; readOnly?: boolean },
   ): Promise<KnownLibrary | undefined>;
 }
 
-export interface KnownStoreOptions {
+interface KnownStoreOptions {
   configDir: string;
   home?: string;
   discovery?: DiscoveryOptions;
@@ -78,6 +78,7 @@ export function createKnownStore(opts: KnownStoreOptions): KnownStore {
       source,
       shared,
       partnerName: null,
+      readOnly: false,
     };
   };
 
@@ -162,6 +163,7 @@ export function createKnownStore(opts: KnownStoreOptions): KnownStore {
         if (!entry) return undefined;
         if (o.partnerName !== undefined) entry.partnerName = o.partnerName?.trim() || null;
         if (o.shared !== undefined) entry.shared = o.shared;
+        if (o.readOnly !== undefined) entry.readOnly = o.readOnly;
         await save();
         return entry;
       }),

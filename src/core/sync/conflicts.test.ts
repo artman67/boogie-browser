@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { conflictBaseName, findConflictFiles, scanItemConflicts } from './conflicts';
+import { conflictedCopyBase } from '../eagle';
+import { rootConflicts, scanItemConflicts } from './conflicts';
 import { externalWrite, makeLibrary } from './testUtil';
 
 const cleanups: (() => void)[] = [];
@@ -19,7 +20,7 @@ describe('conflicted copy names', () => {
     ['Photo (Case Conflict).jpg', 'Photo.jpg'], // Dropbox's name clash that differs only in case
     ['Photo (Case Conflict 1).jpg', 'Photo.jpg'],
   ])('%s is a conflicted copy of %s', (name, base) => {
-    expect(conflictBaseName(name)).toBe(base);
+    expect(conflictedCopyBase(name)).toBe(base);
   });
 
   it.each([
@@ -30,12 +31,12 @@ describe('conflicted copy names', () => {
     'photo (2026-05-25).jpg',
     'conflicted copy 2026-05-25.txt',
   ])('%s is not', (name) => {
-    expect(conflictBaseName(name)).toBeNull();
+    expect(conflictedCopyBase(name)).toBeNull();
   });
 });
 
-describe('findConflictFiles / scanItemConflicts', () => {
-  it('classifies root-level copies, and looks inside item folders only when asked', async () => {
+describe('rootConflicts / scanItemConflicts', () => {
+  it('classifies root-level copies, and copies inside item folders', async () => {
     const lib = makeLibrary();
     cleanups.push(lib.cleanup);
     const stamp = "(Sam Lee's conflicted copy 2026-09-28)";
@@ -54,7 +55,7 @@ describe('findConflictFiles / scanItemConflicts', () => {
     externalWrite(join(lib.root, 'images', `${id}.info`, `Some name ${stamp}.jpg`), 'x');
     externalWrite(join(lib.root, 'images', `${id}.info`, 'tags.json.620480326'), 'x'); // Eagle temp file, not a conflict
 
-    const rootOnly = await findConflictFiles(lib.root);
+    const rootOnly = await rootConflicts(lib.root);
     expect(rootOnly.map((f) => [f.path, f.kind, f.itemId])).toEqual([
       [`metadata ${stamp}.json`, 'root', null],
       [`mtime ${stamp}.json`, 'mtime', null],
@@ -70,16 +71,12 @@ describe('findConflictFiles / scanItemConflicts', () => {
         [`metadata ${stamp}.json`, 'item', id],
       ],
     );
-
-    const all = await findConflictFiles(lib.root, { items: true });
-    expect(all).toHaveLength(rootOnly.length + inItem.length);
   });
 
   it('returns nothing for a clean or missing library and ignores hostile ids', async () => {
     const lib = makeLibrary();
     cleanups.push(lib.cleanup);
-    expect(await findConflictFiles(lib.root, { items: true })).toEqual([]);
-    expect(await findConflictFiles(join(lib.dir, 'nope.library'))).toEqual([]);
+    expect(await rootConflicts(lib.root)).toEqual([]);
     mkdirSync(join(lib.dir, 'outside'));
     writeFileSync(join(lib.dir, 'outside', 'metadata (conflicted copy 2026-05-25).json'), '{}');
     expect(await scanItemConflicts(lib.root, ['../../outside', '..'])).toEqual([]);

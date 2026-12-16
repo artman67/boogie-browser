@@ -1,5 +1,5 @@
 // Shared launch helper for the end-to-end suite: starts the BUILT Electron app with the REAL core
-// on a private copy of a sandbox library, on the private Xvfb display that run.mjs started.
+// on a copy of a test library, on the private Xvfb display that run.mjs started.
 //
 // Safety: refuses to launch unless DISPLAY is run.mjs's Xvfb and WAYLAND_DISPLAY is unset, so no
 // test window, drag or clipboard write ever reaches your desktop. Everything the app writes
@@ -21,10 +21,11 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { it } from 'node:test';
 import { _electron as electron } from 'playwright';
+import { NO_PRIVATE_LIBRARY, fixtureLibrary, privateLibrary } from '../../libraries.ts';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 // E2E_WORK (an absolute path under .tmp/) gives a run its own scratch and build folder, so two
-// agents can run the suite at once without sharing .tmp/electron-qa.
+// runs of the suite can go at once without sharing .tmp/electron-qa.
 const work = process.env.E2E_WORK ? resolve(process.env.E2E_WORK) : join(ROOT, '.tmp/electron-qa');
 if (!work.startsWith(join(ROOT, '.tmp') + sep))
   throw new Error(`E2E_WORK must be under ${ROOT}/.tmp`);
@@ -32,8 +33,7 @@ export const WORK = work;
 export const OUT = join(WORK, 'out');
 export const LIBS = join(WORK, 'libs');
 export const SHOTS = join(WORK, 'shots');
-const TEMPLATES = join(ROOT, 'private/research/sandbox/templates');
-const ELECTRON = join(ROOT, 'node_modules/electron/dist/electron');
+export const ELECTRON = join(ROOT, 'node_modules/electron/dist/electron');
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -59,19 +59,24 @@ export function libraryId(path) {
   return createHash('sha256').update(realpathSync(path)).digest('hex').slice(0, 16);
 }
 
-/** A fresh private copy of a sandbox template (reflinked, so even the 6 GB one is instant). */
-export function freshLibrary(name, template = 'sample') {
+/** A fresh reflinked copy of `from` (default the sample fixture) in LIBS. */
+export function freshLibrary(name, from = fixtureLibrary('sample')) {
   mkdirSync(LIBS, { recursive: true });
   const dest = join(LIBS, `${name}.library`);
   rmScratch(dest);
-  execFileSync('cp', ['-a', '--reflink=auto', join(TEMPLATES, `${template}.library`), dest]);
+  execFileSync('cp', ['-a', '--reflink=auto', from, dest]);
   return dest;
 }
 
-/** The shared Art Archive copy (5.4k items). Tests only read it, so it is copied once and reused. */
-export function artLibrary() {
-  const dest = join(LIBS, 'art.library');
-  if (!existsSync(join(dest, 'metadata.json'))) freshLibrary('art', 'art-archive');
+const BIG = privateLibrary('art-archive');
+/** For `describe(name, { skip: NEEDS_BIG_LIBRARY }, ...)`: false when the big library is here. */
+export const NEEDS_BIG_LIBRARY = !BIG && `${NO_PRIVATE_LIBRARY} (the 5.4k-item one)`;
+
+/** The shared copy of the big private library. Tests only read it, so it is copied once. */
+export function bigLibrary() {
+  if (!BIG) throw new Error(NEEDS_BIG_LIBRARY);
+  const dest = join(LIBS, 'big.library');
+  if (!existsSync(join(dest, 'metadata.json'))) freshLibrary('big', BIG);
   return dest;
 }
 
@@ -106,7 +111,8 @@ export const rootMeta = (lib) => readJson(join(lib, 'metadata.json'));
 /**
  * Launch the app. `name` picks the BOOGIE_HOME (.tmp/electron-qa/home/<name>), which starts
  * empty unless keepHome. `known` pre-seeds the library list (so first-run discovery never lists
- * your real libraries), `open` is opened over IPC and indexed before this returns.
+ * your real libraries), `open` is opened over IPC and indexed before this returns, with its
+ * read-only tick set when `readOnly`.
  */
 export async function launch({
   name,
@@ -132,13 +138,14 @@ export async function launch({
         eagleCompatApi: false,
         mcpEnabled: false,
         mcpPort,
-        writableRoots: [WORK],
         ...settings,
       }),
     );
     writeFileSync(
       join(home, 'config/libraries.json'),
-      JSON.stringify(known.map((p) => ({ path: p, source: 'user' }))),
+      JSON.stringify(
+        known.map((p) => ({ path: p, source: 'user', readOnly: readOnly && p === open })),
+      ),
     );
     writeFileSync(
       join(home, 'config/window.json'),
@@ -200,8 +207,8 @@ export async function launch({
       await win.screenshot({ path: join(SHOTS, `${name}-${file}.png`) });
     },
     /** Open a library over IPC and wait for its index. */
-    openLibrary: async (path, opts = {}) => {
-      await ctx.call('openLibrary', path, opts);
+    openLibrary: async (path) => {
+      await ctx.call('openLibrary', path);
       await until(
         async () => {
           const st = await ctx.call('getLibraryState');
@@ -229,7 +236,7 @@ export async function launch({
     },
     close: async () => {
       // Page errors don't fail a test by themselves, but they belong in the run log.
-      const shown = errors.filter((e) => !/status of 40[0-9]|net::ERR_/.test(e));
+      const shown = errors.filter((e) => !/status of 4\d\d|net::ERR_/.test(e));
       if (shown.length)
         console.log(`[${name}] page console errors:\n  ${shown.slice(0, 10).join('\n  ')}`);
       const crashes = log
@@ -242,7 +249,7 @@ export async function launch({
   };
   if (open) {
     try {
-      await ctx.openLibrary(open, { readOnly });
+      await ctx.openLibrary(open);
     } catch (e) {
       await ctx.close(); // a failed setup must not leave Electron running (the test run would hang)
       throw e;
@@ -372,7 +379,7 @@ export function makeFixtures() {
     '0',
     f('anim.gif'),
   ]);
-  const src = join(TEMPLATES, 'sample.library/images/LT24XY3DPJFLK.info/0051.jpg');
+  const src = join(fixtureLibrary('sample'), 'images/LT24XY3DPJFLK.info/0051.jpg');
   execFileSync('cp', [src, f('copy of 0051.jpg')]);
   run('vips', ['resize', src, f('smaller 0051.jpg'), '0.5']);
   run('ffmpeg', [

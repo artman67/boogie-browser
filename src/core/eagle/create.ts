@@ -11,7 +11,7 @@ import { readRootDoc } from './read';
 import { SUPPORTED_APP_VERSION, isSupportedVersion } from './version';
 
 /**
- * Write `<parentDir>/<name>.library` exactly like Eagle's createLibrary: `images/`, then the root
+ * Write `<parentDir>/<name>.library` with the same files Eagle makes for a new library: `images/`, then the root
  * metadata.json (applicationVersion FIRST), mtime.json `{}`, tags.json, saved-filters.json,
  * actions.json and `backup/`. No Desktop.ini (Eagle on Windows adds it). Fails if it already exists.
  * Returns the absolute path of the new `.library` folder.
@@ -64,7 +64,7 @@ export async function createLibrary(parentDir: string, name: string): Promise<st
 
 /**
  * Inspect a library without opening it: version, and whether we can write it. It never lists the
- * item folders (6 s for Master's 85k on a USB drive, on every open).
+ * item folders (6 s for 85k items on a USB drive, on every open).
  */
 export async function probeLibrary(root: string): Promise<{
   ok: boolean;

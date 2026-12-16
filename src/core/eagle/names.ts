@@ -1,18 +1,18 @@
-// Names Boogie writes into a library. Eagle's own chain plus two Linux/Dropbox
-// rules Eagle doesn't need: no trailing dots (Windows can't sync them) and a byte cap so
+// Names Boogie writes into a library. Eagle's own clean-up rules plus two it doesn't apply:
+// no trailing dots (Windows can't sync them) and a byte cap so
 // `<name>_thumbnail.png` always fits Linux's 255-byte file name limit.
 
 const MAX_NAME_BYTES = 200;
 
-// Characters Windows (and so the partner's Eagle) can't have in a file name.
+// Characters Windows (and so Eagle on Windows) can't have in a file name.
 const ILLEGAL = /[/?<>\\:*|"]/g;
 // Controls, format chars (ZWSP, ZWJ, bidi marks, soft hyphen, BOM...), private use, lone
 // surrogates, line/paragraph separators, U+FFFE/FFFF, and every astral character (all emoji).
 const NON_PRINTABLE =
   /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u2028\u2029\u2060-\u206f\ufffe\uffff\u{10000}-\u{10ffff}]/gu;
 const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
-// What Eagle's auto-repair treats as "needs unescaping". A name holding these gets renamed on
-// the partner's side the first time a thumbnail fails to load, so we never write them.
+// What Eagle's auto-repair treats as "needs unescaping". A name holding these gets renamed by
+// Eagle the first time a thumbnail fails to load, so we never write them.
 const ENTITY = /&(amp|lt|gt|quot|#39);/g;
 const ENTITY_CHAR: Record<string, string> = { amp: '&', quot: '"', '#39': "'" };
 
@@ -64,7 +64,7 @@ export function sanitizeItemName(input: string, nameMaxChars = 120): string {
 
 /**
  * A folder, smart folder, tag group or library name. Folder names only live in JSON, so unlike
- * item names emoji are fine; the rest follows Eagle's `sanitizeFolderName` (Windows rules).
+ * item names emoji are fine; the rest follows the Windows rules Eagle applies to folder names.
  * `maxBytes` is for library folder names, which are real directories.
  */
 export function sanitizeFolderName(

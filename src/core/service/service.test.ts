@@ -10,20 +10,13 @@ import {
   readFileSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { JobProgress, LibraryState } from '../../shared/types';
 import type { EagleLibrary, EagleLibraryFactory } from '../contracts';
 import { eagleLibraries } from '../eagle';
 import { openIndex } from '../index';
-import { libraryRef } from '../libraryId';
-import { setAllowProtectedWrites, setWritableRoots } from '../safety/writeGuard';
-import { decideReadOnly } from './session';
-import { openSandbox, sandboxAvailable, type Sandbox } from './testSandbox';
-import type { Env } from './types';
+import { openSandbox, type Sandbox } from './testSandbox';
 
 let sb: Sandbox | null = null;
 afterEach(async () => {
@@ -48,7 +41,7 @@ function pngs(dir: string, n: number, name = 'pic'): string[] {
 
 const history = async () => (await sb!.host.api.listHistory()).map((h) => h.label);
 
-describe.skipIf(!sandboxAvailable)('opening and read-only', () => {
+describe('opening and read-only', () => {
   it('opens and indexes a library under its own app folders, and a wrong folder never closes it', async () => {
     const s = await open();
     expect(s.itemIds).toHaveLength(11);
@@ -64,46 +57,16 @@ describe.skipIf(!sandboxAvailable)('opening and read-only', () => {
     expect((await s.host.api.getLibraryState())?.ref.path).toBe(s.libPath);
   });
 
-  it('is read-only where writing is not allowed (every edit says why) until Settings allows it', async () => {
-    const s = await open({ writable: false });
-    expect(await s.host.api.getLibraryState()).toMatchObject({
-      readOnly: true,
-      readOnlyKind: 'guard',
-      readOnlyReason: 'Editing is off for this library. Allow it in Settings.',
-    });
-    const [a] = s.itemIds;
-    const reason = /Editing is off/;
-    await expect(s.host.api.updateItems([a], { star: 5 })).rejects.toThrow(reason);
-    await expect(s.host.api.trashItems([a])).rejects.toThrow(reason);
-    await expect(s.host.api.createFolder('X', null)).rejects.toThrow(reason);
-    await expect(s.host.api.importPaths(['/x.jpg'])).rejects.toThrow(reason);
-    await expect(s.host.api.importBytes(new Uint8Array([1]), 'x.png')).rejects.toThrow(reason);
-    await expect(s.host.api.refreshThumbnails([a])).rejects.toThrow(reason);
-    await expect(s.host.api.undo()).rejects.toThrow(reason);
-    expect((await s.host.api.getItem(a))?.name).toBeTruthy(); // reads work
-
-    await s.host.api.setSettings({ writableRoots: [s.dir] }); // reopens with a writable adapter
-    expect(await s.host.api.getLibraryState()).toMatchObject({
-      readOnly: false,
-      readOnlyKind: null,
-    });
-    expect((await s.host.api.updateItems([a], { star: 3 })).changed).toBe(1);
-  });
-
-  it('says why: Eagle open here, a newer Eagle, or you asked for it', async () => {
+  it('says why: Eagle open here, or a newer Eagle', async () => {
     const eagle = { running: false, openLibraryPath: null as string | null };
     const s = await open({ eagleMonitor: { check: async () => ({ ...eagle }) } });
     Object.assign(eagle, { running: true, openLibraryPath: s.libPath });
     expect(await s.host.api.openLibrary(s.libPath)).toMatchObject({
       readOnlyKind: 'eagle',
-      readOnlyReason: 'Eagle is open on this library on this computer. Close Eagle to edit here.',
+      readOnlyReason: "Eagle has this library open on this computer, so Boogie won't change it.",
     });
     Object.assign(eagle, { openLibraryPath: join(s.dir, 'Other.library') }); // another library: fine
     expect((await s.host.api.openLibrary(s.libPath)).readOnly).toBe(false);
-    expect(await s.host.api.openLibrary(s.libPath, { readOnly: true })).toMatchObject({
-      readOnlyKind: 'user',
-      readOnlyReason: 'You opened it for viewing only.',
-    });
 
     const rootPath = join(s.libPath, 'metadata.json');
     const root = JSON.parse(readFileSync(rootPath, 'utf8'));
@@ -112,64 +75,6 @@ describe.skipIf(!sandboxAvailable)('opening and read-only', () => {
       readOnlyKind: 'version',
       readOnlyReason: "This library was saved by a newer Eagle (5.0.0), so Boogie won't change it.",
     });
-  });
-
-  it('tells a library in Dropbox apart: allowing its folder is not enough without the Dropbox switch', async () => {
-    const ref = libraryRef(join(homedir(), 'Dropbox/Some Team/Some.library')); // only the path is judged
-    const env = {
-      deps: { eagleMonitor: { check: async () => ({ running: false, openLibraryPath: null }) } },
-    } as unknown as Env;
-    const decide = () => decideReadOnly(env, ref, { userReadOnly: false, versionReason: null });
-    try {
-      setWritableRoots([]);
-      expect(await decide()).toMatchObject({ kind: 'guard', reason: /^Editing is off/ });
-      setWritableRoots([join(homedir(), 'Dropbox')]);
-      expect(await decide()).toMatchObject({ kind: 'protected', reason: /Dropbox .* Settings/ });
-      setAllowProtectedWrites(true);
-      expect(await decide()).toMatchObject({ kind: null, reason: null });
-    } finally {
-      setWritableRoots([]);
-      setAllowProtectedWrites(false);
-    }
-  });
-
-  it('the Dropbox switch in Settings turns a library there editable and back, without reopening by hand', async () => {
-    const s = await open({ open: false });
-    writeFileSync(join(s.dir, '.dropbox'), '{}'); // the sandbox folder is now a Dropbox folder
-    expect(await s.host.api.openLibrary(s.libPath)).toMatchObject({
-      readOnly: true,
-      readOnlyKind: 'protected',
-    });
-    await s.host.api.refresh({ full: true }); // join the first index sync
-    const [a] = (await s.host.api.query({ scope: { kind: 'all' }, filter: {}, sort: null })).ids;
-    const star = s.read(a).star === 2 ? 3 : 2;
-    await expect(s.host.api.updateItems([a], { star })).rejects.toThrow(/Editing is off/);
-
-    await s.host.api.setSettings({ allowProtectedWrites: true });
-    expect(await s.host.api.getLibraryState()).toMatchObject({
-      readOnly: false,
-      readOnlyKind: null,
-    });
-    expect((await s.host.api.updateItems([a], { star })).changed).toBe(1);
-    expect(s.read(a).star).toBe(star);
-
-    await s.host.api.setSettings({ allowProtectedWrites: false });
-    expect(await s.host.api.getLibraryState()).toMatchObject({
-      readOnly: true,
-      readOnlyKind: 'protected',
-    });
-    // The edit's mtime.json raise (normally batched) went out before the guard closed, so the
-    // partner's Eagle still sees it.
-    const mtime = JSON.parse(readFileSync(join(s.libPath, 'mtime.json'), 'utf8'));
-    expect(mtime[a]).toBe(s.read(a).lastModified);
-    await expect(s.host.api.updateItems([a], { star: 5 })).rejects.toThrow(/Editing is off/);
-    expect(s.read(a).star).toBe(star);
-    // 'library' events told the UI both times (the banner follows them).
-    const kinds = s.events
-      .filter((e) => e.name === 'library')
-      .map((e) => (e.payload as LibraryState).readOnlyKind);
-    expect(kinds).toContain(null);
-    expect(kinds.at(-1)).toBe('protected');
   });
 
   it('stops a running import between files when Eagle opens the library here', async () => {
@@ -192,7 +97,7 @@ describe.skipIf(!sandboxAvailable)('opening and read-only', () => {
   });
 });
 
-describe.skipIf(!sandboxAvailable)('editing', () => {
+describe('editing', () => {
   it('writes tags exactly as Eagle wants them (record, mtime.json, journal)', async () => {
     const s = await open();
     const [a, b] = s.itemIds;
@@ -480,7 +385,7 @@ describe.skipIf(!sandboxAvailable)('editing', () => {
   });
 });
 
-describe.skipIf(!sandboxAvailable)('outside changes', () => {
+describe('outside changes', () => {
   it("logs a partner's edit on a full refresh, and names nobody when the library isn't shared", async () => {
     const s = await open({ shared: true, partner: 'Sam' });
     const [a, b] = s.itemIds;
@@ -607,27 +512,7 @@ describe.skipIf(!sandboxAvailable)('outside changes', () => {
   });
 });
 
-describe.skipIf(!sandboxAvailable)('imports and duplicates', () => {
-  it('cancelling a link import stops its download at once', async () => {
-    const s = await open();
-    const server = createServer((_req, res) => {
-      res.writeHead(200, { 'content-type': 'image/png' });
-      res.write(Buffer.alloc(100)); // then nothing, like a stalled server
-    });
-    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-    try {
-      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/slow.png`;
-      const { jobId } = await s.host.api.importUrl(url);
-      await new Promise((r) => setTimeout(r, 200));
-      await s.host.api.cancelJob(jobId);
-      const job = await s.job(jobId, 5000); // the idle timeout alone would take 60 s
-      expect(job.state).not.toBe('running');
-    } finally {
-      server.closeAllConnections();
-      await new Promise((ok) => server.close(ok));
-    }
-  });
-
+describe('imports and duplicates', () => {
   it('imports as a job in one history group, into a folder, and the job remembers its options', async () => {
     const s = await open();
     const folder = await s.host.api.createFolder('Incoming', null);

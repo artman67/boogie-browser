@@ -24,7 +24,7 @@ import type { Rec } from './util';
 
 export { staleRevert } from './stale';
 
-export interface JournalOptions {
+interface JournalOptions {
   /** Journal root, e.g. ~/.local/share/boogie-browser/journal. One folder per library inside. */
   dir: string;
   /** How long history is kept. Default 90. */
@@ -34,14 +34,14 @@ export interface JournalOptions {
 }
 
 /** An item folder sitting in the journal store after "delete permanently". */
-export interface StoredItem {
+interface StoredItem {
   itemId: string;
   storedAt: string;
   groupId: string;
   at: number;
 }
 
-/** The contract's Journal plus two read helpers the service and UI can use. */
+/** Journal plus read helpers the service and UI can use. */
 export interface JournalStore extends Journal {
   /** Moved-out item folders still in the store, newest first. Never pruned automatically. */
   listStored(libraryId: string): StoredItem[];

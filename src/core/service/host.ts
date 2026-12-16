@@ -20,13 +20,12 @@ import type { KnownStore } from '../libraries/known';
 import type { SettingsStore } from '../libraries/settings';
 import { pathExists } from '../libraries/fsutil';
 import { libraryRef } from '../libraryId';
-import { whyNotWritable } from '../safety/writeGuard';
 import type { CoreDeps } from './deps';
 import { conflictFiles, runConflictPass } from './conflicts';
 import { Bus } from './events';
 import { quoted } from './labels';
 import { resolveItemFile } from './files';
-import { isItemId } from './group';
+import { isItemId } from '../eagle/ids';
 import { JobManager } from './jobs';
 import { startVerify } from './external';
 import { AgentPauses } from './agents';
@@ -34,11 +33,12 @@ import { closeSession, decideReadOnly, openSession, startSession, startSync } fr
 import { buildLibraryState } from './state';
 import type { Env, Session } from './types';
 import { Looks } from '../looks';
+import { missingTools } from '../media/tools';
 import { Mutex, throttle } from './util';
 
 const TICK_MS = 10_000;
 /** A background library stays open this long after an agent's last call (agents work in bursts). */
-export const AGENT_IDLE_MS = 5 * 60_000;
+const AGENT_IDLE_MS = 5 * 60_000;
 
 export class CoreService {
   readonly bus = new Bus();
@@ -59,6 +59,8 @@ export class CoreService {
   /** Agents the user paused from the status strip (the MCP waits between chunks while paused). */
   readonly agentPauses = new AgentPauses(() => this.statusThrottled());
   private lastExternal: HistoryEntry | null = null;
+  /** System tools not installed, checked once at startup. */
+  readonly missingTools = missingTools();
   private lastStatus = '';
   private ticking = false;
   private readonly timer: NodeJS.Timeout;
@@ -88,8 +90,9 @@ export class CoreService {
         this.statusThrottled();
       },
       findOpen: (id) => this.sessionById(id),
+      userReadOnly: async (path) => !!(await this.known.find(path))?.readOnly,
     };
-    // Also re-checks whether Eagle opened or closed this library (every 10 s, per the spec).
+    // Also re-checks whether Eagle opened or closed this library (every 10 s).
     this.timer = setInterval(() => void this.tick(), TICK_MS);
     this.timer.unref();
   }
@@ -145,11 +148,11 @@ export class CoreService {
     return this.known.list();
   }
 
-  openLibrary(path: string, opts: { readOnly?: boolean } = {}): Promise<LibraryState> {
-    return this.busy.run(() => this.openInternal(path, opts));
+  openLibrary(path: string): Promise<LibraryState> {
+    return this.busy.run(() => this.openInternal(path));
   }
 
-  private async openInternal(path: string, opts: { readOnly?: boolean }): Promise<LibraryState> {
+  private async openInternal(path: string): Promise<LibraryState> {
     const ref = libraryRef(path);
     // Look before closing the current library, so a wrong folder doesn't close what you have open.
     if (!(await pathExists(join(ref.path, 'metadata.json')))) {
@@ -158,15 +161,9 @@ export class CoreService {
       );
     }
     const old = this.session;
-    // Agents have it open already: show their session, unless view-only was asked for.
+    // Agents have it open already: show their session.
     let session = this.background.get(ref.id) ?? null;
-    if (session) {
-      this.background.delete(ref.id);
-      if (session.userReadOnly !== !!opts.readOnly) {
-        await closeSession(session);
-        session = null;
-      }
-    }
+    if (session) this.background.delete(ref.id);
     const adopted = !!session;
     if (!session) {
       // The same library can't be open twice (one index, one journal), so it is closed first. A
@@ -177,7 +174,7 @@ export class CoreService {
         await closeSession(old);
       }
       const entry = (await this.known.find(ref.path)) ?? (await this.known.add(ref.path, 'user'));
-      session = await openSession(this.envFor(ref.id), ref.path, opts, {
+      session = await openSession(this.envFor(ref.id), ref.path, {
         shared: entry.shared,
         partnerName: entry.partnerName,
       });
@@ -201,14 +198,14 @@ export class CoreService {
     return this.busy.run(async () => {
       const clean = name.trim();
       if (!clean) throw new Error('Give the library a name.');
-      if (whyNotWritable(join(parentDir, `${clean}.library`))) {
-        throw new Error(
-          "Boogie can't create libraries there yet. Allow that folder in Settings first.",
-        );
-      }
-      const path = await this.deps.eagle.create(parentDir, clean);
+      const path = await this.deps.eagle.create(parentDir, clean).catch((e: unknown) => {
+        const code = (e as NodeJS.ErrnoException)?.code;
+        if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS')
+          throw new Error("Boogie can't write to that folder.");
+        throw e;
+      });
       await this.known.add(path, 'created');
-      return this.openInternal(path, {});
+      return this.openInternal(path);
     });
   }
 
@@ -228,10 +225,11 @@ export class CoreService {
 
   async setLibraryOptions(
     path: string,
-    opts: { partnerName?: string | null; shared?: boolean },
+    opts: { partnerName?: string | null; shared?: boolean; readOnly?: boolean },
   ): Promise<void> {
     const entry = await this.known.setOptions(path, opts);
     const s = entry ? this.sessionById(entry.id) : null;
+    if (s && opts.readOnly !== undefined) await this.recheckOne(s);
     if (entry && s) {
       // No longer shared: nothing waits for a partner's Eagle, and months-old bases must not be
       // used if it is shared again later.
@@ -302,15 +300,10 @@ export class CoreService {
       throw new Error(
         `Boogie doesn't know ${quoted(ref.name)}. The user adds libraries in the app.`,
       );
-    const session = await openSession(
-      this.envFor(ref.id),
-      ref.path,
-      {},
-      {
-        shared: entry.shared,
-        partnerName: entry.partnerName,
-      },
-    );
+    const session = await openSession(this.envFor(ref.id), ref.path, {
+      shared: entry.shared,
+      partnerName: entry.partnerName,
+    });
     this.background.set(ref.id, session);
     startSession(session);
     return session;
@@ -323,8 +316,7 @@ export class CoreService {
 
   /** The window stopped showing `s`: agents still working in it keep it open in the background. */
   private async retire(s: Session): Promise<void> {
-    // View-only was the window's choice; agents get the library opened normally on their next call.
-    if (!s.userReadOnly && this.agentBusy(s.ref.id)) this.background.set(s.ref.id, s);
+    if (this.agentBusy(s.ref.id)) this.background.set(s.ref.id, s);
     else await closeSession(s);
   }
 
@@ -364,44 +356,28 @@ export class CoreService {
   // ───────────────────────── settings ─────────────────────────
 
   getSettings(): AppSettings {
-    const s = this.settings.get();
-    return { ...s, writableRoots: [...s.writableRoots] }; // a copy: callers in this process can't edit ours
+    return { ...this.settings.get() }; // a copy: callers in this process can't edit ours
   }
 
   async setSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
-    const guard = (s: AppSettings) => [s.allowProtectedWrites, ...s.writableRoots].join('\n');
-    const before = guard(this.settings.get());
-    // Edits made while writing was allowed still owe mtime.json their raises (batched ~1 s). Write
-    // them before the guard may close, or the partner's Eagle never notices those edits. A failure
-    // shows as the library's write problem; it mustn't stop the settings change.
-    const touchesGuard = 'writableRoots' in patch || 'allowProtectedWrites' in patch;
-    if (touchesGuard)
-      for (const s of this.openSessions())
-        if (!s.readOnly) await s.lib.flushMtime().catch(() => {});
     await this.settings.update(patch);
-    // Allowing (or forbidding) writes can change what the open library may do. (The name cap is
-    // handed to the adapter and importer when a library opens, so it applies from the next open.)
-    if (guard(this.settings.get()) !== before) await this.recheckReadOnly();
     return this.getSettings();
   }
 
-  /** Re-decide whether the open libraries may be edited (settings, or Eagle opened/closed here). */
+  /** Re-decide whether the open libraries may be edited (the user's tick, Eagle opened/closed here). */
   private async recheckReadOnly(): Promise<void> {
     for (const s of this.openSessions()) await this.recheckOne(s);
   }
 
   private async recheckOne(s: Session): Promise<void> {
-    const now = await decideReadOnly(this.env, s.ref, {
-      userReadOnly: s.userReadOnly,
-      versionReason: s.versionReason,
-    });
+    const now = await decideReadOnly(this.env, s.ref, s.versionReason);
     if (now.reason === s.readOnlyReason) return;
     if (now.reason === null && s.adapterReadOnly) {
       // Nothing blocks it any more, but the adapter was opened read-only: open it again. A
       // background one is just closed; the next agent call opens it editable.
       await this.busy.run(async () => {
         if (s.closed) return;
-        if (this.session === s) await this.openInternal(s.ref.path, { readOnly: s.userReadOnly });
+        if (this.session === s) await this.openInternal(s.ref.path);
         else if (this.background.get(s.ref.id) === s) {
           this.background.delete(s.ref.id);
           await closeSession(s);
@@ -452,6 +428,7 @@ export class CoreService {
       agents: this.agents.map((a) => ({ ...a, paused: this.agentPauses.isPaused(a.name) })),
       lastExternal: this.lastExternal,
       unreadableItems: s?.index.unreadableIds?.().length ?? 0,
+      ...(this.missingTools.length ? { missingTools: this.missingTools } : {}),
       ...(partner ? { partner } : {}),
       ...(writeProblem ? { writeProblem } : {}),
     };

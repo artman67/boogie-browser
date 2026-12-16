@@ -43,7 +43,7 @@ export function removable(
   return group.members.filter((m) => m.id !== keeperId && inLibrary(m, libraryId));
 }
 
-export interface MergePreview {
+interface MergePreview {
   folders: number; // folders the kept item ends up in
   tags: number; // tags it ends up with
   trashed: number; // copies moved to the trash
@@ -85,7 +85,7 @@ export function mergeSentence(p: MergePreview): string {
   return text;
 }
 
-export interface Totals {
+interface Totals {
   groups: number;
   extraCopies: number; // what merging would trash
   bytes: number; // what that frees

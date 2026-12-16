@@ -126,9 +126,9 @@ describe('smart folders, quick access, tags', () => {
     await dlg.getByRole('button', { name: 'Rename', exact: true }).click();
     await dlg.getByRole('button', { name: 'Merge tags' }).click();
     await until(() => tagged('plain') === 3 && tagged('matte') === 0, 'merged on disk');
-    await tagAction(dlg, 'Atelier Gerome', 'Delete');
+    await tagAction(dlg, 'Atelier Sam', 'Delete');
     await dlg.getByRole('button', { name: 'Delete tag' }).click();
-    await until(() => tagged('Atelier Gerome') === 0, 'deleted from every item');
+    await until(() => tagged('Atelier Sam') === 0, 'deleted from every item');
     assert.equal(
       scanItems(lib).filter((m) => !m.isDeleted).length,
       6,

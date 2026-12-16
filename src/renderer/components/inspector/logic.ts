@@ -4,7 +4,7 @@ import { FOLDER_COLORS } from '../../../shared/types';
 import { chainRoot } from '../../lib/history';
 
 /** A value plus how many of the selected items carry it. */
-export interface Counted {
+interface Counted {
   key: string;
   count: number;
 }
@@ -29,7 +29,7 @@ export function onEveryItem(counts: Counted[], loaded: number, total: number): S
   return new Set(counts.filter((c) => c.count === loaded).map((c) => c.key));
 }
 
-export interface TagSection {
+interface TagSection {
   group: TagGroup | null;
   tags: Counted[];
 }
@@ -192,7 +192,7 @@ export function countToday(entries: readonly HistoryEntry[], now = Date.now()): 
 }
 
 /** Labels are written as sentences ("Tagged 48 items X"); after the actor's name they read better in lower case. */
-export function afterActor(label: string): string {
+function afterActor(label: string): string {
   return /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
 }
 

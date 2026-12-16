@@ -24,7 +24,7 @@
   const count = (kind: Kind): number | null =>
     kind === 'random' ? null : (library.counts?.[kind] ?? null);
 
-  // Like Eagle, the Trash row's right-click menu empties it.
+  // The Trash row's right-click menu empties it.
   function menu(e: MouseEvent, kind: Kind) {
     if (kind !== 'trash') return;
     const lock = readOnlyTip();

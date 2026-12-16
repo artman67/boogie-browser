@@ -6,7 +6,7 @@ import { items } from '../../lib/stores/items.svelte';
 import type { Item } from '../../../shared/types';
 
 /** Selecting all of a big library must not pull 85k full records into the inspector. */
-export const MAX_LOADED = 1000;
+const MAX_LOADED = 1000;
 
 class SelectedItems {
   /** Loaded items, in selection order (at most MAX_LOADED). */

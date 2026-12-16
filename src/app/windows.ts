@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { BoogieEventName, BoogieEvents } from '../shared/api';
 import { isWebUrl, referenceList } from './links';
 
-export interface WindowsOptions {
+interface WindowsOptions {
   /** <config>/window.json lives here. */
   configDir: string;
   preload: string;

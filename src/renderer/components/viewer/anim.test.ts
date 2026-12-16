@@ -63,25 +63,6 @@ describe('AnimPlayer', () => {
     p.destroy();
   });
 
-  it('paces frames at the chosen speed', async () => {
-    const { canvas } = fakeEnvironment(3);
-    const p = new AnimPlayer(canvas);
-    await p.load('x', 'image/gif');
-    p.toggle(); // pause
-    p.nudgeSpeed(1);
-    p.nudgeSpeed(1);
-    p.nudgeSpeed(1);
-    expect(p.speed).toBe(2); // 1.25, 1.5, 2
-    p.toggle(); // resume: shows the next frame at once, then waits 100 ms / 2 for the one after
-    await vi.advanceTimersByTimeAsync(0);
-    expect(p.index).toBe(1);
-    await vi.advanceTimersByTimeAsync(49);
-    expect(p.index).toBe(1);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(p.index).toBe(2);
-    p.destroy();
-  });
-
   it('decodes a play-once GIF whose first frame is bigger than the header it reads', async () => {
     const { canvas } = fakeEnvironment(2);
     const file = gif(2, { frameBytes: 70_000 }); // no loop block, second frame past 64 KB

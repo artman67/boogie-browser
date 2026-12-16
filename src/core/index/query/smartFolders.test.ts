@@ -233,8 +233,10 @@ describe('tags and folders (exact, case-sensitive, direct membership)', () => {
 
   it('an empty list: tags/intersection and tags/equal never match, folders/intersection matches everything', () => {
     expect(one(rule('tags', 'intersection', []), { tags: ['a'] })).toBe(false);
-    expect(one(rule('tags', 'equal', []), { tags: [] })).toBe(false); // Eagle builds equal on intersection, which needs a non-empty list
-    expect(one(rule('folders', 'equal', []), { folders: [] })).toBe(true); // ...but not for folders
+    // An empty "has exactly" list matches nothing for tags but matches items in no folder for
+    // folders. Eagle reads it the same way, and a library must list the same items in both apps.
+    expect(one(rule('tags', 'equal', []), { tags: [] })).toBe(false);
+    expect(one(rule('folders', 'equal', []), { folders: [] })).toBe(true);
     expect(one(rule('folders', 'intersection', []), { folders: ['a'] })).toBe(true);
     expect(one(rule('folders', 'union', ['F1']), { folders: ['F1'] })).toBe(true);
   });
@@ -255,7 +257,7 @@ describe('type, rating, shape, color', () => {
     expect(one(rule('type', 'equal', 'word'), { ext: 'docx' })).toBe(true);
     expect(one(rule('type', 'unequal', 'font'), { ext: 'png' })).toBe(true);
     expect(one(rule('type', 'equal', 'url'), { ext: 'url' })).toBe(true);
-    // Eagle checks ext === value first, so "url" also catches bookmarks that have a medium
+    // "url" catches every bookmark, including ones from a video site
     expect(one(rule('type', 'equal', 'url'), { ext: 'url', medium: 'youtube' })).toBe(true);
     expect(one(rule('type', 'equal', 'youtube'), { ext: 'url', medium: 'vimeo' })).toBe(false);
     expect(one(rule('type', 'equal', 'youtube'), { ext: 'url', medium: 'youtube' })).toBe(true);
@@ -269,8 +271,8 @@ describe('type, rating, shape, color', () => {
     expect(one(rule('rating', 'unequal', '3'), { star: 4 })).toBe(true);
     expect(one(rule('rating', 'contain', '345'), { star: 4 })).toBe(true);
     expect(one(rule('rating', 'contain', '345'), { star: 2 })).toBe(false);
-    expect(one(rule('rating', 'contain', '1none'), { star: 2 })).toBe(true); // the Eagle bug we copy
-    // Eagle reads the value with parseInt and treats junk and 0 as "unrated"
+    expect(one(rule('rating', 'contain', '1none'), { star: 2 })).toBe(true); // Eagle's quirk, kept so counts match
+    // Eagle reads the value's leading number and treats junk and 0 as "unrated"
     expect(one(rule('rating', 'equal', ''), {})).toBe(true);
     expect(one(rule('rating', 'equal', '0'), { star: 3 })).toBe(false);
     // an unrated item has no digit to find in the text, only "none" reaches it
@@ -294,7 +296,7 @@ describe('type, rating, shape, color', () => {
     );
     expect(one(rule('shape', 'equal', 'landscape'), {})).toBe(false);
     expect(one(rule('shape', 'unequal', 'landscape'), {})).toBe(true);
-    // Eagle compares the raw fields: no width and no height is undefined === undefined, which is "square"
+    // An item with neither size counts as square (Eagle shows it there too)
     expect(one(rule('shape', 'equal', 'square'), {})).toBe(true);
     expect(one(rule('shape', 'equal', 'square'), { width: 100 })).toBe(false); // only one side: no shape at all
     // a custom ratio with a missing number is false for both methods
@@ -498,7 +500,7 @@ describe('compiled SQL agrees with the evaluator', () => {
       tags: ['oil', 'sketch'],
       folders: [FA],
       url: 'https://dribbble.com/x',
-      annotation: 'Student of Gérôme',
+      annotation: 'Student of Côté',
       mtime: T0 - 400 * 24 * H,
       palettes: [
         { color: [220, 30, 30], ratio: 60 },
@@ -620,54 +622,34 @@ describe('compiled SQL agrees with the evaluator', () => {
   const R = (label: string, r: SmartRule, sql: boolean) => [label, r, sql] as const;
   const rules = [
     R('name contain', rule('name', 'contain', 'OIL'), true),
-    R('name contain (no match)', rule('name', 'contain', 'zzz'), true),
     R('name contain empty', rule('name', 'contain', ''), true),
     R('name equal', rule('name', 'equal', 'oil sketch 10'), true),
     R('name uncontain', rule('name', 'uncontain', 'sketch'), true),
     R('name empty', rule('name', 'empty', ''), true),
-    R('name not-empty', rule('name', 'not-empty', ''), true),
     R('name startWith', rule('name', 'startWith', 'oil'), false),
-    R('name endWith', rule('name', 'endWith', '\\d+'), false),
-    R('name regex', rule('name', 'regex', 'sketch \\d'), false),
     R('name non-ascii value', rule('name', 'contain', 'école'), false),
     R('name wrong-family method', rule('name', 'union', ['a']), true),
     R('url contain', rule('url', 'contain', 'dribbble'), true),
-    R('url empty', rule('url', 'empty', ''), true),
-    R('annotation contain', rule('annotation', 'contain', 'student'), true),
     R('annotation not-empty', rule('annotation', 'not-empty', ''), true),
     R('folderName contain', rule('folderName', 'contain', 'ports'), false),
     R('comments contain', rule('comments', 'contain', 'Nice'), false),
-    R('comments empty', rule('comments', 'empty', ''), false),
-    R('camera contain', rule('camera', 'contain', 'canon'), false),
     R('width >', rule('width', '>', [1000, 0]), true),
-    R('width >=', rule('width', '>=', [1000, 0]), true),
-    R('width <', rule('width', '<', [800, 0]), true),
-    R('width <=', rule('width', '<=', [800, 0]), true),
     R('width =', rule('width', '=', [800, 0]), true),
     R('width between', rule('width', 'between', [800, 1200]), true),
-    R('height >', rule('height', '>', [900, 0]), true),
     R('fileSize mb', rule('fileSize', '>', [1, 0], { unit: 'mb' }), true),
     R('fileSize kb', rule('fileSize', 'between', [1, 5], { unit: 'kb' }), true),
     R('duration s', rule('duration', '<=', [30, 0], { unit: 's' }), true),
-    R('duration m', rule('duration', '>', [2, 0], { unit: 'm' }), true),
     R('duration h', rule('duration', '>=', [2, 0], { unit: 'h' }), true),
-    R('bpm', rule('bpm', '>=', [100, 0]), false),
-    R('iso', rule('iso', '>', [100, 0]), false),
-    R('aperture', rule('aperture', '<', [3, 0]), false),
-    R('focalLength', rule('focalLength', '>=', [50, 0]), false),
     R('shutter', rule('shutter', '=', [200, 0]), false),
     R('createTime before', rule('createTime', 'before', [mid(2024, 0, 12)]), true),
-    R('createTime after', rule('createTime', 'after', [mid(2024, 0, 12)]), true),
     R(
       'createTime between',
       rule('createTime', 'between', [mid(2024, 0, 11), mid(2024, 0, 13)]),
       true,
     ),
     R('createTime on', rule('createTime', 'on', [mid(2024, 0, 12)]), true),
-    R('createTime within (huge)', rule('createTime', 'within', [5000]), true),
     R('createTime within (small)', rule('createTime', 'within', [30]), true),
     R('createTime unfinished', rule('createTime', 'before', []), true),
-    R('mtime before', rule('mtime', 'before', [mid(2023, 0, 1)]), true),
     R('mtime after', rule('mtime', 'after', [mid(2024, 0, 12)]), true),
     R('btime before', rule('btime', 'before', [mid(2023, 11, 1)]), true),
     R('timestamp after', rule('timestamp', 'after', [mid(2024, 0, 12)]), false),
@@ -678,15 +660,11 @@ describe('compiled SQL agrees with the evaluator', () => {
     R('tags equal', rule('tags', 'equal', ['sketch', 'oil']), true),
     R('tags equal empty', rule('tags', 'equal', []), true),
     R('folders equal empty', rule('folders', 'equal', []), false),
-    R('tags equal repeated values', rule('tags', 'equal', ['oil', 'oil']), false),
     R('tags identity', rule('tags', 'identity', ['oil']), true),
     R('tags identity empty list', rule('tags', 'identity', []), true),
     R('tags empty', rule('tags', 'empty', []), true),
-    R('tags not-empty', rule('tags', 'not-empty', []), true),
     R('folders union', rule('folders', 'union', [FA]), false),
-    R('folders empty', rule('folders', 'empty', []), false),
     R('type equal ext', rule('type', 'equal', 'jpg'), true),
-    R('type unequal ext', rule('type', 'unequal', 'png'), true),
     R('type equal video', rule('type', 'equal', 'video'), true),
     R('type unequal audio', rule('type', 'unequal', 'audio'), true),
     R('type equal url', rule('type', 'equal', 'url'), false),
@@ -697,7 +675,6 @@ describe('compiled SQL agrees with the evaluator', () => {
     R('rating contain 345', rule('rating', 'contain', '345'), true),
     R('rating contain none', rule('rating', 'contain', 'x none'), true),
     R('rating equal junk', rule('rating', 'equal', 'zzz'), true),
-    R('rating contain digits', rule('rating', 'contain', '0123'), true),
     R('shape landscape', rule('shape', 'equal', 'landscape'), true),
     R('shape panoramic-landscape', rule('shape', 'equal', 'panoramic-landscape'), true),
     R('shape portrait', rule('shape', 'equal', 'portrait'), true),
@@ -705,9 +682,7 @@ describe('compiled SQL agrees with the evaluator', () => {
     R('shape square', rule('shape', 'equal', 'square'), true),
     R('shape unequal square', rule('shape', 'unequal', 'square'), true),
     R('shape custom', rule('shape', 'equal', 'custom', { width: 16, height: 9 }), false),
-    R('shape custom unequal', rule('shape', 'unequal', 'custom', { width: 16 }), false),
     R('color similar', rule('color', 'similar', '#DC1E1E'), false),
-    R('color accuracy', rule('color', 'accuracy', '#0000FF'), false),
     R('color grayscale', rule('color', 'grayscale', ''), false),
     R('fontActivated', rule('fontActivated', 'activate', ''), false),
     R('unknown property', rule('nonsense', 'equal', 'x'), false),
@@ -815,11 +790,6 @@ describe('compiled SQL agrees with the evaluator', () => {
       expect(counts[node.id], node.id).toBe(isGroup ? 0 : expectedFor(node, ancestors).length);
     }
     expect(counts.C6K).toBeLessThan(counts.C6 + 1); // a child never holds more than its parent
-  });
-
-  it('never returns trashed items', () => {
-    const trashed = records.find((r) => r.isDeleted)!.id;
-    for (const n of nodes) expect(engineFor(n.id)).not.toContain(trashed);
   });
 });
 

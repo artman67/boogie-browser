@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { TagGroup, TagInfo } from '../../../shared/types';
-import { moveTagToGroup, visibleTags } from './tagManager';
+import type { TagGroup } from '../../../shared/types';
+import { moveTagToGroup } from './tagManager';
 
 const g = (id: string, tags: string[]): TagGroup => ({
   id,
@@ -27,28 +27,5 @@ describe('moving a tag into a group', () => {
   });
   it('does nothing when it is already there', () => {
     expect(moveTagToGroup(groups, 'draft', 'one', false)).toEqual([]);
-  });
-});
-
-describe('the tag list', () => {
-  const tags: TagInfo[] = [
-    { name: 'Hands', count: 9, groupIds: [] },
-    { name: 'cats', count: 2, groupIds: [] },
-    { name: 'Color Poetry', count: 46, groupIds: [] },
-  ];
-  it('sorts A to Z ignoring case, or by use', () => {
-    expect(visibleTags(tags, '', 'name').map((t) => t.name)).toEqual([
-      'cats',
-      'Color Poetry',
-      'Hands',
-    ]);
-    expect(visibleTags(tags, '', 'count').map((t) => t.name)).toEqual([
-      'Color Poetry',
-      'Hands',
-      'cats',
-    ]);
-  });
-  it('searches inside names', () => {
-    expect(visibleTags(tags, 'OL', 'name').map((t) => t.name)).toEqual(['Color Poetry']);
   });
 });

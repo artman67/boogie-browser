@@ -80,7 +80,7 @@ export class SmartMemberCache {
 
 /**
  * Past this many items changed since the full load, the next palette change loads everything
- * again (455 ms on Master's 715k swatches) instead of adding to the side load (~1 ms per 100).
+ * again (455 ms for 715k swatches) instead of adding to the side load (~1 ms per 100).
  */
 const PALETTE_RELOAD_AFTER = 3000;
 

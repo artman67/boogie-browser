@@ -1,56 +1,10 @@
 // Checks smart folder conditions that arrive from outside (Eagle API v2 smartFolder/create and
 // update, the MCP smart folder tool) before they are written into the library, the way Eagle's own
 // API checks them: known property, a method that property takes, and a value of the right shape.
-// A bad rule would otherwise land in the shared metadata.json and quietly empty the folder in
-// the partner's Eagle.
+// A bad rule would otherwise land in the library's metadata.json and quietly empty the folder,
+// here and in Eagle.
+import { ruleFor, SMART_RULES } from '../../shared/smartRules';
 import type { SmartCondition, SmartRule } from '../../shared/types';
-
-const TEXT = [
-  'contain',
-  'uncontain',
-  'startWith',
-  'endWith',
-  'equal',
-  'empty',
-  'not-empty',
-  'regex',
-];
-const NUMBER = ['>', '>=', '=', '<', '<=', 'between'];
-const DATE = ['before', 'after', 'between', 'on', 'within'];
-const SET = ['union', 'intersection', 'equal', 'identity', 'empty', 'not-empty'];
-
-type Kind = 'text' | 'number' | 'date' | 'list' | 'word' | 'none';
-const rule = (kind: Kind, methods: string[], units?: string[]) => ({ kind, methods, units });
-
-/** property -> what it takes. */
-const SMART_RULES: Record<string, ReturnType<typeof rule>> = {
-  name: rule('text', TEXT),
-  folderName: rule('text', TEXT),
-  url: rule('text', TEXT),
-  annotation: rule('text', TEXT),
-  comments: rule('text', TEXT),
-  camera: rule('text', TEXT),
-  width: rule('number', NUMBER),
-  height: rule('number', NUMBER),
-  fileSize: rule('number', NUMBER, ['kb', 'mb']),
-  duration: rule('number', NUMBER, ['s', 'm', 'h']),
-  bpm: rule('number', NUMBER),
-  iso: rule('number', NUMBER),
-  aperture: rule('number', NUMBER),
-  focalLength: rule('number', NUMBER),
-  shutter: rule('number', NUMBER),
-  createTime: rule('date', DATE),
-  mtime: rule('date', DATE),
-  btime: rule('date', DATE),
-  timestamp: rule('date', DATE),
-  tags: rule('list', SET),
-  folders: rule('list', SET),
-  type: rule('word', ['equal', 'unequal']),
-  rating: rule('word', ['equal', 'unequal', 'contain']),
-  shape: rule('word', ['equal', 'unequal']),
-  color: rule('word', ['similar', 'accuracy', 'grayscale']),
-  fontActivated: rule('none', ['activate', 'deactivate']),
-};
 
 const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 
@@ -58,9 +12,9 @@ const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 const MAX = 30;
 
 /**
- * Eagle builds a regular expression from a startWith/endWith value (and, for `regex`, from the
- * value itself), after lowercasing it. One that doesn't compile makes startWith/endWith throw,
- * which empties the whole smart folder in Eagle.
+ * startWith, endWith and regex values are read as lowercased patterns, here and in Eagle. An
+ * invalid startWith or endWith pattern empties the whole smart folder in both apps, and an
+ * invalid regex matches nothing, so neither is accepted.
  */
 function patternOf(method: string, value: string): { source: string; flags: string } | null {
   const v = value.toLowerCase();
@@ -90,7 +44,7 @@ function plainValue(v: unknown): unknown {
 function checkRule(r: unknown, where: string): SmartRule {
   if (!r || typeof r !== 'object' || Array.isArray(r)) throw new Error(`${where}: not a rule.`);
   const { property, method, value } = r as SmartRule;
-  const spec = typeof property === 'string' ? SMART_RULES[property] : undefined;
+  const spec = ruleFor(property);
   if (!spec)
     throw new Error(
       `${where}: unknown property ${JSON.stringify(property)}. Known: ${Object.keys(SMART_RULES).join(', ')}.`,
@@ -101,28 +55,27 @@ function checkRule(r: unknown, where: string): SmartRule {
     );
   const out: SmartRule = { property, method, value: plainValue(value) };
   const bad = (shape: string) => new Error(`${where}: ${property} ${method} needs ${shape}.`);
-  const valueless = method === 'empty' || method === 'not-empty' || spec.kind === 'none';
+  const { kind } = spec;
+  const valueless =
+    method === 'empty' || method === 'not-empty' || method === 'grayscale' || kind === 'font';
   if (valueless) {
     // No value to check.
-  } else if (spec.kind === 'text' || spec.kind === 'word') {
-    if (spec.kind === 'word' && property === 'color' && method === 'grayscale') {
-      // grayscale ignores the value
-    } else if (typeof value !== 'string') throw bad('a text value');
-    const pattern = typeof value === 'string' ? patternOf(method, value) : null;
+  } else if (kind === 'tags' || kind === 'folders') {
+    if (!Array.isArray(value) || !value.every((v) => typeof v === 'string'))
+      throw bad('a list of names');
+  } else if (kind !== 'numeric' && kind !== 'date') {
+    if (typeof value !== 'string') throw bad('a text value');
+    const pattern = patternOf(method, value);
     if (pattern && !compiles(pattern))
       throw new Error(
         `${where}: Eagle reads ${property} ${method} ${JSON.stringify(value)} as a pattern, and it is not a valid one. Put a backslash before ( ) [ ] { } * + ? . ^ $ | to match them as plain characters.`,
       );
-  } else if (spec.kind === 'list') {
-    if (!Array.isArray(value) || !value.every((v) => typeof v === 'string'))
-      throw bad('a list of names');
   } else {
     const n = method === 'between' ? 2 : 1;
     if (!Array.isArray(value) || value.length < n || !value.slice(0, n).every(isNum))
       throw bad(n === 2 ? 'two numbers, [from, to]' : 'a number, as [n]');
     // Eagle's editor always writes two slots for numbers.
-    out.value =
-      spec.kind === 'number' ? [value[0], isNum(value[1]) ? value[1] : 0] : value.slice(0, n);
+    out.value = kind === 'numeric' ? [value[0], isNum(value[1]) ? value[1] : 0] : value.slice(0, n);
   }
   if (spec.units) {
     const unit = (r as SmartRule).unit ?? spec.units[property === 'fileSize' ? 1 : 0];

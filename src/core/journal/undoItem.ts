@@ -6,7 +6,7 @@
 // is still respected.
 import { asArray, asObject, same, setOrDelete, unionKeys, type Rec } from './util';
 
-export interface ItemUndo {
+interface ItemUndo {
   changed: boolean;
   /** Set when the name must go back; the service does it through renameItem (files follow). */
   renameTo?: string;

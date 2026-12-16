@@ -23,7 +23,7 @@ const REPORT_AFTER_MS = 60_000;
 /** How long written raises are remembered for `recent()` (a partner Eagle's rewrite lands within seconds). */
 const REMEMBER_WRITTEN_MS = 60_000;
 
-export interface MtimeOptions {
+interface MtimeOptions {
   root: string;
   /** Quiet time after the last raise before writing (default 1000). */
   delayMs?: number;

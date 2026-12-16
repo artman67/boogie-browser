@@ -1,5 +1,4 @@
 // Shared domain types used by the core (main process) and the renderer.
-// Owned by the orchestrator. Agents may ADD optional fields; never rename or remove.
 
 // ───────────────────────── Eagle on-disk records (raw) ─────────────────────────
 // These mirror Eagle's files. Unknown keys must survive a round trip,
@@ -40,7 +39,7 @@ export interface EagleItemRecord {
   [key: string]: unknown;
 }
 
-export interface EagleComment {
+interface EagleComment {
   id: string;
   annotation: string;
   lastModified: number;
@@ -167,14 +166,19 @@ export interface KnownLibrary extends LibraryRef {
   source: 'user' | 'created' | 'eagle-settings';
   shared: boolean; // lives inside ~/Dropbox (or user marked it shared)
   partnerName: string | null; // e.g. "Sam": who external changes are attributed to
+  /** The user set it read-only (Libraries, the library's menu). Only the UI changes it. */
+  readOnly: boolean;
 }
 
 export interface LibraryState {
   ref: LibraryRef;
   readOnly: boolean;
   readOnlyReason: string | null; // plain-English banner text
-  /** Why it is read-only, for code (the UI picks its banner button from this, not from the text). */
-  readOnlyKind?: 'user' | 'guard' | 'protected' | 'eagle' | 'version' | null;
+  /**
+   * Why it is read-only, for code: the user set it, Eagle has it open here, a newer Eagle saved
+   * it, or the folder can't be written (the system says no, or the test fence).
+   */
+  readOnlyKind?: 'user' | 'eagle' | 'version' | 'folder' | null;
   applicationVersion: string;
   modificationTime: number;
   folders: FolderNode[];
@@ -182,7 +186,7 @@ export interface LibraryState {
   quickAccess: QuickAccessEntry[];
   tagGroups: TagGroup[];
   indexing: { done: number; total: number } | null; // null when the index is ready
-  /** From the library's tags.json (travels over Dropbox). */
+  /** From the library's tags.json (travels with the library). */
   starredTags?: string[];
   recentTags?: string[]; // historyTags, newest first
   /** From saved-filters.json, in file order. */
@@ -478,7 +482,7 @@ export interface HistoryEntry {
   groupId: string;
   libraryId: string;
   actor: Actor;
-  label: string; // plain English: "Tagged 48 items Atelier Gerome"
+  label: string; // plain English: "Tagged 48 items Portraits"
   at: number; // ms
   itemIds: string[]; // items touched (may be truncated to 500)
   itemCount: number;
@@ -504,7 +508,7 @@ export interface UndoResult {
 
 export interface JobProgress {
   jobId: string;
-  kind: 'index' | 'import' | 'hash' | 'dupes' | 'thumbnails' | 'export' | 'merge' | 'looks';
+  kind: 'import' | 'dupes' | 'thumbnails' | 'export' | 'looks';
   label: string;
   done: number;
   total: number;
@@ -636,6 +640,8 @@ export interface AppStatus {
   lastExternal: HistoryEntry | null;
   /** Items in the open library whose metadata.json couldn't be read (half-synced or damaged). */
   unreadableItems?: number;
+  /** System tools that are not installed, and what each costs. Absent when all are there. */
+  missingTools?: { name: string; costs: string }[];
   /** Plain English while Boogie's background writes to the open library keep failing (mtime.json),
    *  so the partner's Eagle can't see your edits. Show it as a warning banner; absent when fine. */
   writeProblem?: string;
@@ -648,16 +654,6 @@ export interface AppStatus {
      *  not resolved yet (each is a History entry: "Put my change back" or "Keep theirs"). */
     oldCopies?: number;
   };
-}
-
-export interface RootConflictPlan {
-  relPath: string; // the conflicted copy, relative to the library root
-  changes: {
-    id: string;
-    kind: 'folder' | 'smartFolder';
-    change: 'onlyInCopy' | 'renamed' | 'moved' | 'recolored' | 'deletedInCopy' | 'other';
-    label: string; // plain English, e.g. "Folder “Hands” exists only in Sam's copy"
-  }[];
 }
 
 export interface ConflictFile {
@@ -681,7 +677,7 @@ export interface ConflictQuestion {
 
 export interface AgentActivity {
   name: string;
-  label: string; // "Tagging Atelier Gerome from notes"
+  label: string; // "Tagging Portraits from notes"
   done: number;
   total: number;
   paused: boolean;
@@ -698,13 +694,5 @@ export interface AppSettings {
   eagleCompatApi: boolean; // serve 41595/41593 for the browser extension
   mcpEnabled: boolean;
   mcpPort: number;
-  /** Absolute roots Boogie may write inside. Everything else opens read-only. */
-  writableRoots: string[];
-  /**
-   * Libraries in Dropbox or on external drives may be edited too (still only inside
-   * writableRoots). Default false. Only the user changes it, in Settings; agents can't.
-   */
-  allowProtectedWrites: boolean;
   bulkConfirmThreshold: number; // default 500
-  windowsNameMaxChars: number; // cap for imported/renamed names (path length on the partner's Windows)
 }

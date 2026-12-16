@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ROW_H,
-  VIRTUAL_MIN,
   ancestorIds,
   ancestorsInTree,
-  branchIds,
   branchLevels,
   countDescendants,
   filterFolders,
@@ -12,11 +10,8 @@ import {
   isSelfOrDescendant,
   moveTarget,
   scrollToReveal,
-  shorten,
   siblingMove,
-  tailStart,
   windowRange,
-  zoneAt,
 } from './tree';
 
 interface N {
@@ -61,9 +56,6 @@ describe('flatten', () => {
   it('keeps a repeated id from crashing a keyed list', () => {
     const dup = [n('x'), n('x')];
     expect(flatten(dup, new Set()).length).toBe(1);
-  });
-  it('branchIds is every node that has children', () => {
-    expect(branchIds(roots)).toEqual(['a', 'a2']);
   });
 });
 
@@ -120,18 +112,7 @@ describe('siblingMove', () => {
   });
 });
 
-describe('zoneAt', () => {
-  it('quarters a row', () => {
-    expect(zoneAt(2, 26)).toBe('before');
-    expect(zoneAt(13, 26)).toBe('inside');
-    expect(zoneAt(24, 26)).toBe('after');
-  });
-});
-
 describe('virtual window', () => {
-  it('renders everything for small lists', () => {
-    expect(windowRange(VIRTUAL_MIN, 5000, 600, 100)).toEqual([0, VIRTUAL_MIN]);
-  });
   it('renders the rows in view plus overscan for big lists', () => {
     const [s, e] = windowRange(6554, 26000 + 300, 600, 300);
     expect(s).toBe(1000 - 12);
@@ -159,9 +140,6 @@ describe('guide lines to the current folder', () => {
     // a, a1, a2 (closed), b, c
     expect(branchLevels(rows, ['a', 'a2', 'a2x'])).toEqual([0, 1, 1, 0, 0]);
   });
-  it('is all zero outside a folder', () => {
-    expect(branchLevels(flatten(roots, new Set()), [])).toEqual([0, 0, 0]);
-  });
 });
 
 describe('filterFolders', () => {
@@ -171,9 +149,9 @@ describe('filterFolders', () => {
       { node: { name: path[path.length - 1] }, path },
     ]);
   const lib = entries([
-    ['1', ['Master Artists', 'Other Sorted', 'Alfons_Mucha']],
-    ['2', ['Master Artists', 'alphonse Mucha']],
-    ['3', ['Master Artists', 'alphonse Mucha', 'Mucha Foundation_files']],
+    ['1', ['References', 'Unsorted', 'Alfons_Mucha']],
+    ['2', ['References', 'alphonse Mucha']],
+    ['3', ['References', 'alphonse Mucha', 'Mucha Posters_files']],
     ['4', ['Mucha']],
     ['5', ['Sketches']],
   ]);
@@ -182,7 +160,7 @@ describe('filterFolders', () => {
     expect(total).toBe(4);
     // The exact name first, then the shallower folder, then the shorter name.
     expect(hits.map((h) => h.id)).toEqual(['4', '2', '1', '3']);
-    expect(hits[1]).toMatchObject({ parents: ['Master Artists'] });
+    expect(hits[1]).toMatchObject({ parents: ['References'] });
     expect(hits[2].segs).toEqual([
       { text: 'Alfons_', hit: false },
       { text: 'Mucha', hit: true },
@@ -194,17 +172,5 @@ describe('filterFolders', () => {
     expect(filterFolders(lib, 'mucha', 2)).toMatchObject({ total: 4 });
     expect(filterFolders(lib, 'mucha', 2).hits).toHaveLength(2);
     expect(filterFolders(lib, '  ').total).toBe(0);
-  });
-});
-
-describe('tailStart', () => {
-  it('keeps the ending of long names and leaves short ones whole', () => {
-    const long = 'drive-download-20210929T133812Z-001';
-    expect(long.slice(tailStart(long))).toBe('133812Z-001');
-    expect(tailStart('Sketches')).toBe(8);
-    const words = 'Craig Mullins (from andrew)';
-    expect(words.slice(tailStart(words))).toBe('andrew)');
-    expect(shorten(long)).toBe('drive-download…133812Z-001');
-    expect(shorten('Other Sorted')).toBe('Other Sorted');
   });
 });

@@ -40,6 +40,8 @@ export interface Env {
   setLastExternal(entry: HistoryEntry): void;
   /** The session of a library Boogie has open now (the window's or an agent's), else null. */
   findOpen(libraryId: string): Session | null;
+  /** The user's read-only tick for the library at this path (remembered in the library list). */
+  userReadOnly(path: string): Promise<boolean>;
 }
 
 export type ReadOnlyKind = NonNullable<LibraryState['readOnlyKind']>;
@@ -73,7 +75,6 @@ export interface Session {
   readOnlyKind: ReadOnlyKind | null;
   /** The adapter was opened read-only, so becoming editable means reopening. */
   adapterReadOnly: boolean;
-  userReadOnly: boolean;
   /** Set when the library's Eagle version is unsupported (never changes while open). */
   versionReason: string | null;
 

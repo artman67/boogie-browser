@@ -12,9 +12,9 @@ import { paletteOf } from './palette';
 import { decodeRgb } from './pixels';
 import { previewOf } from './preview';
 import { probeFile } from './probe';
-import { eagleThumbnail, videoFrameWebp } from './thumbnail';
+import { eagleThumbnail } from './thumbnail';
 
-export interface MediaServiceOptions {
+interface MediaServiceOptions {
   cacheDir: string;
   /** Subprocesses running at once (default 6). */
   concurrency?: number;
@@ -24,12 +24,7 @@ export interface MediaServiceOptions {
   videoTimeoutMs?: number;
 }
 
-export interface BoogieMediaService extends MediaService {
-  /** One frame of a video as WebP bytes, native size (for "set cover frame"). */
-  videoFrame(srcPath: string, atSec: number): Promise<Uint8Array>;
-}
-
-export function createMediaService(opts: MediaServiceOptions): BoogieMediaService {
+export function createMediaService(opts: MediaServiceOptions): MediaService {
   const ctx: MediaContext = {
     runner: new Runner(Math.max(1, opts.concurrency ?? 6)),
     cacheDir: resolve(opts.cacheDir),
@@ -48,20 +43,8 @@ export function createMediaService(opts: MediaServiceOptions): BoogieMediaServic
     md5: (path, signal) => md5File(resolve(path), signal),
     rgb: (imagePath, w, h) => decodeRgb(ctx, resolve(imagePath), w, h),
     isBrowserViewable,
-    videoFrame: (src, atSec) => videoFrameWebp(ctx, resolve(src), atSec, { quality: 90 }),
     close: () => ctx.runner.close(),
   };
 }
 
 export type { EagleThumbResult, ProbeResult };
-export { mmcqPalette } from './palette/mmcq';
-export { sniffExt, sniffHeader } from './sniff';
-export {
-  isBrowserViewable,
-  eagleCanPreview,
-  canRenderLocally,
-  AUDIO_SIZE,
-  FONT_SIZE,
-} from './formats';
-export { decideNoThumbnail, thumbnailDims } from './thumbnail';
-export { dhashFromGray } from './hash';

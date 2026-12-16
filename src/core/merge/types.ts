@@ -20,7 +20,7 @@ export interface Diff<T> {
   copy: string;
   verdict: Verdict;
   /** What kind of thing this is, for the label of a merge ("the name", "2 tags"). */
-  topic: string;
+  topic: Topic;
   apply(target: T): boolean;
 }
 
@@ -52,7 +52,7 @@ export function takeAnswers<T>(
 
 /** Plain "(none)" for a value that isn't there, and "(empty)" for an empty text. */
 export const NONE = '(none)';
-export const EMPTY = '(empty)';
+const EMPTY = '(empty)';
 
 /**
  * A value as text for a question. Long enough to carry a whole note (the dialog shows three lines
@@ -66,29 +66,32 @@ export function shown(v: unknown, max = 2000): string {
 }
 
 /** Taking the copy's side of this difference takes something away from the library. */
-export const takesAway = (d: Pick<Diff<never>, 'copy'>): boolean =>
-  d.copy === NONE || d.copy === EMPTY;
+const takesAway = (d: Pick<Diff<never>, 'copy'>): boolean => d.copy === NONE || d.copy === EMPTY;
 
 export const quoted = (name: string): string => `“${name}”`;
 
-const ONE: Record<string, string> = {
+const ONE = {
   name: 'the name',
   notes: 'the notes',
   link: 'the source link',
   rating: 'the rating',
   trash: 'the trash state',
 };
-const MANY: Record<string, [string, string]> = {
+const MANY = {
   tag: ['tag', 'tags'],
   folder: ['folder', 'folders'],
   position: ['folder position', 'folder positions'],
   change: ['change', 'changes'],
   starred: ['starred tag', 'starred tags'],
+  recent: ['recent tag', 'recent tags'],
   other: ['other setting', 'other settings'],
   smartFolder: ['smart folder', 'smart folders'],
   tagGroup: ['tag group', 'tag groups'],
   quickAccess: ['quick access entry', 'quick access entries'],
-};
+} satisfies Record<string, [string, string]>;
+
+/** What a difference is about. Only these, so every merge label has words for each one. */
+export type Topic = keyof typeof ONE | keyof typeof MANY;
 
 const list = (parts: string[]): string =>
   parts.length <= 1
@@ -96,13 +99,12 @@ const list = (parts: string[]): string =>
     : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 
 function counted(diffs: readonly Diff<never>[]): string {
-  const counts = new Map<string, number>();
+  const counts = new Map<Topic, number>();
   for (const d of diffs) counts.set(d.topic, (counts.get(d.topic) ?? 0) + 1);
   return list(
     [...counts].map(([topic, n]) => {
-      const one = ONE[topic];
-      if (one) return one;
-      const [s, p] = MANY[topic] ?? ['change', 'changes'];
+      if (topic in ONE) return ONE[topic as keyof typeof ONE];
+      const [s, p] = MANY[topic as keyof typeof MANY];
       return `${n} ${n === 1 ? s : p}`;
     }),
   );

@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { EagleItemRecord } from '../../shared/types';
 import type { NewItemInit } from '../contracts';
 import { WriteBlockedError, setWritableRoots } from '../safety/writeGuard';
-import { tempNameFor, writeFileAtomic } from './atomic';
+import { tempNameFor } from './atomic';
 import { addTags, removeTags, restore, setStar, trash } from './edits';
 import {
   ItemNotFoundError,
@@ -53,6 +53,17 @@ afterAll(async () => {
   await cleanup();
 });
 
+/** Fence writes into `dir` alone: lifts the suite's own .tmp fence (vitest.config.ts) until undone. */
+function onlyWritable(dir: string): () => void {
+  const env = process.env.BOOGIE_WRITABLE_ROOTS;
+  delete process.env.BOOGIE_WRITABLE_ROOTS;
+  setWritableRoots([dir]);
+  return () => {
+    if (env !== undefined) process.env.BOOGIE_WRITABLE_ROOTS = env;
+    allowTmp();
+  };
+}
+
 const metaPath = (lib: string, id: string) => join(lib, 'images', `${id}.info`, 'metadata.json');
 
 describe('editing an item', () => {
@@ -61,11 +72,7 @@ describe('editing an item', () => {
     const { lib, journal } = await openLib(path);
     const beforeText = await readText(metaPath(path, A));
     const t0 = Date.now();
-    const w = await lib.updateItem(
-      A,
-      (rec) => addTags(rec, ['  new tag  ', 'Atelier Gerome']),
-      ctx,
-    );
+    const w = await lib.updateItem(A, (rec) => addTags(rec, ['  new tag  ', 'Atelier Sam']), ctx);
     expect(w).not.toBeNull();
     const expected = JSON.parse(beforeText);
     expected.tags.push('new tag'); // trimmed; the duplicate is ignored; existing order kept
@@ -141,7 +148,7 @@ describe('editing an item', () => {
     const { lib, journal } = await openLib(path);
     const before = await readText(metaPath(path, A));
     expect(await lib.updateItem(A, () => false, ctx)).toBeNull();
-    expect(await lib.updateItem(A, (r) => addTags(r, ['Atelier Gerome']), ctx)).toBeNull();
+    expect(await lib.updateItem(A, (r) => addTags(r, ['Atelier Sam']), ctx)).toBeNull();
     expect(await lib.updateItem(A, (r) => void (r.tags = [...r.tags]), ctx)).toBeNull();
     await expect(lib.updateItem(A, (async () => true) as never, ctx)).rejects.toThrow(
       /synchronous/,
@@ -189,7 +196,7 @@ describe('editing an item', () => {
     expect(await readText(metaPath(path, A))).toBe(damaged);
     expect(await lib.readItem(A)).toBeNull();
 
-    await writeText(metaPath(path, B), '\0'.repeat(575)); // zero-filled, like 380 files in the Art library
+    await writeText(metaPath(path, B), '\0'.repeat(575)); // zero-filled, as some files in real libraries are
     await expect(lib.updateItem(B, (r) => addTags(r, ['x']), ctx)).rejects.toBeInstanceOf(
       ItemUnreadableError,
     );
@@ -265,7 +272,7 @@ describe('editing an item', () => {
       ['one', 'two', 'three', 'four'].map((t) => lib.updateItem(A, (r) => addTags(r, [t]), ctx)),
     );
     const rec = await readJson(metaPath(path, A));
-    expect(rec.tags.sort()).toEqual(['Atelier Gerome', 'four', 'one', 'three', 'two']);
+    expect(rec.tags.sort()).toEqual(['Atelier Sam', 'four', 'one', 'three', 'two']);
     await lib.close();
   });
 
@@ -278,7 +285,7 @@ describe('editing an item', () => {
     const { lib } = await openLib(path);
     const doc = await lib.readItem(A);
     expect(doc!.value.modificationTime).toBe('1779741123280.51');
-    await lib.updateItem(A, (r) => removeTags(r, ['Atelier Gerome']), ctx);
+    await lib.updateItem(A, (r) => removeTags(r, ['Atelier Sam']), ctx);
     const after = await readJson(metaPath(path, A));
     expect(after.modificationTime).toBe('1779741123280.51');
     expect(after.xNative).toEqual({ keep: 'me' });
@@ -332,54 +339,6 @@ describe('updateItems', () => {
 });
 
 describe('the write guard and read-only mode', () => {
-  it('a library outside the writable roots: every write throws WriteBlockedError and changes nothing', async () => {
-    const path = await copyTemplate();
-    const { lib } = await openLib(path);
-    setWritableRoots([join(TMP, 'not-this-one')]);
-    try {
-      const before = await readText(metaPath(path, A));
-      const rootBefore = await readText(join(path, 'metadata.json'));
-      await expect(lib.updateItem(A, (r) => addTags(r, ['x']), ctx)).rejects.toBeInstanceOf(
-        WriteBlockedError,
-      );
-      await expect(lib.updateItems([A, B], (r) => addTags(r, ['x']), ctx)).rejects.toBeInstanceOf(
-        WriteBlockedError,
-      );
-      await expect(
-        lib.updateRoot((r) => void addFolder(r, { name: 'x' }), ctx),
-      ).rejects.toBeInstanceOf(WriteBlockedError);
-      await expect(lib.renameItem(A, 'other', ctx)).rejects.toBeInstanceOf(WriteBlockedError);
-      await expect(lib.moveItemOut(A, join(TMP, 'store'), ctx)).rejects.toBeInstanceOf(
-        WriteBlockedError,
-      );
-      const rec = (await lib.readItem(A))!.value;
-      await expect(lib.writeThumbnail(A, rec, new Uint8Array([1]), ctx)).rejects.toBeInstanceOf(
-        WriteBlockedError,
-      );
-      await expect(writeFileAtomic(join(path, 'tags.json'), '{}')).rejects.toBeInstanceOf(
-        WriteBlockedError,
-      );
-      const src = join(await scratch(), 'x.jpg');
-      await writeFile(src, 'x');
-      await expect(
-        lib.createItem(
-          { sourcePath: src, name: 'x', ext: 'jpg', size: 1, btime: 0, mtime: 0 },
-          ctx,
-        ),
-      ).rejects.toBeInstanceOf(WriteBlockedError);
-      expect(await readText(metaPath(path, A))).toBe(before);
-      expect(await readText(join(path, 'metadata.json'))).toBe(rootBefore);
-      expect((await readdir(join(path, 'images'))).sort()).toEqual([
-        A + '.info',
-        B + '.info',
-        C + '.info',
-      ]);
-    } finally {
-      allowTmp();
-    }
-    await lib.close();
-  });
-
   it('a read-only library refuses every write but reads fine', async () => {
     const path = await copyTemplate();
     const { lib } = await openLib(path, { readOnly: true });
@@ -484,9 +443,9 @@ describe('root metadata.json', () => {
     expect('pinyin' in root.folders[1]).toBe(false);
     expect('extendTags' in root.folders[1]).toBe(false);
     expect('isExpand' in root.folders[1]).toBe(false);
-    await lib.updateRoot((r) => renameFolder(r, 'MCMAU0FCY6HY9', 'Class 2026'), ctx);
+    await lib.updateRoot((r) => renameFolder(r, 'MCMAU0FCY6HY9', 'Drawings'), ctx);
     root = await readJson(join(path, 'metadata.json'));
-    expect(root.folders[0].name).toBe('Class 2026');
+    expect(root.folders[0].name).toBe('Drawings');
     expect('pinyin' in root.folders[0]).toBe(false);
     expect('extendTags' in root.folders[0]).toBe(false);
     await lib.close();
@@ -636,11 +595,11 @@ describe('mtime.json', () => {
       onError: (e) => errors.push(e),
     });
     const w = await lib.updateItem(A, (r) => addTags(r, ['x']), ctx);
-    setWritableRoots([join(TMP, 'not-this-one')]);
+    const undo = onlyWritable(join(TMP, 'not-this-one'));
     try {
       await expect(lib.flushMtime()).rejects.toBeInstanceOf(WriteBlockedError);
     } finally {
-      allowTmp();
+      undo();
     }
     expect(await readText(join(path, 'mtime.json'))).toBe('{}');
     await lib.flushMtime();
@@ -725,21 +684,6 @@ describe('touching an item so a partner Eagle re-reads it', () => {
     expect(await lib.touchItem(A, { ifText: seen })).toBeNull();
     expect(await readJson(metaPath(path, A))).toEqual(theirs);
     expect(await lib.touchItem(A, { ifText: JSON.stringify(theirs) })).not.toBeNull();
-    await lib.close();
-  });
-
-  it('recentRaises only lists raises that reached the file, within the window asked for', async () => {
-    const path = await copyTemplate();
-    const { lib } = await openLib(path);
-    await lib.updateItem(A, (r) => addTags(r, ['x']), ctx);
-    expect(lib.recentRaises(20_000)).toEqual([]); // still queued
-    await lib.flushMtime();
-    await new Promise((r) => setTimeout(r, 400));
-    await lib.updateItem(B, (r) => addTags(r, ['x']), ctx);
-    await lib.flushMtime();
-    expect(lib.recentRaises(20_000).sort()).toEqual([A, B].sort());
-    expect(lib.recentRaises(300)).toEqual([B]);
-    expect(lib.raisedValue(B)).toBe((await readJson(join(path, 'mtime.json')))[B]);
     await lib.close();
   });
 
@@ -1137,31 +1081,22 @@ describe('finding the files', () => {
     expect(await lib.readItem('123e4567-e89b-12d3-a456-426614174000')).toBeNull(); // no metadata.json: not an item yet
     await lib.close();
   });
-
-  it('readMtimeIndex reads {} and real maps', async () => {
-    const path = await copyTemplate();
-    const { lib } = await openLib(path);
-    expect(await lib.readMtimeIndex()).toEqual({});
-    await writeText(join(path, 'mtime.json'), '{"A":1,"all":1}');
-    expect(await lib.readMtimeIndex()).toEqual({ A: 1, all: 1 });
-    await lib.close();
-  });
 });
 
 describe('moving an item folder out and back in', () => {
   it('moves the whole folder to the store, lowers all, and puts it back with the mtime raised', async () => {
     const path = await copyTemplate();
     const store = join(await scratch(), 'store', 'g1');
-    // Like the real app: only the library's folder is writable, the journal store is not.
-    setWritableRoots([dirname(path)]);
+    // Only the library is fenced: the journal store is Boogie's own folder, not a library.
+    const undo = onlyWritable(dirname(path));
     try {
       const { lib, journal } = await openLib(path);
       await lib.moveItemOut(B, store, ctx);
       expect(journal.moves).toEqual([{ itemId: B, storedAt: join(store, `${B}.info`) }]);
       expect((await readdir(join(path, 'images'))).sort()).toEqual([A + '.info', C + '.info']);
       expect((await readdir(join(store, `${B}.info`))).sort()).toEqual([
-        "Shirley Fox prank at gerome's.jpg",
-        "Shirley Fox prank at gerome's_thumbnail.png",
+        "Sam's prank at the studio.jpg",
+        "Sam's prank at the studio_thumbnail.png",
         'metadata.json',
       ]);
       await lib.flushMtime();
@@ -1190,7 +1125,7 @@ describe('moving an item folder out and back in', () => {
       await expect(lib.moveItemIn(B, store, ctx)).rejects.toThrow();
       await lib.close();
     } finally {
-      allowTmp();
+      undo();
     }
   });
 

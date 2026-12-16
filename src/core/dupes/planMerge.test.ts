@@ -57,15 +57,15 @@ describe('planMerge', () => {
   });
 
   it('appends distinct notes after the keeper note, each identical note once', () => {
-    const keeper = rec('K', { annotation: 'Date: 1880\nStudent of: Gerome' });
+    const keeper = rec('K', { annotation: 'Date: 1880\nStudent of: Sam' });
     const a = rec('A', { annotation: 'from the museum site' });
     const b = rec('B', { annotation: '  from the museum site \n' }); // same as A's once trimmed
-    const c = rec('C', { annotation: 'Date: 1880\nStudent of: Gerome' }); // same as the keeper's
+    const c = rec('C', { annotation: 'Date: 1880\nStudent of: Sam' }); // same as the keeper's
     const d = rec('D', { annotation: '' });
     const plan = planMerge(keeper, [a, b, c, d], opts({ otherIds: ['A', 'B', 'C', 'D'] }), noAuto);
     const fresh = rec('K', { annotation: keeper.annotation });
     plan.keeper(fresh);
-    expect(fresh.annotation).toBe('Date: 1880\nStudent of: Gerome\n\nfrom the museum site');
+    expect(fresh.annotation).toBe('Date: 1880\nStudent of: Sam\n\nfrom the museum site');
     expect(plan.keeper(fresh)).toBe(false);
 
     // An empty keeper note takes the others' notes without a leading blank line.

@@ -40,7 +40,7 @@
       : 'Open or create a library',
   );
 
-  /** "Course Library - Main File" -> CL, "my test" -> MT, "Art" -> AR */
+  /** "Travel Photos - 2024" -> TP, "my test" -> MT, "Art" -> AR */
   function initials(name: string): string {
     const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     const two = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '?').slice(0, 2);

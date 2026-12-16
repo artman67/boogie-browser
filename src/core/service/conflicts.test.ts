@@ -8,7 +8,7 @@ import type { ConflictFile } from '../../shared/types';
 import { createJournal } from '../journal';
 import { VERSIONS } from './conflicts';
 import { SETTLE } from './group';
-import { openSandbox, sandboxAvailable, type Sandbox } from './testSandbox';
+import { openSandbox, type Sandbox } from './testSandbox';
 
 let sb: Sandbox | null = null;
 afterEach(async () => {
@@ -57,7 +57,7 @@ async function taggedAndRenamed(s: Sandbox, id: string) {
   return v1 as { name: string };
 }
 
-describe.skipIf(!sandboxAvailable)('a conflicted copy of an item', () => {
+describe('a conflicted copy of an item', () => {
   it("takes the partner's rename, asks about the tag their copy lacks, and Undo puts the file back", async () => {
     const s = await open({ shared: true, partner: 'Sam' });
     const { api } = s.host;
@@ -315,7 +315,7 @@ describe.skipIf(!sandboxAvailable)('a conflicted copy of an item', () => {
   });
 });
 
-describe.skipIf(!sandboxAvailable)('a conflicted copy of the root and of tags.json', () => {
+describe('a conflicted copy of the root and of tags.json', () => {
   it('takes the rename and the new folder, asks about the folder it lacks, and settles on request', async () => {
     const s = await open();
     const { api } = s.host;
@@ -426,7 +426,7 @@ describe.skipIf(!sandboxAvailable)('a conflicted copy of the root and of tags.js
   });
 });
 
-describe.skipIf(!sandboxAvailable)('tidying copies that hold nothing', () => {
+describe('tidying copies that hold nothing', () => {
   it('moves thumbnail and mtime copies to the store in one History entry, once Dropbox is done with them', async () => {
     let busy = true;
     const asked: string[][] = [];
@@ -490,7 +490,7 @@ describe.skipIf(!sandboxAvailable)('tidying copies that hold nothing', () => {
   });
 });
 
-describe.skipIf(!sandboxAvailable)('copies that only differ in noise', () => {
+describe('copies that only differ in noise', () => {
   afterEach(() => vi.useRealTimers());
 
   it('are tidied: the same item with its own stamps, and an old snapshot of an item edited since', async () => {
@@ -530,7 +530,7 @@ describe.skipIf(!sandboxAvailable)('copies that only differ in noise', () => {
   });
 });
 
-describe.skipIf(!sandboxAvailable)('a write to the root files of a shared library', () => {
+describe('a write to the root files of a shared library', () => {
   const { maxMs, pollMs } = SETTLE;
   afterEach(() => Object.assign(SETTLE, { maxMs, pollMs }));
 

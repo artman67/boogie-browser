@@ -496,7 +496,7 @@ export function setQuickAccess(
 
 // ───────────────────────── tag groups ─────────────────────────
 
-export interface TagGroupInput {
+interface TagGroupInput {
   id?: string;
   name: string;
   tags: readonly string[];

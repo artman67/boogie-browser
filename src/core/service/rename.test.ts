@@ -15,9 +15,9 @@ describe('expandRenameTemplate', () => {
 
   it('keeps the original name with * and fills date and tag tokens', () => {
     const [out] = expandRenameTemplate('* %D | %DD | %DDD | %T', [
-      src('Sketch', ['oil', 'gerome']),
+      src('Sketch', ['oil', 'portrait']),
     ]);
-    expect(out).toBe('Sketch 20260905 | 2026-09-05 | 2026-09-05 14.07.09 | oil, gerome');
+    expect(out).toBe('Sketch 20260905 | 2026-09-05 | 2026-09-05 14.07.09 | oil, portrait');
   });
 
   it('runs find/replace after the template, as plain text or a regex', () => {

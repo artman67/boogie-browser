@@ -2,10 +2,9 @@
 // is attributed to the caller and uses a non-interactive duplicate rule. It runs as an import
 // job; only routes that must return ids wait for it (see settle()). A request that adds several
 // things is ONE job and ONE history entry (CoreApi.importBatch).
-import { stat } from 'node:fs/promises';
-import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ImportEntry, ImportOptions, ImportResult } from '../../shared/types';
+import { blockedRoots, checkLocalFile, LocalFileError, type Blocked } from '../import/localFile';
 import type { Ctx, Req } from './context';
 import { needLibrary, remember, writer } from './context';
 import { indexFolders } from './shapes';
@@ -112,28 +111,36 @@ export function checkSourceUrl(url: string): URL {
 
 const NO_LOCAL_FILES = 'The browser extension cannot add files from this computer.';
 
-/** A file (never a folder) on this computer, by absolute path. Refused for the browser extension:
- * what it sends comes from web pages, and a page must never pull files off this computer. */
-export async function checkFile(r: Req, path: string): Promise<void> {
+const blockedFor = new WeakMap<Req, Promise<Blocked[]>>();
+
+/** A file on this computer, by absolute path, under the same rule agents get (localFile.ts).
+ * Refused for the browser extension: what it sends comes from web pages, and a page must never
+ * pull files off this computer. */
+export async function checkFile(ctx: Ctx, r: Req, path: string): Promise<void> {
   if (r.fromExtension) throw new HttpError(400, NO_LOCAL_FILES);
-  if (!isAbsolute(path)) throw new HttpError(400, 'The path must be absolute.');
-  const st = await stat(path).catch(() => null);
-  if (!st) throw new HttpError(400, 'File does not exist.');
-  if (st.isDirectory()) throw new HttpError(400, 'A folder cannot be added, only files.');
+  let blocked = blockedFor.get(r); // once per request, not once per path of a batch
+  if (!blocked) blockedFor.set(r, (blocked = blockedRoots(ctx.host)));
+  try {
+    await checkLocalFile(path, await blocked);
+  } catch (e) {
+    throw e instanceof LocalFileError ? new HttpError(400, e.message) : e;
+  }
 }
 
 export async function pathEntry(
+  ctx: Ctx,
   r: Req,
   path: string,
   spec: AddSpec,
   folders: string[],
 ): Promise<ImportEntry> {
-  await checkFile(r, path);
+  await checkFile(ctx, r, path);
   return { path, opts: importOpts(spec, folders) };
 }
 
 /** An image address. Eagle reads file: URLs too, as a path import (never for the extension). */
 export async function urlEntry(
+  ctx: Ctx,
   r: Req,
   url: string,
   spec: AddSpec,
@@ -143,7 +150,7 @@ export async function urlEntry(
   if (u.protocol === 'file:') {
     if (r.fromExtension) throw new HttpError(400, NO_LOCAL_FILES);
     if (u.host !== '' && u.host !== 'localhost') throw new HttpError(400, 'Invalid file url.');
-    return pathEntry(r, fileURLToPath(u), spec, folders);
+    return pathEntry(ctx, r, fileURLToPath(u), spec, folders);
   }
   // The page is the natural Referer for an image on it; Eagle sends it when headers are given.
   return compact({

@@ -1,5 +1,5 @@
-// Pure: one Eagle item record -> the rows we keep in SQLite. No database access in here, so the
-// query agent can use it to build fixtures and tests can call it directly.
+// Pure: one Eagle item record -> the rows we keep in SQLite. No database access in here, so
+// tests can call it directly.
 import { converter } from 'culori';
 import { markWords } from '../../shared/match';
 import type { EagleItemRecord } from '../../shared/types';
@@ -25,14 +25,12 @@ export interface ItemRow {
   /** Region/timecode comment texts, one per line (keyword search covers them, like Eagle's). */
   comments: string;
   is_deleted: 0 | 1;
-  deleted_time: number | null;
   imported_at: number;
   imported_at_str: string;
   last_modified: number;
   btime: number;
   mtime: number;
   duration: number | null;
-  no_thumbnail: 0 | 1;
   no_preview: 0 | 1;
   tag_count: number;
   folder_count: number;
@@ -53,7 +51,7 @@ export interface PaletteRow {
   ratio: number;
 }
 
-export interface FtsRow {
+interface FtsRow {
   name: string;
   tags: string;
   annotation: string;
@@ -75,7 +73,7 @@ export interface ProjectedRecord {
 }
 
 /** The FTS fields in item_search order (the SQL rebuild in libraryIndex.ts uses the same order). */
-export function searchText(f: FtsRow): string {
+function searchText(f: FtsRow): string {
   return markWords(
     [
       f.name,
@@ -144,14 +142,12 @@ export function projectRecord(
     annotation,
     comments,
     is_deleted: rec.isDeleted ? 1 : 0,
-    deleted_time: finiteOrNull(rec.deletedTime),
     imported_at: Number(rec.modificationTime) || 0,
     imported_at_str: rec.modificationTime == null ? '0' : String(rec.modificationTime),
     last_modified: finiteOr(rec.lastModified, 0),
     btime: finiteOr(rec.btime, 0),
     mtime: finiteOr(rec.mtime, 0),
     duration: finiteOrNull(rec.duration),
-    no_thumbnail: rec.noThumbnail ? 1 : 0,
     no_preview: rec.noPreview ? 1 : 0,
     tag_count: tags.length,
     folder_count: known.length,

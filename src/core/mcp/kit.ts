@@ -194,7 +194,7 @@ export class Raw {
 
 type Handler<I> = (args: I, call: Call) => Promise<Record<string, unknown> | Raw>;
 
-export type ToolKind =
+type ToolKind =
   /** Reads only. */
   | 'read'
   /** Writes that add or set things; idempotent unless the tool says otherwise. */
@@ -202,7 +202,7 @@ export type ToolKind =
   /** Writes that remove or overwrite things: plan-then-apply. */
   | 'changing';
 
-export interface ToolDef<I extends z.ZodType> {
+interface ToolDef<I extends z.ZodType> {
   title: string;
   description: string;
   input: I;
@@ -221,7 +221,7 @@ function annotationsFor(def: ToolDef<z.ZodType>): ToolAnnotations {
   };
   if (!readOnly) {
     a.destructiveHint = def.kind === 'changing';
-    // false is the spec's default, so only a true value is sent.
+    // false is the MCP default, so only a true value is sent.
     if (def.idempotent ?? def.kind === 'additive') a.idempotentHint = true;
   }
   return a;
@@ -344,7 +344,7 @@ export type Tool = ReturnType<typeof toolRegistrar>;
 
 // ── Pause (the status strip's Pause button) ──
 
-export const PAUSED =
+const PAUSED =
   'The user paused this agent in Boogie Browser, so nothing was changed. Stop here and try again after they resume it.';
 
 /** For long writes (imports, copies) to check between files. */

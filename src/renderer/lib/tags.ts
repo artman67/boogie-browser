@@ -70,7 +70,7 @@ export function groupColor(c: string | null | undefined): string | undefined {
   return typeof CSS === 'undefined' || CSS.supports('color', c) ? c : undefined;
 }
 
-// ── Copy and paste tags (Ctrl+Shift+C / Ctrl+Shift+V, as in Eagle) ──
+// ── Copy and paste tags (Ctrl+Shift+C / Ctrl+Shift+V) ──
 // A renderer-held clipboard: tags are names, and the system clipboard is for pictures and files.
 let copiedTags: string[] = [];
 
@@ -117,7 +117,7 @@ export async function setStarred(names: string[], starred: boolean): Promise<voi
 
 /**
  * Recently used tags, newest first: this computer's picks first, then the library's own list from
- * tags.json (Eagle's historyTags, shared over Dropbox). Only tags that still exist.
+ * tags.json (`historyTags`, which travels with the library). Only tags that still exist.
  */
 export function recentTags(local: string[], max = 8): string[] {
   const out: string[] = [];

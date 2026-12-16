@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { DirNode } from './folders';
 import { isIgnoredName, isInside, reasonOf } from './util';
 
-export interface PlanFile {
+interface PlanFile {
   src: string;
   /** The directory this file sits in when the structure is kept; null = goes to the target folder. */
   dir: DirNode | null;

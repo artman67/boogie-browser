@@ -6,7 +6,7 @@ import { plural } from '../../lib/format';
 import type { FolderPatch, ItemPatch } from '../../../shared/types';
 import { selected } from './model.svelte';
 
-export interface EditOptions {
+interface EditOptions {
   /** What is about to happen, naming the items: "add the tag Flesh Tones to 600 items". */
   what: string;
   /** A toast (with Undo) once it's done. Most inspector edits are quiet. */

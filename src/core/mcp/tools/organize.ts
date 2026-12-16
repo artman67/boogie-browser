@@ -8,7 +8,7 @@ import { UserError } from '../errors';
 import { FolderIndex } from '../folders';
 import { plural, type Tool, TWO_STEP, uniq, writableLibrary } from '../kit';
 import { MAX_ITEMS_PER_APPLY } from '../plans';
-import { colorName, colorOrNone, dryRun, folderRef, library, planId } from '../schemas';
+import { colorName, colorOrNone, folderRef, library, planFields, planIdField } from '../schemas';
 import { fetchItems, fromMutation, runWrite } from '../write';
 
 /** Ids of every item matching the filter, trashed ones included: renames and deletes reach those too. */
@@ -33,7 +33,7 @@ const lockedError = (where: string) =>
 /**
  * A folder tree too big to delete in one go: say which subfolders fit under the limit, biggest
  * first, so the agent can delete those and then the rest. The limit stays: each apply is one undo
- * step and one burst of file changes for the partner's Dropbox to sync.
+ * step and one burst of file changes for a shared library to sync.
  */
 export async function tooBigToDelete(
   api: CoreApi,
@@ -82,8 +82,7 @@ export function registerOrganizeTools(tool: Tool): void {
         name: z.string().trim().min(1).max(200),
         parent: folderRef.optional(),
         color: colorName.optional(),
-        dry_run: dryRun,
-        plan_id: planId,
+        ...planFields,
       }),
       kind: 'additive',
     },
@@ -109,8 +108,7 @@ export function registerOrganizeTools(tool: Tool): void {
           tool: 'create_folder',
           args: { name, parent: parentEntry?.id ?? null, color },
           kind: 'additive',
-          dryRun: dry_run,
-          planId: plan_id,
+          plan: { dry_run, plan_id },
         },
         async () => ({
           summary: `Create folder "${path}"`,
@@ -142,11 +140,11 @@ export function registerOrganizeTools(tool: Tool): void {
         description: z.string().max(10_000).optional(),
         color: colorOrNone.optional(),
         auto_tags: z.array(z.string().trim().min(1).max(100)).max(50).optional(),
-        dry_run: dryRun,
+        ...planFields,
       }),
       kind: 'additive',
     },
-    async ({ folder, description, color, auto_tags, dry_run }, call) => {
+    async ({ folder, description, color, auto_tags, dry_run, plan_id }, call) => {
       const lib = await writableLibrary(call);
       const f = new FolderIndex(lib.folders).resolve(folder);
       const patch: FolderPatch = {};
@@ -178,7 +176,7 @@ export function registerOrganizeTools(tool: Tool): void {
           tool: 'update_folder',
           args: { folder: f.id, description, color, auto_tags },
           kind: 'additive',
-          dryRun: dry_run,
+          plan: { dry_run, plan_id },
         },
         async () => ({
           summary: `Update folder "${f.path}"`,
@@ -201,7 +199,7 @@ export function registerOrganizeTools(tool: Tool): void {
         library,
         folder: folderRef,
         name: z.string().trim().min(1).max(200),
-        plan_id: planId,
+        ...planIdField,
       }),
       kind: 'changing',
     },
@@ -211,7 +209,12 @@ export function registerOrganizeTools(tool: Tool): void {
       return runWrite(
         call,
         lib,
-        { tool: 'rename_folder', args: { folder: f.id, name }, kind: 'changing', planId: plan_id },
+        {
+          tool: 'rename_folder',
+          args: { folder: f.id, name },
+          kind: 'changing',
+          plan: { plan_id },
+        },
         async () => ({
           summary: `Rename folder "${f.path}" to "${name}"`,
           changes:
@@ -243,7 +246,7 @@ export function registerOrganizeTools(tool: Tool): void {
           .min(0)
           .optional()
           .describe('Among its new siblings. Default last.'),
-        plan_id: planId,
+        ...planIdField,
       }),
       kind: 'changing',
       idempotent: true,
@@ -276,7 +279,7 @@ export function registerOrganizeTools(tool: Tool): void {
           tool: 'move_folder',
           args: { folder: f.id, new_parent: parent?.id ?? null, position: position ?? null },
           kind: 'changing',
-          planId: plan_id,
+          plan: { plan_id },
         },
         async () => ({
           summary: `Move folder "${f.path}" to ${parent ? `"${parent.path}"` : 'the top level'}`,
@@ -302,7 +305,7 @@ export function registerOrganizeTools(tool: Tool): void {
         library,
         folder: folderRef,
         delete_contents: z.boolean().optional(),
-        plan_id: planId,
+        ...planIdField,
       }),
       kind: 'changing',
     },
@@ -319,7 +322,7 @@ export function registerOrganizeTools(tool: Tool): void {
           tool: 'delete_folder',
           args: { folder: f.id, delete_contents: trashToo },
           kind: 'changing',
-          planId: plan_id,
+          plan: { plan_id },
         },
         async () => {
           const filter: FilterSpec = { folders: { include: [...doomed], exclude: [] } };
@@ -387,7 +390,7 @@ export function registerOrganizeTools(tool: Tool): void {
         library,
         from: z.string().trim().min(1).max(100),
         to: z.string().trim().min(1).max(100),
-        plan_id: planId,
+        ...planIdField,
       }),
       kind: 'changing',
     },
@@ -397,7 +400,7 @@ export function registerOrganizeTools(tool: Tool): void {
       return runWrite(
         call,
         lib,
-        { tool: 'rename_tag', args: { from, to }, kind: 'changing', planId: plan_id },
+        { tool: 'rename_tag', args: { from, to }, kind: 'changing', plan: { plan_id } },
         async () => {
           const tags = await call.api.listTags();
           if (!tags.some((t) => t.name === from))
@@ -438,7 +441,7 @@ export function registerOrganizeTools(tool: Tool): void {
     {
       title: 'Delete tag',
       description: 'Remove a tag from every item that has it.' + TWO_STEP,
-      input: z.strictObject({ library, name: z.string().trim().min(1).max(100), plan_id: planId }),
+      input: z.strictObject({ library, name: z.string().trim().min(1).max(100), ...planIdField }),
       kind: 'changing',
     },
     async ({ name, plan_id }, call) => {
@@ -446,7 +449,7 @@ export function registerOrganizeTools(tool: Tool): void {
       return runWrite(
         call,
         lib,
-        { tool: 'delete_tag', args: { name }, kind: 'changing', planId: plan_id },
+        { tool: 'delete_tag', args: { name }, kind: 'changing', plan: { plan_id } },
         async () => {
           const tags = await call.api.listTags();
           if (!tags.some((t) => t.name === name))

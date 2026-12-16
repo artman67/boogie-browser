@@ -6,7 +6,6 @@ import { libraryCommands } from './library';
 import { windowCommands } from './window';
 
 export { emptyTrash, newFolder } from './library';
-export { openSearch, toggleCommandBar } from './window';
 
 export function registerAppCommands(): () => void {
   return registerCommands([...windowCommands(), ...itemCommands(), ...libraryCommands()]);

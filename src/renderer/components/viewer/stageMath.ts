@@ -15,10 +15,10 @@ export interface Box {
 
 export const FIT_VIEW: StageView = { z: 1, px: 0, py: 0 };
 /** "Fit" never enlarges a small picture past its real size. */
-export const MAX_FIT_SCALE = 1;
+const MAX_FIT_SCALE = 1;
 /** The biggest zoom is 3200% of real size. */
-export const MAX_ABS_SCALE = 32;
-export const MIN_Z = 0.2;
+const MAX_ABS_SCALE = 32;
+const MIN_Z = 0.2;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -41,7 +41,7 @@ export interface Ctx {
   fit: number;
 }
 
-export function maxZ(fit: number): number {
+function maxZ(fit: number): number {
   return Math.max(1, MAX_ABS_SCALE / fit);
 }
 

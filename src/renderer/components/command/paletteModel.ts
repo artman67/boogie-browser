@@ -10,7 +10,7 @@ import { match, queryWords, rank, segments, type Segment } from '../../../shared
 import { whereLabels } from '../../lib/folders';
 import { quoted } from '../../lib/format';
 
-export type PaletteAction =
+type PaletteAction =
   | { kind: 'search'; text: string }
   | { kind: 'clearSearch' }
   | { kind: 'addTag'; tag: string }
@@ -48,7 +48,7 @@ export interface PaletteRow {
   note?: boolean;
 }
 
-export interface PaletteSection {
+interface PaletteSection {
   title: string;
   detail?: string;
   rows: PaletteRow[];
@@ -80,7 +80,7 @@ export interface PaletteInput {
   expanded?: string | null;
   commands: { id: string; title: string; keys?: string[]; icon?: string }[];
   recentCommandIds: string[];
-  /** The last few searches in this library, newest first (Eagle keeps 5). */
+  /** The last few searches in this library, newest first. */
   recentSearches?: string[];
   libraries: { path: string; name: string }[];
 }
@@ -161,7 +161,7 @@ function emptyPalette(input: PaletteInput): PaletteSection[] {
 }
 
 /** Folders (and smart folders) matching `text`; a match inside a matching folder goes under it. */
-export function matchPlaces(text: string, places: Place[]) {
+function matchPlaces(text: string, places: Place[]) {
   const byId = new Map(places.map((p) => [p.id, p]));
   const hits = rank(text, places, (p) => ({ label: p.name, parents: p.parents, weight: p.count }));
   const hitIds = new Set(hits.map((h) => h.item.id));

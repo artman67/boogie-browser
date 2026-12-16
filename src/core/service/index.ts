@@ -8,13 +8,11 @@ import { makeApi, USER } from './api';
 import type { CoreDeps } from './deps';
 import { CoreService } from './host';
 
-export type { CoreDeps, EagleHelpers } from './deps';
-
-export interface CreateCoreHostOptions {
+interface CreateCoreHostOptions {
   paths?: AppPaths;
   deps?: Partial<CoreDeps>;
-  /** Where first-run discovery looks (tests point this at fake folders). Default: the real ones, read-only. */
-  discovery?: DiscoveryOptions & { home?: string };
+  /** The home first-run discovery looks in (tests point this at a fake one). Default: the real one, read-only. */
+  discovery?: DiscoveryOptions;
 }
 
 export { USER };
@@ -53,6 +51,8 @@ export async function createCoreHost(opts: CreateCoreHostOptions = {}): Promise<
     discovery: opts.discovery,
   });
   const service = (svc = new CoreService(paths, deps, settings, known));
+  for (const t of service.missingTools)
+    console.warn(`[boogie] ${t.name} is not installed. Not working: ${t.costs}.`);
 
   return {
     api: makeApi(service, USER),

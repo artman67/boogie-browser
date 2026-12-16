@@ -28,7 +28,7 @@ async function kraDims(path: string): Promise<Dims | null> {
 }
 
 /**
- * PDF page 1 size in points, truncated, the way Eagle's canvas gets it (A4 is 595 x 841). vips
+ * PDF page 1 size in points, truncated, as Eagle records it (A4 is 595 x 841). vips
  * rounds instead (842), and pdfinfo is the only tool that tells us the fraction. If pdfinfo is
  * missing we settle for vips.
  */
@@ -87,7 +87,7 @@ async function ffprobe(
   const duration = Number(json.format?.duration);
   let dims: Dims | null = null;
   if (video) {
-    // The file's display rotation: what a player (and Eagle's <video>) shows is upright.
+    // The file's display rotation: what a player (and Eagle) shows is upright.
     const rot =
       Math.abs(
         video.side_data_list?.find((d) => d.rotation !== undefined)?.rotation ??

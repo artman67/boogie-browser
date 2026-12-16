@@ -1,6 +1,7 @@
 // One open library: everything wired together (adapter, index, query, journal, watcher, importer)
 // plus how it opens, decides whether it may be edited, syncs its index, and closes.
-import { mkdir } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileUrl, previewUrl, thumbUrl } from '../../shared/api';
 import type { EagleItemRecord, LibraryRef } from '../../shared/types';
@@ -27,12 +28,10 @@ import { Mutex, throttle } from './util';
 
 const REASONS = {
   // Each reason reads well on its own (the banner) and after the UI's "Read-only: " (tooltips).
-  user: 'You opened it for viewing only.',
-  guard: 'Editing is off for this library. Allow it in Settings.',
-  // Allowed in Settings, but it sits in Dropbox or on a drive: that has its own switch in Settings.
-  protected:
-    'Editing is off for libraries in Dropbox and on external drives. Allow it in Settings.',
-  eagle: 'Eagle is open on this library on this computer. Close Eagle to edit here.',
+  user: 'You set this library to read-only in Libraries.',
+  folder: "The system doesn't let Boogie write to this library's folder.",
+  fence: 'This library is outside BOOGIE_WRITABLE_ROOTS.', // tests and development only
+  eagle: "Eagle has this library open on this computer, so Boogie won't change it.",
 } as const;
 
 export function versionReason(version: string | null): string {
@@ -41,18 +40,18 @@ export function versionReason(version: string | null): string {
     : "This library has no Eagle version recorded, so Boogie won't change it.";
 }
 
-/** First matching reason wins (spec order): asked for, settings, Eagle open here, version. */
+/**
+ * First matching reason wins, in this order: the user's read-only tick, a folder we can't write,
+ * Eagle open here, a newer Eagle's library.
+ */
 export async function decideReadOnly(
   env: Env,
   ref: LibraryRef,
-  opts: { userReadOnly: boolean; versionReason: string | null },
+  versionReason: string | null,
 ): Promise<{ kind: ReadOnlyKind | null; reason: string | null }> {
-  if (opts.userReadOnly) return { kind: 'user', reason: REASONS.user };
-  const blocked = whyNotWritable(ref.path);
-  if (blocked)
-    return blocked.startsWith('protected')
-      ? { kind: 'protected', reason: REASONS.protected }
-      : { kind: 'guard', reason: REASONS.guard };
+  if (await env.userReadOnly(ref.path)) return { kind: 'user', reason: REASONS.user };
+  if (whyNotWritable(ref.path)) return { kind: 'folder', reason: REASONS.fence };
+  if (!(await canWrite(ref.path))) return { kind: 'folder', reason: REASONS.folder };
   const eagle = await env.deps.eagleMonitor.check().catch(() => null);
   if (
     eagle?.running &&
@@ -61,9 +60,23 @@ export async function decideReadOnly(
   ) {
     return { kind: 'eagle', reason: REASONS.eagle };
   }
-  if (opts.versionReason) return { kind: 'version', reason: opts.versionReason };
+  if (versionReason) return { kind: 'version', reason: versionReason };
   return { kind: null, reason: null };
 }
+
+/** A read-only mount or a folder owned by someone else says no here (EROFS, EACCES). */
+async function canWrite(dir: string): Promise<boolean> {
+  return access(dir, constants.W_OK).then(
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * Longest base name for a new file. Fixed, not a setting: it keeps paths short enough for a
+ * library that is also opened on Windows, where long paths fail.
+ */
+export const NAME_MAX_CHARS = 120;
 
 /** The index lives under our own cache folder (paths.cache), so a test or a second profile never shares one. */
 export function openIndex(env: Env, ref: LibraryRef): LibraryIndex {
@@ -101,7 +114,6 @@ export function filePathOf(dir: string, rec: Pick<EagleItemRecord, 'name' | 'ext
 export async function openSession(
   env: Env,
   path: string,
-  opts: { readOnly?: boolean },
   meta: { shared: boolean; partnerName: string | null },
 ): Promise<Session> {
   const { deps } = env;
@@ -113,9 +125,8 @@ export async function openSession(
   }
   const probe = await deps.eagle.probe(ref.path);
   const version = probe.ok ? null : versionReason(probe.applicationVersion);
-  const userReadOnly = !!opts.readOnly;
-  const decision = await decideReadOnly(env, ref, { userReadOnly, versionReason: version });
-  const nameMaxChars = env.settings().windowsNameMaxChars;
+  const decision = await decideReadOnly(env, ref, version);
+  const nameMaxChars = NAME_MAX_CHARS;
 
   const journal = deps.createJournal({ dir: join(env.paths.data, 'journal') });
   let lib: EagleLibrary | undefined;
@@ -156,7 +167,6 @@ export async function openSession(
       readOnlyReason: decision.reason,
       readOnlyKind: decision.kind,
       adapterReadOnly: decision.reason !== null,
-      userReadOnly,
       versionReason: version,
       shared: meta.shared,
       partnerName: meta.partnerName,

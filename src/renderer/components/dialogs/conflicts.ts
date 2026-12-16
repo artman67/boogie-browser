@@ -21,7 +21,7 @@ export function whyListed(f: ConflictFile, readOnly: boolean): string {
 export const removes = (q: ConflictQuestion): boolean => q.copy === '(none)';
 
 /** A few removals sit among the other questions. From this many they are one collapsed block. */
-export const GROUP_REMOVALS_FROM = 4;
+const GROUP_REMOVALS_FROM = 4;
 
 /** The questions as shown: the ones that change or add something, and the removals set apart (or none set apart when there are few). */
 export function splitQuestions(qs: readonly ConflictQuestion[]): {

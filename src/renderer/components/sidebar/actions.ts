@@ -1,5 +1,5 @@
 // Everything the sidebar does to the app: each function is one user action, with the toasts,
-// confirmations and read-only checks the spec asks for (the shared rules are in lib/edit).
+// confirmations and read-only checks it needs (the shared rules are in lib/edit).
 // Components stay about layout and events.
 import { api } from '../../lib/api';
 import { readDrop, type Drop } from '../../lib/dnd';
@@ -225,7 +225,7 @@ export async function dropOnFolder(e: DragEvent, folderId: string): Promise<void
     return importPaths(drop.paths, folderId, { keepFolderStructure: true, folders: drop.folders });
   if (drop.kind === 'url') return importUrl(drop.url, folderId);
   const { ids } = drop;
-  // Eagle's "move" is: leave the folder we're looking at (and the subfolders it shows), join the target.
+  // A move is: leave the folder we're looking at (and the subfolders it shows), join the target.
   const leave = e.shiftKey ? leaveFolders(view.scope, folderId) : [];
   const move = leave.length > 0;
   if (

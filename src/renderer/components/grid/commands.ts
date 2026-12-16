@@ -20,7 +20,7 @@ import * as act from './actions';
 export type Move = 'left' | 'right' | 'up' | 'down' | 'home' | 'end' | 'pageUp' | 'pageDown';
 
 /** The bits that need the layout, so they live in Grid.svelte. */
-export interface GridNav {
+interface GridNav {
   move(dir: Move, extend: boolean): void;
   selectAll(): void;
   reshuffle(): void;
@@ -281,7 +281,7 @@ export function registerGridCommands(nav: GridNav): () => void {
       when: hasSel,
       run: () => void pasteTags(ids()),
     },
-    // Eagle zooms thumbnails with the keypad's + and - too (Ctrl+= and Ctrl+- are global).
+    // The keypad's + and - zoom thumbnails too (Ctrl+= and Ctrl+- are global).
     {
       id: 'grid.zoomIn',
       repeat: true,

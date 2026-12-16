@@ -7,8 +7,8 @@ import type { AppCtx } from './appApi';
 import type { createDispatcher } from './dispatch';
 import type { Windows } from './windows';
 
-/** Every name in BoogieEvents. The type check below fails the build if the contract gains one we forget. */
-export const EVENT_NAMES = [
+/** Every name in BoogieEvents. The type check below fails the build if BoogieEvents gains one we forget. */
+const EVENT_NAMES = [
   'library',
   'itemsChanged',
   'itemsAdded',

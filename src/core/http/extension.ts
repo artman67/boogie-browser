@@ -44,7 +44,7 @@ async function save(ctx: Ctx, r: Req): Promise<undefined> {
   if (type === 'image') {
     const src = str(a.src);
     if (!src) throw new HttpError(400, 'src is required.');
-    await startAdd(ctx, r, [await urlEntry(r, src, readSpec(common), folders)]);
+    await startAdd(ctx, r, [await urlEntry(ctx, r, src, readSpec(common), folders)]);
   } else if (type === 'screen capture') {
     const data = str(a.base64);
     if (!data) throw new HttpError(400, 'base64 is required.');
@@ -65,7 +65,7 @@ async function save(ctx: Ctx, r: Req): Promise<undefined> {
     const entries = [];
     for (const img of readImages(a.images)) {
       const spec = readSpec({ ...common, name: img.title ?? a.title });
-      entries.push(await urlEntry(r, img.src, spec, folders));
+      entries.push(await urlEntry(ctx, r, img.src, spec, folders));
     }
     await startAdd(ctx, r, entries);
   } else {

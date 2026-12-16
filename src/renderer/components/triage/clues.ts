@@ -2,7 +2,7 @@
 // museum-style "Title" / "Flagellants" line pairs, the site it came from. Triage shows them next to
 // the picture and suggests tags and folders whose names they mention.
 
-export interface Clue {
+interface Clue {
   label: string;
   value: string;
 }
@@ -78,9 +78,9 @@ export function parseNote(note: string): Clue[] {
 }
 
 /**
- * Does this note state the same fact ("Student of: Gerome", any case)? The whole value on its own
- * labelled line, never a piece of a longer word or sentence ("The Geromeo family", "a dealer who
- * hated Gerome" don't count). "Tag all" tags only the notes that pass this.
+ * Does this note state the same fact ("Student of: Sam", any case)? The whole value on its own
+ * labelled line, never a piece of a longer word or sentence ("The Samuels family", "a dealer who
+ * hated Sam" don't count). "Tag all" tags only the notes that pass this.
  */
 export function sameClue(note: string, clue: Clue): boolean {
   const label = clue.label.toLowerCase();
@@ -114,7 +114,7 @@ export function clueLine(note: string): string {
   return text.length > 90 ? `${text.slice(0, 88)}…` : text;
 }
 
-export interface Suggestion {
+interface Suggestion {
   kind: 'tag' | 'folder';
   /** Tag name, or folder name. */
   name: string;

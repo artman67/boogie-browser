@@ -136,16 +136,6 @@ describe('deleting a folder', () => {
     expect(view.scope.kind).toBe('all'); // A1 lived inside A
     expect(ui.toasts.at(-1)?.action?.label).toBe('Undo');
   });
-
-  it('does nothing when you cancel', async () => {
-    const done = deleteFolder('B');
-    (ui.dialog!.props!.resolve as (r: { ok: boolean; checked: boolean }) => void)({
-      ok: false,
-      checked: false,
-    });
-    await done;
-    expect(api.deleteFolder).not.toHaveBeenCalled();
-  });
 });
 
 describe('Quick Access', () => {

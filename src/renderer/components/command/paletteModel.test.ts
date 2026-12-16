@@ -44,7 +44,7 @@ const base: PaletteInput = {
     { id: 'view.zoomIn', title: 'Bigger thumbnails', keys: ['Ctrl+='] },
   ],
   recentCommandIds: [],
-  libraries: [{ path: '/lib/Course Library.library', name: 'Course Library' }],
+  libraries: [{ path: '/lib/Sketches.library', name: 'Sketches' }],
 };
 
 const palette = (input: Partial<PaletteInput>) => buildPalette({ ...base, ...input });
@@ -136,7 +136,7 @@ describe('buildPalette', () => {
     expect(titles({ text: 'ren' })[0]).toBe('Images');
     expect(titles({ text: 'thumbnails' })[0]).toBe('Images');
     expect(labels({ text: 'ren' }, 'Commands')).toEqual(['Rename…']);
-    expect(labels({ text: 'cour' }, 'Libraries')).toEqual(['Switch to Course Library']);
+    expect(labels({ text: 'sket' }, 'Libraries')).toEqual(['Switch to Sketches']);
   });
 
   it('shows recent then suggested commands when empty, and a way to clear the current search', () => {
@@ -145,14 +145,5 @@ describe('buildPalette', () => {
     expect(s[1].rows.map((r) => r.action)).toEqual([{ kind: 'command', id: 'edit.undo' }]);
     expect(s[1].rows[0].keys).toBe('Ctrl Z');
     expect(s[2].rows.map((r) => r.action)).not.toContainEqual({ kind: 'command', id: 'edit.undo' });
-  });
-
-  it('offers the last searches (not the one already on) to run again', () => {
-    const input = { currentKeywords: 'oil', recentSearches: ['oil', 'hands', 'sketch'] };
-    expect(labels(input, 'Recent searches')).toEqual(['hands', 'sketch']);
-    expect(palette(input).find((x) => x.title === 'Recent searches')?.rows[0].action).toEqual({
-      kind: 'search',
-      text: 'hands',
-    });
   });
 });

@@ -63,7 +63,7 @@ export function beginItemDrag(e: DragEvent, ids: string[]): void {
 }
 
 /** Item id from a path like <root>/images/<ID>.info/<file>, if it's inside `libraryRoot`. */
-export function itemIdFromPath(path: string, libraryRoot: string): string | null {
+function itemIdFromPath(path: string, libraryRoot: string): string | null {
   const prefix = libraryRoot.replace(/\/+$/, '') + '/images/';
   if (!path.startsWith(prefix)) return null;
   const m = /^([0-9A-Za-z-]{13,36})\.info\//.exec(path.slice(prefix.length));

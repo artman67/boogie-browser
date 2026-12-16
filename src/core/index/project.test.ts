@@ -10,8 +10,8 @@ const tree = new Map([
 describe('projectRecord', () => {
   it('projects the item row, tags, folders (with order keys) and the FTS row', () => {
     const rec = makeItem('ABC1234567890', {
-      name: 'Shirley Fox',
-      tags: ['Gerome', 'oil', 'oil'],
+      name: 'Alex Fox',
+      tags: ['Sam', 'oil', 'oil'],
       folders: ['F1', 'F2', 'GONE'],
       order: { F1: '1708727558963.56655092592592592596' },
       annotation: 'a note',
@@ -41,11 +41,11 @@ describe('projectRecord', () => {
       { folderId: 'F2', ord: null },
       { folderId: 'GONE', ord: null },
     ]);
-    expect(p.tags).toEqual(['Gerome', 'oil']);
+    expect(p.tags).toEqual(['Sam', 'oil']);
     // Lists are joined with newlines so a quoted phrase can't run from one tag into the next.
     expect(p.fts).toEqual({
-      name: 'Shirley Fox',
-      tags: 'Gerome\noil',
+      name: 'Alex Fox',
+      tags: 'Sam\noil',
       annotation: 'a note',
       url: 'https://example.com/x',
       folder_names: 'Portraits\nLandscapes',

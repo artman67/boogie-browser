@@ -10,7 +10,7 @@ import { ui } from '../stores/ui.svelte';
 import { view } from '../stores/view.svelte';
 import { free } from './shared';
 
-/** Read every file again, like Eagle's reload (the focus check only looks at what changed). */
+/** Read every file again (the focus check only looks at what changed). */
 async function reloadLibrary(): Promise<void> {
   try {
     await api.refresh({ full: true });
@@ -35,7 +35,7 @@ export async function newFolder(): Promise<void> {
 export async function emptyTrash(): Promise<void> {
   const n = library.counts?.trash ?? 0;
   if (!n || !canEdit()) return;
-  // A running Eagle on the partner's computer never notices items leaving.
+  // A running Eagle on another computer never notices items leaving.
   const lib = library.current;
   const partner = lib?.shared
     ? `\n\n${lib.partnerName ? `${lib.partnerName}’s Eagle` : 'Your partner’s Eagle'} will keep showing them until it restarts.`

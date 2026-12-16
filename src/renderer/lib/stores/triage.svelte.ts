@@ -37,7 +37,7 @@ export interface Step {
 }
 
 /** A request to pick a folder or tag: for a key (assign it), or just this once (0: another folder). */
-export interface Choosing {
+interface Choosing {
   kind: 'folder' | 'tag';
   /** Index into FILE_KEYS / TAG_KEYS, or null for "this item only". */
   slot: number | null;

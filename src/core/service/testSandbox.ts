@@ -1,9 +1,8 @@
-// Tests only: the REAL core host (adapter, index, query, journal, importer, watcher) on a copy of a
-// sandbox library under .tmp/<area>/. Used by the service, http and mcp tests, so they test what
-// actually runs instead of a fake that can drift from it. Never touches your Eagle or Dropbox.
+// Tests only: the REAL core host (adapter, index, query, journal, importer, watcher) on a copy of
+// the sample fixture library under .tmp/<area>/. Used by the service, http and mcp tests, so they test what
+// actually runs instead of a fake that can drift from it. Never touches your real Eagle or libraries.
 import { execFileSync } from 'node:child_process';
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -13,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { fixtureLibrary } from '../../../test/libraries';
 import type { BoogieEventName } from '../../shared/api';
 import type { EagleItemRecord, JobProgress } from '../../shared/types';
 import type { CoreHost, EagleMonitor } from '../contracts';
@@ -21,21 +21,8 @@ import { setWritableRoots } from '../safety/writeGuard';
 import type { CoreDeps } from './deps';
 import { createCoreHost } from './index';
 
-/**
- * Copies of real libraries (local research data, gitignored) when they are here; otherwise the
- * small generated ones committed in test/fixtures/libraries (test/fixtures/build.test.ts), so these
- * tests run on any clone. BOOGIE_TEST_FIXTURES=1 uses the generated ones anyway.
- */
-const REAL = resolve('private/research/sandbox/templates');
-const TEMPLATES =
-  !process.env.BOOGIE_TEST_FIXTURES && existsSync(join(REAL, 'art-archive.library', 'images'))
-    ? REAL
-    : resolve('test/fixtures/libraries');
-const SAMPLE = join(TEMPLATES, 'sample.library');
-const ARCHIVE = join(TEMPLATES, 'art-archive.library');
-
-/** Kept for the test files that check it: true unless even the committed fixtures are gone. */
-export const sandboxAvailable = existsSync(SAMPLE) && existsSync(join(ARCHIVE, 'images'));
+const SAMPLE = fixtureLibrary('sample');
+const PICTURES = join(fixtureLibrary('pictures'), 'images');
 
 const EVENTS: BoogieEventName[] = [
   'library',
@@ -89,11 +76,10 @@ const folderBytes = (p: string) =>
   readdirSync(p).reduce((n, f) => n + statSync(join(p, f)).size, 0);
 
 let smallest: string[] | null = null;
-/** The smallest of the first 40 Art Archive items (cheap to copy, real Eagle data). */
-function smallArchiveItems(n: number): string[] {
-  smallest ??= readdirSync(join(ARCHIVE, 'images'))
-    .slice(0, 40)
-    .map((name) => ({ name, bytes: folderBytes(join(ARCHIVE, 'images', name)) }))
+/** The n smallest items of the pictures fixture. */
+function smallPictures(n: number): string[] {
+  smallest ??= readdirSync(PICTURES)
+    .map((name) => ({ name, bytes: folderBytes(join(PICTURES, name)) }))
     .sort((a, b) => a.bytes - b.bytes)
     .map((x) => x.name);
   return smallest.slice(0, n);
@@ -103,10 +89,10 @@ export async function openSandbox(
   opts: {
     /** Scratch folder name under .tmp (the calling module's own). */
     area?: string;
-    /** Extra Art Archive items copied in (sample has 3). Default 8. */
+    /** Extra items copied in from the pictures fixture (sample has 3). Default 8. */
     extraItems?: number;
-    writable?: boolean;
     open?: boolean;
+    /** Tick the library read-only in the library list, as a user would. */
     readOnly?: boolean;
     shared?: boolean;
     partner?: string | null;
@@ -122,8 +108,8 @@ export async function openSandbox(
   const dir = mkdtempSync(join(base, 'sb-'));
   const libPath = join(dir, 'Test.library');
   cp(SAMPLE, libPath);
-  for (const name of smallArchiveItems(opts.extraItems ?? 8))
-    cp(join(ARCHIVE, 'images', name), join(libPath, 'images', name));
+  for (const name of smallPictures(opts.extraItems ?? 8))
+    cp(join(PICTURES, name), join(libPath, 'images', name));
   if (opts.completeMtime) {
     const mtimePath = join(libPath, 'mtime.json');
     const { all: _all, ...entries } = JSON.parse(readFileSync(mtimePath, 'utf8')) as Record<
@@ -139,9 +125,7 @@ export async function openSandbox(
   }
   const config = join(dir, 'home/config');
   mkdirSync(config, { recursive: true });
-  // Writing is allowed the way the app allows it: settings.json (loading it arms the write guard).
-  if (opts.writable !== false)
-    writeFileSync(join(config, 'settings.json'), JSON.stringify({ writableRoots: [dir] }));
+  setWritableRoots([dir]);
 
   const host = await createCoreHost({
     paths: {
@@ -157,7 +141,7 @@ export async function openSandbox(
       dropbox: { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
       ...opts.deps,
     },
-    discovery: { home: dir, settingsFiles: [], dropboxDir: join(dir, 'no-dropbox') },
+    discovery: { home: join(dir, 'no-home') },
   });
   const events: Sandbox['events'] = [];
   for (const name of EVENTS) host.on(name, (payload) => events.push({ name, payload }));
@@ -210,15 +194,16 @@ export async function openSandbox(
     },
   };
 
-  if (opts.partner !== undefined || opts.shared !== undefined) {
+  if (opts.partner !== undefined || opts.shared !== undefined || opts.readOnly) {
     await host.api.addLibrary(libPath);
     await host.api.setLibraryOptions(libPath, {
       partnerName: opts.partner ?? null,
       shared: opts.shared ?? false,
+      readOnly: !!opts.readOnly,
     });
   }
   if (opts.open !== false) {
-    await host.api.openLibrary(libPath, { readOnly: opts.readOnly });
+    await host.api.openLibrary(libPath);
     await host.api.refresh({ full: true }); // join the first index sync
     sb.itemIds = (await host.api.query({ scope: { kind: 'all' }, filter: {}, sort: null })).ids;
   }

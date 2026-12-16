@@ -15,29 +15,23 @@ async function showFolder(dir: string): Promise<void> {
   }
 }
 
-/** "Importing 12 of 40", "Indexing 1,200 of 85,000", "Finding duplicates…". */
+/** "Importing 12 of 40", "Making thumbnails 1,200 of 85,000", "Finding duplicates…". */
 export function jobText(j: JobProgress): string {
   const known = j.total > 0;
   const of = `${j.done.toLocaleString()} of ${j.total.toLocaleString()}`;
   switch (j.kind) {
     case 'import':
       return known ? `Importing ${of}` : 'Importing…';
-    case 'index':
-      return known ? `Indexing ${of}` : 'Reading the library folder…';
     case 'dupes': {
       // The core relabels the job while it waits for an index or reads another library.
       const stage = j.label && !/^Finding duplicates/i.test(j.label) ? j.label : null;
       if (stage) return known ? `${stage}, ${of}` : `${stage}…`;
       return known ? `Finding duplicates, ${of}` : 'Finding duplicates…';
     }
-    case 'hash':
-      return known ? `Reading files ${of}` : 'Reading files…';
     case 'thumbnails':
       return known ? `Making thumbnails ${of}` : 'Making thumbnails…';
     case 'export':
       return known ? `Exporting ${of}` : 'Exporting…';
-    case 'merge':
-      return known ? `Merging ${of}` : 'Merging…';
     case 'looks':
       // Picture search: downloading its model (in MB), then reading each picture once.
       if (/^Downloading/.test(j.label)) return known ? `${j.label}, ${of} MB` : `${j.label}…`;
@@ -175,12 +169,9 @@ class JobsStore {
 function jobName(j: JobProgress): string {
   return {
     import: 'Import',
-    index: 'Indexing',
     dupes: 'The duplicate search',
-    hash: 'Reading files',
     thumbnails: 'Thumbnails',
     export: 'Export',
-    merge: 'Merge',
     looks: 'Picture search',
   }[j.kind];
 }

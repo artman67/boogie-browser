@@ -1,6 +1,6 @@
 // What the grid shows: scope (sidebar), filter (search/filter bar), sort, and the query result.
 // Also the display prefs (layout, thumbnail size), back/forward history of scopes, and the last
-// place you were in each library (kept per library in local storage, like Eagle's lastFolder).
+// place you were in each library (kept per library in local storage).
 import { api, on } from '../api';
 import { readJSON, writeJSON } from '../storage';
 import type { FilterSpec, QueryResult, Scope, SortSpec, AppSettings } from '../../../shared/types';
@@ -12,10 +12,10 @@ function sameScope(a: Scope, b: Scope): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export type FolderView = 'icons' | 'details';
+type FolderView = 'icons' | 'details';
 
 /** A place in the back/forward history: where you were and what you had searched for there. */
-export interface Visit {
+interface Visit {
   scope: Scope;
   filter: FilterSpec;
 }
@@ -89,7 +89,7 @@ class ViewStore {
 
   /**
    * A different library opened: start over, unfiltered and with no history, where you last were
-   * in that library (as Eagle does), if `valid` says that place still exists; else at All.
+   * in that library, if `valid` says that place still exists; else at All.
    */
   reset(libraryId: string | null = null, valid: (s: Scope) => boolean = () => true): void {
     this.libraryId = libraryId;

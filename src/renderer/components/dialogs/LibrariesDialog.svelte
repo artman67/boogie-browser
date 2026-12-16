@@ -56,15 +56,15 @@
     });
   });
 
-  async function openIt(k: KnownLibrary, readOnly = false) {
+  async function openIt(k: KnownLibrary) {
     if (!k.exists || busyPath) return;
-    if (k.path === currentPath && !readOnly) return ui.closeDialog();
+    if (k.path === currentPath) return ui.closeDialog();
     busyPath = k.path;
     errors = { ...errors, [k.path]: '' };
     topError = null;
     try {
       // The library store starts the view over when a different library opens.
-      await library.open(k.path, readOnly ? { readOnly: true } : undefined);
+      await library.open(k.path);
       ui.closeDialog();
     } catch (e) {
       errors = { ...errors, [k.path]: errorText(e) };
@@ -125,6 +125,16 @@
     }
   }
 
+  // Remembered per library; the core re-decides the open library at once.
+  async function toggleReadOnly(k: KnownLibrary) {
+    try {
+      await api.setLibraryOptions(k.path, { readOnly: !k.readOnly });
+      await refresh();
+    } catch (e) {
+      errors = { ...errors, [k.path]: errorText(e) };
+    }
+  }
+
   async function toggleShared(k: KnownLibrary) {
     try {
       await api.setLibraryOptions(k.path, { shared: !k.shared });
@@ -146,7 +156,7 @@
   function menu(e: MouseEvent, k: KnownLibrary) {
     const items: MenuItem[] = [
       { label: 'Open', disabled: !k.exists, run: () => openIt(k) },
-      { label: 'Open read-only', disabled: !k.exists, run: () => openIt(k, true) },
+      { label: 'Read-only', checked: k.readOnly, run: () => toggleReadOnly(k) },
       { separator: true },
       {
         label: 'Partner name…',
@@ -164,7 +174,7 @@
     openContextMenu(e, items);
   }
 
-  /** "AR" from "Art Archive", "CL" from "Course Library - Main File". */
+  /** "BL" from "Big Library", "TP" from "Travel Photos - 2024". */
   function initials(name: string): string {
     const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     const two = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '?').slice(0, 2);
@@ -207,6 +217,7 @@
                 <span class="nm">
                   <b>{k.name}</b>
                   {#if cur}<span class="dg-badge blue">Open now</span>{/if}
+                  {#if k.readOnly}<span class="dg-badge">Read-only</span>{/if}
                   {#if k.shared}<span class="dg-badge">{shareLabel(k)}</span>{/if}
                   {#if !k.exists}<span class="dg-badge warn">Missing</span>{/if}
                 </span>

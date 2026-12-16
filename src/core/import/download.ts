@@ -9,8 +9,8 @@ import { extname, join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-export const MAX_DOWNLOAD_BYTES = 2 * 1024 ** 3; // 2 GB
-export const IDLE_TIMEOUT_MS = 60_000; // no bytes for a minute = give up (a slow big file may run longer)
+const MAX_DOWNLOAD_BYTES = 2 * 1024 ** 3; // 2 GB
+const IDLE_TIMEOUT_MS = 60_000; // no bytes for a minute = give up (a slow big file may run longer)
 const USER_AGENT =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36';
 
@@ -70,7 +70,7 @@ function metaContent(html: string, names: string[]): string | null {
 }
 
 /** A page's title (og:title, else <title>) and preview picture (og:image / twitter:image), absolute. */
-export function readPageHead(
+function readPageHead(
   html: string,
   pageUrl: string,
 ): { title: string | null; image: string | null } {
@@ -97,7 +97,7 @@ export function readPageHead(
 
 /**
  * The temp file's ext comes from the server's MIME type only, never from the URL (a `.php` or
- * `.aspx` link would stick). With no ext the file is named by its content, like Eagle's downloads.
+ * `.aspx` link would stick). With no ext the file is named by its content.
  */
 const MIME_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -107,7 +107,7 @@ const MIME_EXT: Record<string, string> = {
   'image/avif': 'avif',
   'image/svg+xml': 'svg',
   'image/bmp': 'bmp',
-  'image/tiff': 'tiff', // Eagle's own MIME mapping
+  'image/tiff': 'tiff', // Eagle names TIFFs .tiff
   'image/heic': 'heic',
   'video/mp4': 'mp4',
   'video/webm': 'webm',
@@ -222,7 +222,7 @@ async function readHead(body: ReadableStream<Uint8Array>, max: number): Promise<
   return Buffer.concat(parts).toString('utf8');
 }
 
-export interface DownloadOptions {
+interface DownloadOptions {
   referer?: string;
   headers?: Record<string, string>;
   /** Give up after this long with no bytes arriving. Default 60 s; tests use a short one. */

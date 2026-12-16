@@ -10,7 +10,7 @@ import type { DupeSource, EagleLibrary, LibraryIndex, MediaService } from '../co
 
 const SCHEMA = readFileSync(resolve('src/core/index/schema.sql'), 'utf8');
 
-export interface FakeSource extends DupeSource {
+interface FakeSource extends DupeSource {
   db: Database.Database;
   /** Put a file in the library and index its record. Returns the record. */
   add(spec: ItemSpec): EagleItemRecord;
@@ -18,7 +18,7 @@ export interface FakeSource extends DupeSource {
   trash(id: string): void;
 }
 
-export interface ItemSpec {
+interface ItemSpec {
   id: string;
   name: string;
   ext?: string;
@@ -64,11 +64,11 @@ export function makeSource(dir: string, name: string, root?: string): FakeSource
         .all() as ReturnType<LibraryIndex['getHashes']>;
       return ids ? rows.filter((r) => ids.includes(r.id)) : rows;
     },
-    // Replace semantics: the strictest reading of the contract.
+    // Replaces the whole row (a field left out is cleared), the strictest reading of setHash.
     setHash: (id: string, h: { size: number; fileMtime: number; md5?: string; dhash?: string }) => {
       db.prepare(
-        'INSERT OR REPLACE INTO hashes (item_id, size, file_mtime, md5, dhash, computed_at) VALUES (?,?,?,?,?,?)',
-      ).run(id, h.size, h.fileMtime, h.md5 ?? null, h.dhash ?? null, Date.now());
+        'INSERT OR REPLACE INTO hashes (item_id, size, file_mtime, md5, dhash) VALUES (?,?,?,?,?)',
+      ).run(id, h.size, h.fileMtime, h.md5 ?? null, h.dhash ?? null);
     },
   } as unknown as LibraryIndex;
 

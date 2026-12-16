@@ -6,7 +6,7 @@ import type { LibraryState, TagGroup } from '../../../shared/types';
 import { type Change } from '../changes';
 import { UserError } from '../errors';
 import { plural, type Tool, TWO_STEP, uniq, writableLibrary } from '../kit';
-import { colorOrNone, dryRun, library, planId, tagList } from '../schemas';
+import { colorOrNone, library, planFields, planIdField, tagList } from '../schemas';
 import { fromMutation, runWrite } from '../write';
 
 const PARTNER_NOTE =
@@ -33,10 +33,15 @@ export function registerTagGroupTools(tool: Tool): void {
     {
       title: 'Star tags',
       description: 'Star tags (or unstar them with starred: false), as in Eagle.' + PARTNER_NOTE,
-      input: z.strictObject({ library, tags: tagList, starred: z.boolean().optional() }),
+      input: z.strictObject({
+        library,
+        tags: tagList,
+        starred: z.boolean().optional(),
+        ...planFields,
+      }),
       kind: 'additive',
     },
-    async ({ tags, starred }, call) => {
+    async ({ tags, starred, dry_run, plan_id }, call) => {
       const lib = await writableLibrary(call);
       const on = starred ?? true;
       const now = new Set(lib.starredTags ?? []);
@@ -44,7 +49,12 @@ export function registerTagGroupTools(tool: Tool): void {
       return runWrite(
         call,
         lib,
-        { tool: 'star_tags', args: { tags: uniq(tags), starred: on }, kind: 'additive' },
+        {
+          tool: 'star_tags',
+          args: { tags: uniq(tags), starred: on },
+          kind: 'additive',
+          plan: { dry_run, plan_id },
+        },
         async () => ({
           summary: `${on ? 'Star' : 'Unstar'} ${plural(names.length, 'tag')}`,
           changes: names.map((t) => ({ id: t, name: t, field: 'starred', before: !on, after: on })),
@@ -72,11 +82,11 @@ export function registerTagGroupTools(tool: Tool): void {
         add_tags: tagList.optional(),
         remove_tags: tagList.optional(),
         color: colorOrNone.optional(),
-        dry_run: dryRun,
+        ...planFields,
       }),
       kind: 'additive',
     },
-    async ({ group, name, tags, add_tags, remove_tags, color, dry_run }, call) => {
+    async ({ group, name, tags, add_tags, remove_tags, color, dry_run, plan_id }, call) => {
       const lib = await writableLibrary(call);
       const old = group ? findGroup(lib, group) : null;
       if (!old && !name)
@@ -109,7 +119,7 @@ export function registerTagGroupTools(tool: Tool): void {
           tool: 'save_tag_group',
           args: { group: old?.id ?? null, ...next },
           kind: 'additive',
-          dryRun: dry_run,
+          plan: { dry_run, plan_id },
         },
         async () => ({
           summary: `${old ? 'Change' : 'Create'} tag group "${next.name}" (${plural(list.length, 'tag')})`,
@@ -138,7 +148,7 @@ export function registerTagGroupTools(tool: Tool): void {
     {
       title: 'Delete tag group',
       description: 'Delete a tag group (the tags themselves stay on their items).' + TWO_STEP,
-      input: z.strictObject({ library, group: z.string().trim().min(1), plan_id: planId }),
+      input: z.strictObject({ library, group: z.string().trim().min(1), ...planIdField }),
       kind: 'changing',
     },
     async ({ group, plan_id }, call) => {
@@ -147,7 +157,12 @@ export function registerTagGroupTools(tool: Tool): void {
       return runWrite(
         call,
         lib,
-        { tool: 'delete_tag_group', args: { group: g.id }, kind: 'changing', planId: plan_id },
+        {
+          tool: 'delete_tag_group',
+          args: { group: g.id },
+          kind: 'changing',
+          plan: { plan_id },
+        },
         async () => ({
           summary: `Delete tag group "${g.name}" (its ${plural(g.tags.length, 'tag')} stay on their items)`,
           changes: [

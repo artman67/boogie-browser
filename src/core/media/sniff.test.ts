@@ -1,7 +1,8 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sniffExt, sniffHeader } from './sniff';
+import { NO_PRIVATE_LIBRARY, privateLibrary } from '../../../test/libraries';
+import { sniffFile, sniffHeader } from './sniff';
 import { FIXTURE_DIR, makeImage, writeZip } from './testFixtures';
 
 const ascii = (s: string) => Buffer.from(s, 'latin1');
@@ -55,6 +56,8 @@ describe('sniffHeader', () => {
   });
 });
 
+const sniffExt = async (path: string) => (await sniffFile(path)).ext;
+
 describe('sniffExt (files)', () => {
   const dir = join(FIXTURE_DIR, 'sniff');
   mkdirSync(dir, { recursive: true });
@@ -88,15 +91,12 @@ describe('sniffExt (files)', () => {
     expect(await sniffExt(join(dir, 'x.ps'))).toBe('ps');
   });
 
-  // One Art Archive .tif is really a WebP. Read-only.
-  const AA_TIF = resolve(
-    'private/research/sandbox/templates/art-archive.library/images/LPCWF9IUL3E30.info',
-  );
-  it.skipIf(!existsSync(AA_TIF))(
-    'the Art Archive .tif that is really WebP comes back as webp',
-    async () => {
-      const file = readdirSync(AA_TIF).find((f) => f.endsWith('.tif'))!;
-      expect(await sniffExt(join(AA_TIF, file))).toBe('webp');
-    },
-  );
+  // One .tif in the big private sample library is really a WebP. Read-only.
+  const big = privateLibrary('art-archive');
+  it('a real .tif that is really WebP comes back as webp', async ({ skip }) => {
+    if (!big) return skip(NO_PRIVATE_LIBRARY);
+    const dir = join(big, 'images/LPCWF9IUL3E30.info');
+    const file = readdirSync(dir).find((f) => f.endsWith('.tif'))!;
+    expect(await sniffExt(join(dir, file))).toBe('webp');
+  });
 });

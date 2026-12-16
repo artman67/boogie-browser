@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { join, posix } from 'node:path';
 import type { EagleMonitor } from '../contracts';
 
-export interface EagleMonitorOptions {
+interface EagleMonitorOptions {
   /** Where process command lines live. Default /proc. */
   procDir?: string;
   /** Eagle's local API. Default http://127.0.0.1:41595. */

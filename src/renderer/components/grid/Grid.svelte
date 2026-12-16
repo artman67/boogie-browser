@@ -430,7 +430,7 @@
     }, 300);
   }
 
-  /** GIFs and animated WebP/AVIF play, videos scrub with the mouse, audio plays (as in Eagle). */
+  /** GIFs and animated WebP/AVIF play, videos scrub with the mouse, audio plays. */
   function hoverKind(b: ItemBrief): 'video' | 'gif' | 'audio' | null {
     const ext = b.ext.toLowerCase();
     if (ext === 'gif' || (b.animated && ['webp', 'avif', 'png', 'apng'].includes(ext)))

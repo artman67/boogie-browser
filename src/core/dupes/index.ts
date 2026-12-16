@@ -6,5 +6,5 @@ import { scanDuplicates } from './scan';
 
 export const dupeFinder: DupeFinder = { scan: scanDuplicates, planMerge };
 
-export { scanDuplicates, MAX_CLUSTER } from './scan';
+export { MAX_CLUSTER } from './scan';
 export { planMerge } from './planMerge';

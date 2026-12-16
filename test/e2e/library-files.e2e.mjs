@@ -1,4 +1,4 @@
-// Round 4 features in the real app, checked in the library's own files where they write:
+// Library-level features in the real app, checked in the library's own files where they write:
 // star a tag (tags.json), save a filter and apply it again (saved-filters.json), copy an item's
 // Eagle link, and the keyboard shortcut sheet.
 import assert from 'node:assert/strict';

@@ -13,7 +13,7 @@ export interface Conflict {
 export const CHANGED_SINCE = 'changed since';
 
 /**
- * Eagle's UI leaks an AngularJS "$$hashKey" into every palette entry on the first edit of an
+ * Eagle writes a "$$hashKey" key into every palette entry on the first edit of an
  * item. It is noise: a tag change must not look like a palette change.
  */
 function withoutHashKeys(v: unknown): unknown {

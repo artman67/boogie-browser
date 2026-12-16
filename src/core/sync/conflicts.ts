@@ -6,9 +6,6 @@ import { join } from 'node:path';
 import type { ConflictFile } from '../../shared/types';
 import { conflictedCopyBase } from '../eagle';
 
-/** If `name` is a Dropbox conflicted copy, the file name it was a copy of; otherwise null. */
-export const conflictBaseName = conflictedCopyBase; // one pattern for the whole app, in eagle/read.ts
-
 function rootKind(base: string): ConflictFile['kind'] {
   if (base === 'metadata.json') return 'root';
   if (base === 'mtime.json') return 'mtime';
@@ -35,34 +32,15 @@ async function listNames(dir: string): Promise<string[]> {
 }
 
 /**
- * Root-level conflicted copies. Unlike findConflictFiles this THROWS when the root can't be read,
- * so the watcher can tell "no conflicts" from "drive briefly gone" and not clear the list.
+ * Root-level conflicted copies. THROWS when the root can't be read, so the watcher can tell
+ * "no conflicts" from "drive briefly gone" and not clear the list.
  */
 export async function rootConflicts(root: string): Promise<ConflictFile[]> {
   const detectedAt = Date.now();
   const out: ConflictFile[] = [];
   for (const name of await readdir(root)) {
-    const base = conflictBaseName(name);
+    const base = conflictedCopyBase(name);
     if (base !== null) out.push({ path: name, kind: rootKind(base), itemId: null, detectedAt });
-  }
-  return sortByPath(out);
-}
-
-/**
- * Conflicted copies of the library's own files at the library root (one readdir, cheap enough to
- * run every few seconds). Item folders are NOT scanned here: see scanItemConflicts. Pass
- * `{ items: true }` to also scan every item folder, which is one readdir per item and slow on an HDD.
- */
-export async function findConflictFiles(
-  root: string,
-  opts: { items?: boolean } = {},
-): Promise<ConflictFile[]> {
-  const out = await rootConflicts(root).catch(() => [] as ConflictFile[]);
-  if (opts.items) {
-    const ids = (await listNames(join(root, 'images')))
-      .filter((n) => n.endsWith('.info'))
-      .map((n) => n.slice(0, -5));
-    out.push(...(await scanItemConflicts(root, ids)));
   }
   return sortByPath(out);
 }
@@ -86,7 +64,7 @@ export async function scanItemConflicts(
       if (!id || /[\\/]/.test(id)) continue; // ids come from the caller; never let one point outside images/
       const rel = `images/${id}.info`;
       for (const name of await listNames(join(root, 'images', `${id}.info`))) {
-        const base = conflictBaseName(name);
+        const base = conflictedCopyBase(name);
         if (base !== null)
           out.push({ path: `${rel}/${name}`, kind: itemKind(base), itemId: id, detectedAt });
       }

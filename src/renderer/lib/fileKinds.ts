@@ -51,20 +51,8 @@ const DRAWN = set('ai eps');
 /** Pictures nothing can draw: Clip Studio files have no readable image in them. */
 const UNDRAWABLE = set('clip');
 
-/**
- * What Boogie can draw a picture of itself (the core's canRenderLocally): pictures, videos, fonts,
- * PDFs, Illustrator and EPS. Eagle leaves some of these icon-only (kra, ai, eps, woff2); Boogie
- * still shows them, from its own cache.
- */
-export function boogieDraws(ext: string): boolean {
-  const e = ext.replace(/^\./, '').toLowerCase();
-  if (UNDRAWABLE.has(e)) return false;
-  const k = fileKind(e);
-  return k === 'image' || k === 'video' || k === 'font' || k === 'pdf' || DRAWN.has(e);
-}
-
 /** How the viewer shows a file: a picture, a player, a PDF, a font sample, or a file panel. */
-export type ViewKind = 'image' | 'video' | 'audio' | 'pdf' | 'font' | 'other';
+type ViewKind = 'image' | 'video' | 'audio' | 'pdf' | 'font' | 'other';
 
 export function viewKind(ext: string): ViewKind {
   const e = ext.replace(/^\./, '').toLowerCase();

@@ -1,7 +1,7 @@
 // Thumbnails load only for tiles that stay in the grid's window for a moment, and stop loading
 // when their tile goes away. Without this, a fling or a scrollbar drag through 85k items asks the
 // main process for tens of thousands of thumbnails, and the screen you stop on waits behind all of
-// them (68 s on the Master library).
+// them (68 s on an 85k-item library).
 
 /** How long a tile must stay in the window before its picture is asked for. */
 export const SETTLE_MS = 100;

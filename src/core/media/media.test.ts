@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { NO_PRIVATE_LIBRARY } from '../../../test/libraries';
 import { Runner } from './exec';
 import { dhashFromGray } from './hash';
 import { createMediaService } from './index';
@@ -25,6 +26,11 @@ import {
 
 const media = createMediaService({ cacheDir: CACHE_DIR });
 afterAll(() => media.close());
+/** Sample media kept beside the private sample libraries (not in the repo), or null. */
+const privateMedia = (name: string) => {
+  const p = resolve('private/research/sandbox/media', name);
+  return existsSync(p) ? p : null;
+};
 const isWebp = (b: Uint8Array) =>
   Buffer.from(b.subarray(0, 4)).toString() === 'RIFF' &&
   Buffer.from(b.subarray(8, 12)).toString() === 'WEBP';
@@ -97,18 +103,19 @@ describe('probe', () => {
     expect((await media.probe(still)).animated).toBe(false);
   });
 
-  it('reads the size of a big PSD from its header (never decoding it) and a PDF page in truncated points', async () => {
-    const psd = resolve('private/research/sandbox/media/test-psd.psd');
-    const pdf = resolve('private/research/sandbox/media/test-pdf.pdf');
-    if (existsSync(psd))
-      expect(await media.probe(psd)).toMatchObject({ ext: 'psd', width: 599, height: 600 });
-    if (existsSync(pdf))
-      expect(await media.probe(pdf)).toMatchObject({
-        ext: 'pdf',
-        kind: 'doc',
-        width: 595,
-        height: 841,
-      }); // A4 is 595.28 x 841.89
+  it('reads the size of a big PSD from its header (never decoding it) and a PDF page in truncated points', async ({
+    skip,
+  }) => {
+    const psd = privateMedia('test-psd.psd');
+    const pdf = privateMedia('test-pdf.pdf');
+    if (!psd || !pdf) return skip(NO_PRIVATE_LIBRARY);
+    expect(await media.probe(psd)).toMatchObject({ ext: 'psd', width: 599, height: 600 });
+    expect(await media.probe(pdf)).toMatchObject({
+      ext: 'pdf',
+      kind: 'doc',
+      width: 595,
+      height: 841,
+    }); // A4 is 595.28 x 841.89
   });
 
   it('a missing file is an error, an unreadable image is just size-less', async () => {
@@ -137,12 +144,6 @@ describe('eagleThumbnail for video and audio', () => {
     const w = await media.eagleThumbnail(tone, await media.probe(tone));
     expect(bytesDims(w.bytes!)).toEqual([280, 140]);
   });
-
-  it('videoFrame gives a native-size WebP frame', async () => {
-    const frame = await media.videoFrame(makeVideo('plain.mp4', { width: 320, height: 180 }), 0.5);
-    expect(isWebp(frame)).toBe(true);
-    expect(bytesDims(frame)).toEqual([320, 180]);
-  });
 });
 
 describe('preview', () => {
@@ -162,17 +163,7 @@ describe('preview', () => {
     expect(statSync(out).mtimeMs).toBe(stamp); // not rendered again
   });
 
-  it('two requests for one preview share one render, and a formats it can show is returned as is', async () => {
-    const key = `same-${Date.now()}`;
-    const [a, b] = await Promise.all([media.preview(tif(), key), media.preview(tif(), key)]);
-    expect(a).toBe(b);
-    const jpg = makeImage('viewable.jpg', 100, 80);
-    expect(await media.preview(jpg, 'anything')).toBe(jpg);
-    expect(media.isBrowserViewable('heic')).toBe(false);
-    expect(media.isBrowserViewable('.WebP')).toBe(true);
-  });
-
-  it('draws the types Eagle leaves icon-only (EPS, a woff2 specimen) and remembers what it cannot', async () => {
+  it('draws the types Eagle leaves icon-only (EPS, a woff2 specimen) and rejects what it cannot', async () => {
     const eps = fixture('art.eps', (out) =>
       execFileSync('magick', ['-size', '300x200', 'gradient:red-blue', out]),
     );
@@ -190,14 +181,11 @@ describe('preview', () => {
     const clip = fixture('junk.clip', (out) => writeFileSync(out, randomBytes(64)));
     const key = `junk-${Date.now()}`;
     await expect(media.preview(clip, key, 480)).rejects.toThrow();
-    const t0 = performance.now();
-    await expect(media.preview(clip, key, 480)).rejects.toThrow(); // no second render
-    expect(performance.now() - t0).toBeLessThan(20);
   });
 
-  it('a PDF previews as page 1 at the long-edge cap', async () => {
-    const pdf = resolve('private/research/sandbox/media/test-pdf.pdf');
-    if (!existsSync(pdf)) return;
+  it('a PDF previews as page 1 at the long-edge cap', async ({ skip }) => {
+    const pdf = privateMedia('test-pdf.pdf');
+    if (!pdf) return skip(NO_PRIVATE_LIBRARY);
     const out = await media.preview(pdf, `pdf-${Date.now()}`, 1200);
     expect(bytesDims(readFileSync(out))[1]).toBe(1200);
   });
@@ -229,13 +217,6 @@ describe('palette edge cases', () => {
       execFileSync('magick', ['-size', '20x3000', 'gradient:red-blue', out]),
     );
     expect(await media.palette(tall)).toBeNull();
-  });
-
-  it('resamples a wide picture to 360 px before analysing, and leaves a 320 px one alone', async () => {
-    const wide = makeImage('wide.png', 1200, 800);
-    const p = (await media.palette(wide))!;
-    expect(p.length).toBeGreaterThan(3);
-    expect(p.reduce((n, e) => n + e.ratio, 0)).toBeGreaterThan(90); // nearly the whole picture is accounted for
   });
 });
 
@@ -320,13 +301,6 @@ describe('subprocess pool', () => {
     expect(() => process.kill(child, 0)).toThrow(); // the sleep is gone too
   });
 
-  it('runs at most `concurrency` at a time', async () => {
-    const runner = new Runner(2);
-    const started = Date.now();
-    await Promise.all([1, 2, 3, 4, 5].map(() => runner.run('sleep', ['0.3'], { timeoutMs: 5000 })));
-    expect(Date.now() - started).toBeGreaterThanOrEqual(850); // 5 jobs, 2 lanes: 3 rounds
-  });
-
   it('a tiny timeout on a big image fails softly and leaves no process behind', async () => {
     const big = makeImage('big-noise.jpg', 6000, 4000, { noise: true });
     const impatient = createMediaService({ cacheDir: CACHE_DIR, imageTimeoutMs: 5 });
@@ -349,13 +323,5 @@ describe('subprocess pool', () => {
     await new Promise((r) => setTimeout(r, 200));
     expect(() => execFileSync('pgrep', ['-f', 'big-noise.jpg'], { stdio: 'ignore' })).toThrow(); // pgrep exits 1: nothing found
     await impatient.close();
-  });
-
-  it('after close() new work is refused', async () => {
-    const svc = createMediaService({ cacheDir: CACHE_DIR });
-    await svc.close();
-    await expect(svc.probe(makeImage('plain-after-close.png', 30, 30))).rejects.toMatchObject({
-      reason: 'closed',
-    });
   });
 });

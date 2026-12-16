@@ -8,7 +8,7 @@ import type { CoreHost } from '../core/contracts';
 import { capUtf8, sanitizeFolderName, sanitizeItemName } from '../core/eagle';
 import type { FolderNode, JobProgress } from '../shared/types';
 
-export interface ExportResult {
+interface ExportResult {
   /** The folder to show when it is done (a folder export's own folder inside the one picked). */
   dir: string;
   copied: number;
@@ -21,12 +21,12 @@ type ExportHost = Pick<CoreHost, 'originalPath'> & {
 
 const MAX_NAME_BYTES = 240; // filesystems allow 255 bytes; leave room for "-01" and the extension
 
-// Every file and folder name below comes from library records, which the partner's Eagle (or any library
-// you open) controls. Eagle's own Windows-safe name rules make each one a single, harmless path
-// segment: no slashes, no "..", no trailing dots.
+// Every file and folder name below comes from library records, which anyone who edits the library
+// controls. The Windows-safe name rules (sanitizeItemName, sanitizeFolderName) make each one a
+// single, harmless path segment: no slashes, no "..", no trailing dots.
 
 /** A folder name as one safe path segment. */
-export function safeSegment(name: string): string {
+function safeSegment(name: string): string {
   return sanitizeFolderName(name, { maxBytes: MAX_NAME_BYTES });
 }
 
@@ -45,9 +45,9 @@ function nameWith(base: string, n: number, ext: string): string {
 
 /**
  * Copies `src` into `dir` as `<base>.<ext>` (both cleaned; a bad extension falls back to the
- * source file's own). When that name is taken it becomes `<base>-01.<ext>`, then `-02`, and so on
- * (Eagle's rule). COPYFILE_EXCL makes "taken" atomic, so nothing is ever overwritten even if two
- * exports run at once. Returns the final file name.
+ * source file's own). When that name is taken it becomes `<base>-01.<ext>`, then `-02`, and so on.
+ * COPYFILE_EXCL makes "taken" atomic, so nothing is ever overwritten even if two exports run at
+ * once. Returns the final file name.
  */
 export async function copyUnique(
   src: string,
@@ -72,7 +72,7 @@ export async function copyUnique(
 }
 
 /** Folder id -> ["Parent", "Child"] using safe segment names. */
-export function folderPaths(folders: FolderNode[]): Map<string, string[]> {
+function folderPaths(folders: FolderNode[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
   const walk = (nodes: FolderNode[], parents: string[]) => {
     for (const f of nodes) {
@@ -97,7 +97,7 @@ interface Running {
   abort: AbortController;
 }
 
-export interface ExportOptions {
+interface ExportOptions {
   keepFolders?: boolean;
   /** Folder export: a folder named after this folder is made in `dir`, with its subfolders below. */
   baseFolderId?: string;
@@ -107,8 +107,8 @@ export interface ExportOptions {
  * Where each item goes, as folder names below the export folder ([] = the export folder itself).
  * - no keepFolders: everything flat.
  * - keepFolders: the item's first folder, as its full path from the top of the tree.
- * - keepFolders + baseFolderId (Eagle's "Export folder"): a folder named after the base, and a copy
- *   in EVERY folder of that subtree the item is in, as Eagle does. Items outside it go in the top.
+ * - keepFolders + baseFolderId ("Export folder"): a folder named after the base, and a copy
+ *   in EVERY folder of that subtree the item is in. Items outside it go in the top.
  */
 function exportTargets(
   folders: FolderNode[],

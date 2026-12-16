@@ -7,7 +7,7 @@ import { library } from './stores/library.svelte';
 import { view } from './stores/view.svelte';
 import type { FolderNode, Scope } from '../../shared/types';
 
-export interface FolderHit {
+interface FolderHit {
   id: string;
   name: string;
   /** "Parent › Child" */

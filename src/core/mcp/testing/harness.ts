@@ -1,6 +1,6 @@
 // Test setup: the REAL core host on a sandbox library copy (service/testSandbox.ts), the MCP
 // server on port 0, and a client. A small folder tree is made through the app as "You":
-//   Atelier (auto-tag Atelier) > Gerome (auto-tag Gerome), and Refs.
+//   Atelier (auto-tag Atelier) > Portraits (auto-tag Portraits), and Refs.
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CoreHost } from '../../contracts';
@@ -17,9 +17,9 @@ export interface Harness {
   client: ReturnType<typeof makeClient>;
   /** Item ids at open (All view order). */
   ids: string[];
-  /** The three sample items: short names, in no folder, tagged "Atelier Gerome". */
+  /** The three sample items: short names, in no folder, tagged "Atelier Sam". */
   sample: string[];
-  folders: { atelier: string; gerome: string; refs: string };
+  folders: { atelier: string; portraits: string; refs: string };
   stop(): Promise<void>;
 }
 
@@ -43,12 +43,12 @@ function cloneItems(libPath: string, n: number): void {
 }
 
 export async function startHarness(
-  opts: { writable?: boolean; copies?: number } = {},
+  opts: { readOnly?: boolean; copies?: number } = {},
 ): Promise<Harness> {
   const sb = await openSandbox({
     area: 'mcp',
     open: false,
-    writable: opts.writable,
+    readOnly: opts.readOnly,
     shared: true,
     partner: 'Sam',
   });
@@ -60,19 +60,19 @@ export async function startHarness(
   }
 }
 
-async function setUp(sb: Sandbox, opts: { writable?: boolean; copies?: number }): Promise<Harness> {
+async function setUp(sb: Sandbox, opts: { readOnly?: boolean; copies?: number }): Promise<Harness> {
   const { host } = sb;
   if (opts.copies) cloneItems(sb.libPath, opts.copies);
   await host.api.openLibrary(sb.libPath);
   await host.api.refresh({ full: true }); // join the first index sync
   const ids = (await host.api.query({ scope: { kind: 'all' }, filter: {}, sort: null })).ids;
 
-  const folders = { atelier: '', gerome: '', refs: '' };
-  if (opts.writable !== false) {
+  const folders = { atelier: '', portraits: '', refs: '' };
+  if (!opts.readOnly) {
     folders.atelier = (await host.api.createFolder('Atelier', null)).id;
     await host.api.updateFolder(folders.atelier, { tags: ['Atelier'] });
-    folders.gerome = (await host.api.createFolder('Gerome', folders.atelier)).id;
-    await host.api.updateFolder(folders.gerome, { tags: ['Gerome'] });
+    folders.portraits = (await host.api.createFolder('Portraits', folders.atelier)).id;
+    await host.api.updateFolder(folders.portraits, { tags: ['Portraits'] });
     folders.refs = (await host.api.createFolder('Refs', null)).id;
   }
 

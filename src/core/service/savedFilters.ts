@@ -47,7 +47,7 @@ export async function loadSavedFilters(s: Session): Promise<boolean> {
 }
 
 /** An entry's fingerprint: any change to it (Eagle's or ours) gives a new one. */
-export function entryKey(e: unknown): string {
+function entryKey(e: unknown): string {
   return createHash('sha1')
     .update(JSON.stringify(e ?? null))
     .digest('base64url')
@@ -134,7 +134,7 @@ function shownKey(s: Session, index: number, expectName?: string): string | unde
 
 /**
  * Where the entry the UI meant is in the list as it is now. With its key: at `index`, or wherever
- * Eagle moved it. Without one (an older caller): at `index`, still called `expectName`.
+ * Eagle moved it. Without one: at `index`, still called `expectName`.
  */
 function locate(
   list: EagleSavedFilter[],

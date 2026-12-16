@@ -1,10 +1,9 @@
 // How Boogie picks the timestamps it writes (item `lastModified`, root `modificationTime`).
 //
 // 1. Backdated. A partner's running Eagle skips an item edit whose mtime.json value is less than
-//    500 ms behind ITS clock ("prevent triggering itself", background.js watch callback, `edit`
-//    branch). A plain `Date.now()` from a machine whose clock runs ahead of the partner's by more than the
-//    delivery delay is skipped every time. So values start a minute in
-//    the past. Why 60 s: clocks synced by NTP or Windows Time are normally within a second or two,
+//    500 ms behind ITS clock (so it doesn't react to its own saves). A plain `Date.now()` from a
+//    machine whose clock runs ahead of the partner's by more than the delivery delay is skipped
+//    every time. So values start a minute in the past. Why 60 s: clocks synced by NTP or Windows Time are normally within a second or two,
 //    and a week of drift on poor hardware stays well under a minute, while a minute changes nothing
 //    anyone sees (Eagle shows and sorts by the files' own dates and `modificationTime`; it compares
 //    `lastModified` only with mtime.json and with the root's `modificationTime`, see 3). A bigger
@@ -12,7 +11,7 @@
 //    still goes above the file's own and mtime.json's: Eagle re-reads an item only when it goes up.
 // 2. Items stay newer than the root. Eagle's UI treats an item whose only folder it doesn't know as
 //    unfiled when the item's `lastModified` is older than the library's `modificationTime` (a folder
-//    deleted after the item was saved; app.bundle.js calculateImageBinding), and its next save of
+//    deleted after the item was saved), and its next save of
 //    the item then writes that. "Create a folder, then move items into it" must keep the items newer
 //    than that root, or an item update reaching the partner's Eagle before the new folder loses its folder.
 //    So the root is backdated the same way and item values stay above the root's current value.
@@ -21,7 +20,7 @@
 //    ours at or below its own time; the conflict dialog is the backstop there.)
 // 3. Marked, when it costs nothing. A value Boogie writes normally ends in the same three
 //    millisecond digits; Eagle writes `Date.now()`, which ends in them one time in a thousand.
-//    That tells a Boogie on another computer (the owner's second machine) apart from the partner's Eagle
+//    That tells a Boogie on another computer apart from the partner's Eagle
 //    without adding any key to Eagle's records (service/partner/judge.ts writerOf). Rounding up to
 //    the mark adds up to 999 ms, so when the value is already close to now (quick writes of one
 //    file pushing `prev + 1`, a root written moments ago) it is written unmarked instead: marking

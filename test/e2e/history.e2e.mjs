@@ -74,8 +74,8 @@ describe('undo, redo, history, status strip', () => {
       },
       {
         what: 'rename a tag on every item',
-        run: () => ctx.call('renameTag', 'Atelier Gerome', 'Gerome studio'),
-        done: () => scanItems(lib).some((m) => m.tags.includes('Gerome studio')),
+        run: () => ctx.call('renameTag', 'Atelier Sam', 'Sam studio'),
+        done: () => scanItems(lib).some((m) => m.tags.includes('Sam studio')),
       },
       {
         what: 'move items into a folder',

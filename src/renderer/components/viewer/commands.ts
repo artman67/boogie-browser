@@ -40,7 +40,7 @@ export function closeViewer(): void {
 }
 
 /** F5: slideshow from the item you are on (in the viewer) or the primary item (in the grid). */
-export function startPresent(): void {
+function startPresent(): void {
   const v = ui.viewer;
   if (v?.mode === 'present') return closeViewer();
   if (v && v.mode !== 'compare') {

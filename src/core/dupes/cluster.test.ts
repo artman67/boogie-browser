@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clusterHashes, clusterHashesInSlices, hamming, MAX_THRESHOLD } from './cluster';
+import { clusterHashes, clusterHashesInSlices, hamming } from './cluster';
 
 // Deterministic pseudo-random so a failure reproduces.
 function rng(seed: number) {
@@ -75,7 +75,6 @@ describe('clusterHashes', () => {
   it('caps the threshold at 7 and folds identical hashes into one cluster', () => {
     const a = '00000000000000ff'; // 8 bits from zero: out of reach even when asked for more
     expect(clusterHashes(['0000000000000000', a], 20)).toEqual([]);
-    expect(MAX_THRESHOLD).toBe(7);
     expect(clusterHashes([a, a, a], 0)).toEqual([[0, 1, 2]]);
     expect(clusterHashes(['0123456789abcdef', '0123456789ABCDEF'], 0)).toEqual([[0, 1]]);
   });

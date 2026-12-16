@@ -8,7 +8,7 @@ import type { DropboxStatus } from '../contracts';
 
 type State = Awaited<ReturnType<DropboxStatus['check']>>;
 
-export interface DropboxStatusOptions {
+interface DropboxStatusOptions {
   /** Folders to look for the client in. Default: $PATH plus the usual places a desktop launch may lack. */
   binDirs?: string[];
   timeoutMs?: number; // default 2000

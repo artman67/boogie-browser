@@ -14,8 +14,8 @@ import {
   uniq,
   writableLibrary,
 } from '../kit';
-import { dryRun, folderRefs, itemId, itemIds, library, planId, tagList } from '../schemas';
-import { fetchItems, fromMutation, runWrite } from '../write';
+import { folderRefs, itemId, itemIds, library, planFields, planIdField, tagList } from '../schemas';
+import { fetchItems, fromMutation, type PlanArgs, runWrite } from '../write';
 
 interface PatchJob {
   tool: string;
@@ -25,8 +25,7 @@ interface PatchJob {
   patch: (folders: FolderIndex) => ItemPatch;
   /** The tool's arguments without plan_id/dry_run. */
   args: Record<string, unknown>;
-  dryRun?: boolean;
-  planId?: string;
+  plan: PlanArgs;
   /** One plain sentence, given "3 items" (or "1 item") to put in it. */
   summary: (items: string) => string;
   activity: string;
@@ -39,7 +38,7 @@ async function patchWrite(call: Call, job: PatchJob) {
   return runWrite(
     call,
     lib,
-    { tool: job.tool, args: job.args, kind: job.kind, dryRun: job.dryRun, planId: job.planId },
+    { tool: job.tool, args: job.args, kind: job.kind, plan: job.plan },
     async () => {
       const items = await fetchItems(call.api, job.ids);
       const changes = items.flatMap((i) => diffPatch(i, patch, folders));
@@ -61,13 +60,13 @@ async function trashWrite(
   tool: string,
   ids: string[],
   restore: boolean,
-  plan?: string,
+  plan: PlanArgs,
 ) {
   const lib = await writableLibrary(call);
   return runWrite(
     call,
     lib,
-    { tool, args: { item_ids: ids }, kind: 'changing', planId: plan },
+    { tool, args: { item_ids: ids }, kind: 'changing', plan },
     async () => {
       const items = (await fetchItems(call.api, ids)).filter((i) => i.isDeleted === restore);
       const changes: Change[] = items.map((i) => ({
@@ -110,8 +109,7 @@ export function registerItemWriteTools(tool: Tool): void {
         library,
         item_ids: itemIds,
         tags: tagList,
-        dry_run: dryRun,
-        plan_id: planId,
+        ...planFields,
       }),
       kind: 'additive',
     },
@@ -123,8 +121,7 @@ export function registerItemWriteTools(tool: Tool): void {
         kind: 'additive',
         ids,
         args: { item_ids: ids, tags: clean },
-        dryRun: dry_run,
-        planId: plan_id,
+        plan: { dry_run, plan_id },
         patch: () => ({ addTags: clean }),
         summary: (n) => `Add tags ${clean.join(', ')} to ${n}`,
         activity: 'Tagging',
@@ -141,8 +138,7 @@ export function registerItemWriteTools(tool: Tool): void {
         library,
         item_ids: itemIds,
         rating: z.number().int().min(0).max(5),
-        dry_run: dryRun,
-        plan_id: planId,
+        ...planFields,
       }),
       kind: 'additive',
     },
@@ -153,8 +149,7 @@ export function registerItemWriteTools(tool: Tool): void {
         kind: 'additive',
         ids,
         args: { item_ids: ids, rating },
-        dryRun: dry_run,
-        planId: plan_id,
+        plan: { dry_run, plan_id },
         patch: () => ({ star: rating }),
         summary: (n) =>
           rating ? `Set the rating of ${n} to ${rating}` : `Clear the rating of ${n}`,
@@ -174,8 +169,7 @@ export function registerItemWriteTools(tool: Tool): void {
         library,
         item_ids: itemIds,
         note: z.string().max(20_000),
-        dry_run: dryRun,
-        plan_id: planId,
+        ...planFields,
       }),
       kind: 'additive',
     },
@@ -186,8 +180,7 @@ export function registerItemWriteTools(tool: Tool): void {
         kind: 'additive',
         ids,
         args: { item_ids: ids, note },
-        dryRun: dry_run,
-        planId: plan_id,
+        plan: { dry_run, plan_id },
         patch: () => ({ annotation: note }),
         summary: (n) => `Set the note of ${n}`,
         activity: 'Writing notes on',
@@ -204,8 +197,7 @@ export function registerItemWriteTools(tool: Tool): void {
         library,
         item_ids: itemIds,
         url: z.string().max(2000),
-        dry_run: dryRun,
-        plan_id: planId,
+        ...planFields,
       }),
       kind: 'additive',
     },
@@ -226,8 +218,7 @@ export function registerItemWriteTools(tool: Tool): void {
         kind: 'additive',
         ids,
         args: { item_ids: ids, url: clean },
-        dryRun: dry_run,
-        planId: plan_id,
+        plan: { dry_run, plan_id },
         patch: () => ({ url: clean }),
         summary: (n) =>
           clean ? `Set the source URL of ${n} to ${clean}` : `Clear the source URL of ${n}`,
@@ -247,8 +238,7 @@ export function registerItemWriteTools(tool: Tool): void {
         library,
         item_ids: itemIds,
         folders: folderRefs,
-        dry_run: dryRun,
-        plan_id: planId,
+        ...planFields,
       }),
       kind: 'additive',
     },
@@ -259,8 +249,7 @@ export function registerItemWriteTools(tool: Tool): void {
         kind: 'additive',
         ids,
         args: { item_ids: ids, folders },
-        dryRun: dry_run,
-        planId: plan_id,
+        plan: { dry_run, plan_id },
         patch: (idx) => ({ addFolders: idx.resolveAll(folders).map((e) => e.id) }),
         summary: (n) => `Add ${n} to ${folders.join(', ')}`,
         activity: 'Filing',
@@ -275,7 +264,7 @@ export function registerItemWriteTools(tool: Tool): void {
     {
       title: 'Remove tags',
       description: 'Remove tags from items.' + TWO_STEP,
-      input: z.strictObject({ library, item_ids: itemIds, tags: tagList, plan_id: planId }),
+      input: z.strictObject({ library, item_ids: itemIds, tags: tagList, ...planIdField }),
       kind: 'changing',
       idempotent: true,
     },
@@ -287,7 +276,7 @@ export function registerItemWriteTools(tool: Tool): void {
         kind: 'changing',
         ids,
         args: { item_ids: ids, tags: clean },
-        planId: plan_id,
+        plan: { plan_id },
         patch: () => ({ removeTags: clean }),
         summary: (n) => `Remove tags ${clean.join(', ')} from ${n}`,
         activity: 'Untagging',
@@ -301,7 +290,7 @@ export function registerItemWriteTools(tool: Tool): void {
       title: 'Remove from folders',
       description:
         'Take items out of folders (the items stay in the library; auto-tags stay too).' + TWO_STEP,
-      input: z.strictObject({ library, item_ids: itemIds, folders: folderRefs, plan_id: planId }),
+      input: z.strictObject({ library, item_ids: itemIds, folders: folderRefs, ...planIdField }),
       kind: 'changing',
       idempotent: true,
     },
@@ -312,7 +301,7 @@ export function registerItemWriteTools(tool: Tool): void {
         kind: 'changing',
         ids,
         args: { item_ids: ids, folders },
-        planId: plan_id,
+        plan: { plan_id },
         patch: (idx) => ({ removeFolders: idx.resolveAll(folders).map((e) => e.id) }),
         summary: (n) => `Remove ${n} from ${folders.join(', ')}`,
         activity: 'Unfiling',
@@ -335,7 +324,7 @@ export function registerItemWriteTools(tool: Tool): void {
         find: z.string().max(200).optional(),
         replace: z.string().max(200).optional(),
         regex: z.boolean().optional().describe('find is a regular expression.'),
-        plan_id: planId,
+        ...planIdField,
       }),
       kind: 'changing',
     },
@@ -350,7 +339,7 @@ export function registerItemWriteTools(tool: Tool): void {
           tool: 'rename_items',
           args: { item_ids: ids, template, ...opts },
           kind: 'changing',
-          planId: plan_id,
+          plan: { plan_id },
         },
         async () => {
           const items = await fetchItems(call.api, ids);
@@ -385,7 +374,7 @@ export function registerItemWriteTools(tool: Tool): void {
         library,
         id: itemId,
         name: z.string().trim().min(1).max(200),
-        plan_id: planId,
+        ...planIdField,
       }),
       kind: 'changing',
     },
@@ -397,7 +386,7 @@ export function registerItemWriteTools(tool: Tool): void {
         kind: 'changing',
         ids: [id],
         args: { id, name },
-        planId: plan_id,
+        plan: { plan_id },
         patch: () => ({ name }),
         summary: () => `Rename the item to "${name}"`,
         activity: 'Renaming',
@@ -412,12 +401,12 @@ export function registerItemWriteTools(tool: Tool): void {
       description:
         'Move items to the trash (recoverable with restore_items; nothing is deleted from disk).' +
         TWO_STEP,
-      input: z.strictObject({ library, item_ids: itemIds, plan_id: planId }),
+      input: z.strictObject({ library, item_ids: itemIds, ...planIdField }),
       kind: 'changing',
       idempotent: true,
     },
     ({ item_ids, plan_id }, call) =>
-      trashWrite(call, 'move_to_trash', uniq(item_ids), false, plan_id),
+      trashWrite(call, 'move_to_trash', uniq(item_ids), false, { plan_id }),
   );
 
   tool(
@@ -425,11 +414,11 @@ export function registerItemWriteTools(tool: Tool): void {
     {
       title: 'Restore from trash',
       description: 'Put items back from the trash.' + TWO_STEP,
-      input: z.strictObject({ library, item_ids: itemIds, plan_id: planId }),
+      input: z.strictObject({ library, item_ids: itemIds, ...planIdField }),
       kind: 'changing',
       idempotent: true,
     },
     ({ item_ids, plan_id }, call) =>
-      trashWrite(call, 'restore_items', uniq(item_ids), true, plan_id),
+      trashWrite(call, 'restore_items', uniq(item_ids), true, { plan_id }),
   );
 }

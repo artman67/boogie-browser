@@ -8,7 +8,7 @@ export function splitPath(path: string, tailChars = 30): { head: string; tail: s
   };
 }
 
-/** Characters Windows won't allow in a folder name (the partner's Eagle syncs through Dropbox). */
+/** Characters Windows won't allow in a folder name (Eagle on Windows may open the library). */
 export function libraryNameProblem(name: string): string | null {
   const n = name.trim();
   if (!n) return 'Give the library a name.';

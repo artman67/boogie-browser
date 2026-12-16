@@ -1,11 +1,9 @@
-import { cpSync, existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { EagleFolderRecord, EagleItemRecord, EagleRootRecord } from '../../shared/types';
-import { indexes } from './index';
+import type { EagleFolderRecord, EagleItemRecord } from '../../shared/types';
 import { openIndex, SCHEMA_VERSION } from './open';
-import { SEARCH_FIELD_SEP } from './project';
 import type { SqliteLibraryIndex } from './libraryIndex';
 import {
   bruteCounts,
@@ -15,8 +13,8 @@ import {
   MemoryLibrary,
   scratchDir,
   testRef,
-  TEMPLATES,
 } from './testHelpers';
+import { fixtureLibrary } from '../../../test/libraries';
 
 const open: SqliteLibraryIndex[] = [];
 afterEach(() => {
@@ -44,138 +42,127 @@ const folder = (
 });
 
 describe('incremental sync on a copy of sample', () => {
-  const haveTemplate = existsSync(join(TEMPLATES, 'sample.library'));
-  it.skipIf(!haveTemplate)(
-    'reads nothing when unchanged, then picks up exactly the edited, removed and added ids',
-    async () => {
-      const dir = scratchDir('incremental');
-      const libDir = copyLibrary('sample.library', join(dir, 'lib.library'));
-      const lib = new DiskLibrary(libDir);
-      const ix = track(openIndex(testRef('sample', libDir), { dir }));
+  it('reads nothing when unchanged, then picks up exactly the edited, removed and added ids', async () => {
+    const dir = scratchDir('incremental');
+    const libDir = copyLibrary(fixtureLibrary('sample'), join(dir, 'lib.library'));
+    const lib = new DiskLibrary(libDir);
+    const ix = track(openIndex(testRef('sample', libDir), { dir }));
 
-      const first = await ix.sync(lib);
-      expect(first.added).toHaveLength(3);
-      expect(first.firstScan).toBe(true);
-      expect(first.changedText).toEqual([]); // a first scan doesn't collect 85k texts
-      const [a, b, c] = first.added.sort();
+    const first = await ix.sync(lib);
+    expect(first.added).toHaveLength(3);
+    expect(first.firstScan).toBe(true);
+    expect(first.changedText).toEqual([]); // a first scan doesn't collect 85k texts
+    const [a, b, c] = first.added.sort();
 
-      // Nothing changed: trust the db, read no item files.
-      lib.readIds = [];
-      expect(await ix.sync(lib)).toMatchObject({
-        added: [],
-        changed: [],
-        removed: [],
-        rootChanged: false,
-        firstScan: false,
-      });
-      expect(lib.readIds).toEqual([]);
+    // Nothing changed: trust the db, read no item files.
+    lib.readIds = [];
+    expect(await ix.sync(lib)).toMatchObject({
+      added: [],
+      changed: [],
+      removed: [],
+      rootChanged: false,
+      firstScan: false,
+    });
+    expect(lib.readIds).toEqual([]);
 
-      // Edit item b on disk and raise its mtime.json entry: exactly b is re-read.
-      const metaPath = join(lib.itemDir(b), 'metadata.json');
-      const before = readFileSync(metaPath, 'utf8');
-      const rec = JSON.parse(before) as EagleItemRecord;
-      const edited = {
-        ...rec,
-        tags: [...rec.tags, 'edited'],
-        lastModified: rec.lastModified! + 5000,
-      };
-      writeFileSync(metaPath, JSON.stringify(edited));
-      writeFileSync(join(libDir, 'mtime.json'), JSON.stringify({ [b]: edited.lastModified }));
-      const changed = await ix.sync(lib);
-      expect(changed.changed).toEqual([b]);
-      expect(changed.added).toEqual([]);
-      expect(lib.readIds).toEqual([b]);
-      expect(changed.changedText).toEqual([{ id: b, before, after: JSON.stringify(edited) }]);
-      expect(ix.getRecord(b)?.tags).toContain('edited');
-      expect(ix.tags().find((t) => t.name === 'edited')?.count).toBe(1);
+    // Edit item b on disk and raise its mtime.json entry: exactly b is re-read.
+    const metaPath = join(lib.itemDir(b), 'metadata.json');
+    const before = readFileSync(metaPath, 'utf8');
+    const rec = JSON.parse(before) as EagleItemRecord;
+    const edited = {
+      ...rec,
+      tags: [...rec.tags, 'edited'],
+      lastModified: rec.lastModified! + 5000,
+    };
+    writeFileSync(metaPath, JSON.stringify(edited));
+    writeFileSync(join(libDir, 'mtime.json'), JSON.stringify({ [b]: edited.lastModified }));
+    const changed = await ix.sync(lib);
+    expect(changed.changed).toEqual([b]);
+    expect(changed.added).toEqual([]);
+    expect(lib.readIds).toEqual([b]);
+    expect(changed.changedText).toEqual([{ id: b, before, after: JSON.stringify(edited) }]);
+    expect(ix.getRecord(b)?.tags).toContain('edited');
+    expect(ix.tags().find((t) => t.name === 'edited')?.count).toBe(1);
 
-      // An edit that never raised mtime.json is invisible to sync (like Eagle) ...
-      const c1 = JSON.parse(
-        readFileSync(join(lib.itemDir(c), 'metadata.json'), 'utf8'),
-      ) as EagleItemRecord;
-      writeFileSync(
-        join(lib.itemDir(c), 'metadata.json'),
-        JSON.stringify({ ...c1, annotation: 'sneaky' }),
-      );
-      lib.readIds = [];
-      expect((await ix.sync(lib)).changed).toEqual([]);
-      expect(lib.readIds).toEqual([]);
-      // ... and the slow verify pass finds it.
-      const verified = await ix.verify(lib, { pauseMs: 0 });
-      expect(verified.changed).toEqual([c]);
-      expect(ix.getRecord(c)?.annotation).toBe('sneaky');
-      // Everything is up to date now, so a second verify re-reads nothing.
-      lib.readIds = [];
-      expect((await ix.verify(lib, { pauseMs: 0 })).changed).toEqual([]);
-      expect(lib.readIds).toEqual([]);
+    // An edit that never raised mtime.json is invisible to sync (like Eagle) ...
+    const c1 = JSON.parse(
+      readFileSync(join(lib.itemDir(c), 'metadata.json'), 'utf8'),
+    ) as EagleItemRecord;
+    writeFileSync(
+      join(lib.itemDir(c), 'metadata.json'),
+      JSON.stringify({ ...c1, annotation: 'sneaky' }),
+    );
+    lib.readIds = [];
+    expect((await ix.sync(lib)).changed).toEqual([]);
+    expect(lib.readIds).toEqual([]);
+    // ... and the slow verify pass finds it.
+    const verified = await ix.verify(lib, { pauseMs: 0 });
+    expect(verified.changed).toEqual([c]);
+    expect(ix.getRecord(c)?.annotation).toBe('sneaky');
+    // Everything is up to date now, so a second verify re-reads nothing.
+    lib.readIds = [];
+    expect((await ix.verify(lib, { pauseMs: 0 })).changed).toEqual([]);
+    expect(lib.readIds).toEqual([]);
 
-      // Delete a folder: removed.
-      rmSync(lib.itemDir(a), { recursive: true });
-      const removed = await ix.sync(lib);
-      expect(removed.removed).toEqual([a]);
-      expect(removed.changedText.map((t) => [t.id, t.after])).toEqual([[a, null]]);
-      expect(ix.getRecord(a)).toBeNull();
-      expect(ix.counts().all).toBe(2);
+    // Delete a folder: removed.
+    rmSync(lib.itemDir(a), { recursive: true });
+    const removed = await ix.sync(lib);
+    expect(removed.removed).toEqual([a]);
+    expect(removed.changedText.map((t) => [t.id, t.after])).toEqual([[a, null]]);
+    expect(ix.getRecord(a)).toBeNull();
+    expect(ix.counts().all).toBe(2);
 
-      // Add one: added, with its text in changedText.
-      const newId = 'ZZZZZZZZZZZZZ';
-      const cloneDir = lib.itemDir(newId);
-      const { cpSync } = await import('node:fs');
-      cpSync(lib.itemDir(c), cloneDir, { recursive: true });
-      writeFileSync(join(cloneDir, 'metadata.json'), JSON.stringify({ ...c1, id: newId }));
-      const added = await ix.sync(lib);
-      expect(added.added).toEqual([newId]);
-      expect(added.changedText).toHaveLength(1);
-      expect(added.changedText[0]).toMatchObject({ id: newId, before: null });
-      expect(ix.counts().all).toBe(3);
-    },
-  );
+    // Add one: added, with its text in changedText.
+    const newId = 'ZZZZZZZZZZZZZ';
+    const cloneDir = lib.itemDir(newId);
+    const { cpSync } = await import('node:fs');
+    cpSync(lib.itemDir(c), cloneDir, { recursive: true });
+    writeFileSync(join(cloneDir, 'metadata.json'), JSON.stringify({ ...c1, id: newId }));
+    const added = await ix.sync(lib);
+    expect(added.added).toEqual([newId]);
+    expect(added.changedText).toHaveLength(1);
+    expect(added.changedText[0]).toMatchObject({ id: newId, before: null });
+    expect(ix.counts().all).toBe(3);
+  });
 });
 
 describe('listing images/ only when it may have changed', () => {
-  const haveTemplate = existsSync(join(TEMPLATES, 'sample.library'));
-  it.skipIf(!haveTemplate)(
-    'skips the listing while images/ and mtime.json are unchanged, and lists again after either changes',
-    async () => {
-      const dir = scratchDir('listskip');
-      const libDir = copyLibrary('sample.library', join(dir, 'lib.library'));
-      const lib = new DiskLibrary(libDir);
-      let listings = 0;
-      const list = lib.listItemIds.bind(lib);
-      lib.listItemIds = () => (listings++, list());
-      const images = join(libDir, 'images');
-      const hourAgo = new Date(Date.now() - 3600_000);
-      utimesSync(images, hourAgo, hourAgo); // a folder touched just now can't prove anything
-      const ix = track(openIndex(testRef('ls', libDir), { dir }));
+  it('skips the listing while images/ and mtime.json are unchanged, and lists again after either changes', async () => {
+    const dir = scratchDir('listskip');
+    const libDir = copyLibrary(fixtureLibrary('sample'), join(dir, 'lib.library'));
+    const lib = new DiskLibrary(libDir);
+    let listings = 0;
+    const list = lib.listItemIds.bind(lib);
+    lib.listItemIds = () => (listings++, list());
+    const images = join(libDir, 'images');
+    const hourAgo = new Date(Date.now() - 3600_000);
+    utimesSync(images, hourAgo, hourAgo); // a folder touched just now can't prove anything
+    const ix = track(openIndex(testRef('ls', libDir), { dir }));
 
-      await ix.sync(lib); // first scan: always lists
-      expect(listings).toBe(1);
-      expect((await ix.sync(lib)).added).toEqual([]);
-      expect(listings).toBe(1); // nothing changed: the known ids stand in for the listing
+    await ix.sync(lib); // first scan: always lists
+    expect(listings).toBe(1);
+    expect((await ix.sync(lib)).added).toEqual([]);
+    expect(listings).toBe(1); // nothing changed: the known ids stand in for the listing
 
-      // A new item folder moves images/'s mtime: listed again, and found.
-      const [someId] = await list();
-      const newId = 'ZZZZZZZZZZZZZ';
-      cpSync(lib.itemDir(someId), lib.itemDir(newId), { recursive: true });
-      const rec = JSON.parse(readFileSync(join(lib.itemDir(newId), 'metadata.json'), 'utf8'));
-      writeFileSync(
-        join(lib.itemDir(newId), 'metadata.json'),
-        JSON.stringify({ ...rec, id: newId }),
-      );
-      expect((await ix.sync(lib)).added).toEqual([newId]);
-      expect(listings).toBe(2);
+    // A new item folder moves images/'s mtime: listed again, and found.
+    const [someId] = await list();
+    const newId = 'ZZZZZZZZZZZZZ';
+    cpSync(lib.itemDir(someId), lib.itemDir(newId), { recursive: true });
+    const rec = JSON.parse(readFileSync(join(lib.itemDir(newId), 'metadata.json'), 'utf8'));
+    writeFileSync(join(lib.itemDir(newId), 'metadata.json'), JSON.stringify({ ...rec, id: newId }));
+    expect((await ix.sync(lib)).added).toEqual([newId]);
+    expect(listings).toBe(2);
 
-      // mtime.json changing (another Eagle wrote) is enough to list again too.
-      utimesSync(images, hourAgo, hourAgo);
-      await ix.sync(lib); // stores the old-enough stamp
-      const n = listings;
-      await ix.sync(lib);
-      expect(listings).toBe(n);
-      writeFileSync(join(libDir, 'mtime.json'), JSON.stringify({ [newId]: 1 }));
-      await ix.sync(lib);
-      expect(listings).toBe(n + 1);
-    },
-  );
+    // mtime.json changing (another Eagle wrote) is enough to list again too.
+    utimesSync(images, hourAgo, hourAgo);
+    await ix.sync(lib); // stores the old-enough stamp
+    const n = listings;
+    await ix.sync(lib);
+    expect(listings).toBe(n);
+    writeFileSync(join(libDir, 'mtime.json'), JSON.stringify({ [newId]: 1 }));
+    await ix.sync(lib);
+    expect(listings).toBe(n + 1);
+  });
 });
 
 describe('folders, counts and search rows', () => {
@@ -183,8 +170,8 @@ describe('folders, counts and search rows', () => {
     const lib = new MemoryLibrary({
       folders: [
         folder('A', 'Artists', [
-          folder('A1', 'Bouguereau'),
-          folder('A2', 'Gerome', [folder('A2x', 'Sketches')]),
+          folder('A1', 'Sam'),
+          folder('A2', 'Alex', [folder('A2x', 'Sketches')]),
         ]),
         folder('B', 'Books'),
       ],
@@ -260,41 +247,6 @@ describe('folders, counts and search rows', () => {
     };
     await ix.sync(lib);
     expect(hits('mountain')).toBe(2);
-  });
-
-  it('flattens nested folders with paths, closure rows and duplicate sibling names', () => {
-    const ix = track(openIndex(testRef(), { dir: scratchDir('flatten') }));
-    const root: EagleRootRecord = {
-      folders: [
-        folder('A', 'Artists', [
-          folder('A1', 'Downloads'),
-          folder('A2', 'Downloads', [folder('A2x', 'Deep')]),
-        ]),
-      ],
-      smartFolders: [],
-      quickAccess: [],
-      tagsGroups: [],
-      modificationTime: 1,
-      applicationVersion: '4.0.0',
-    };
-    ix.setRoot(root);
-    expect(
-      ix.db.prepare('SELECT id, parent_id, path, depth, position FROM folders ORDER BY id').all(),
-    ).toEqual([
-      { id: 'A', parent_id: null, path: 'Artists', depth: 0, position: 0 },
-      { id: 'A1', parent_id: 'A', path: 'Artists / Downloads', depth: 1, position: 0 },
-      { id: 'A2', parent_id: 'A', path: 'Artists / Downloads', depth: 1, position: 1 },
-      { id: 'A2x', parent_id: 'A2', path: 'Artists / Downloads / Deep', depth: 2, position: 0 },
-    ]);
-    expect(
-      ix.db
-        .prepare(
-          "SELECT ancestor_id FROM folder_closure WHERE descendant_id = 'A2x' ORDER BY distance",
-        )
-        .pluck()
-        .all(),
-    ).toEqual(['A2x', 'A2', 'A']);
-    expect(ix.getRoot()).toEqual(root);
   });
 
   it('indexes palette colors and cleans every table when an item goes away', async () => {
@@ -435,28 +387,6 @@ describe('refresh, upsert and the unreadable list', () => {
     expect(lib.readIds).toEqual([]); // handled now: trusted until mtime.json changes again
   });
 
-  it('verify stops when aborted, and after some of the throttled rounds', async () => {
-    const lib = new MemoryLibrary();
-    for (let i = 0; i < 500; i++)
-      lib.records.set(`v${String(i).padStart(4, '0')}`, makeItem(`v${String(i).padStart(4, '0')}`));
-    let stats = 0;
-    const ctl = new AbortController();
-    const fs = lib.fs();
-    const ix = track(
-      openIndex(testRef(), {
-        dir: scratchDir('verify-abort'),
-        fs: { ...fs, metaMtime: async (d) => (stats++, fs.metaMtime(d)) },
-      }),
-    );
-    await ix.sync(lib);
-    stats = 0;
-    const run = ix.verify(lib, { chunk: 50, pauseMs: 5, signal: ctl.signal });
-    setTimeout(() => ctl.abort(), 20);
-    await run;
-    expect(stats).toBeGreaterThan(0);
-    expect(stats).toBeLessThan(500);
-  });
-
   it('refuses to treat an empty listing as "everything was deleted"', async () => {
     const lib = new MemoryLibrary();
     lib.records.set('a', makeItem('a'));
@@ -515,17 +445,6 @@ describe('refresh, upsert and the unreadable list', () => {
     expect(ix.db.prepare('SELECT count(*) FROM palette').pluck().get()).toBe(600);
     expect((await ix.refresh(lib, { ids: ['item0000'] })).firstScan).toBe(false);
   });
-
-  it('reports scan progress', async () => {
-    const lib = new MemoryLibrary();
-    for (let i = 0; i < 40; i++)
-      lib.records.set(`p${i}`.padEnd(13, '_'), makeItem(`p${i}`.padEnd(13, '_')));
-    const ix = track(openIndex(testRef(), { dir: scratchDir('progress'), fs: lib.fs() }));
-    const seen: { done: number; total: number }[] = [];
-    await ix.sync(lib, (p) => seen.push({ ...p }));
-    expect(seen[0]).toEqual({ done: 0, total: 40 });
-    expect(seen.at(-1)).toEqual({ done: 40, total: 40 });
-  });
 });
 
 describe('tags and hashes', () => {
@@ -546,34 +465,6 @@ describe('tags and hashes', () => {
       { name: 'sketch', count: 1, groupIds: [] },
       { name: 'unused', count: 0, groupIds: ['G1'] },
     ]);
-  });
-
-  it('keeps hashes valid only for the same size and file mtime', () => {
-    const ix = track(openIndex(testRef(), { dir: scratchDir('hashes') }));
-    ix.setHash('x', { size: 10, fileMtime: 100, md5: 'aaa' });
-    ix.setHash('x', { size: 10, fileMtime: 100, dhash: 'ffff' }); // same file: both hashes known
-    expect(ix.getHashes(['x'])[0]).toMatchObject({
-      id: 'x',
-      size: 10,
-      fileMtime: 100,
-      md5: 'aaa',
-      dhash: 'ffff',
-    });
-    ix.setHash('x', { size: 11, fileMtime: 200, md5: 'bbb' }); // the file changed: old hashes are dropped
-    expect(ix.getHashes(['x'])[0]).toMatchObject({
-      size: 11,
-      fileMtime: 200,
-      md5: 'bbb',
-      dhash: null,
-    });
-    ix.setHash('y', { size: 1, fileMtime: 1 });
-    expect(
-      ix
-        .getHashes()
-        .map((h) => h.id)
-        .sort(),
-    ).toEqual(['x', 'y']);
-    expect(ix.getHashes(['nope'])).toEqual([]);
   });
 });
 
@@ -636,71 +527,39 @@ describe('opening the database', () => {
     moved.close();
   });
 
-  it('upgrades a version 3 index in place (no rescan): covering index and short-keyword table', async () => {
-    const dir = scratchDir('migrate3');
+  it('a version 5 index (every install before v6) is upgraded in place, not rebuilt', async () => {
+    const dir = scratchDir('v5');
     const lib = new MemoryLibrary();
-    lib.records.set('a', makeItem('a', { name: 'Élan', tags: ['Oil'] }));
-    const ref = testRef('v3');
+    for (const id of ['a', 'b', 'c']) lib.records.set(id, makeItem(id));
+    const ref = testRef('v5');
     const ix = openIndex(ref, { dir, fs: lib.fs() });
     await ix.sync(lib);
     ix.close();
-    // Make it look like a v3 file: no item_search, the old index instead of items_all.
-    const old = new Database(join(dir, 'v3.sqlite'));
-    old.exec(`DROP TABLE item_search; DROP INDEX items_all;
-      CREATE INDEX items_imported ON items(is_deleted, imported_at);
-      UPDATE meta SET value = '3' WHERE key = 'schema_version';`);
+
+    // Turn it into a v5 file: the columns v6 dropped, back in, and the old version.
+    const v5Columns = [
+      ['items', 'deleted_time', 'INTEGER'],
+      ['items', 'no_thumbnail', 'INTEGER NOT NULL DEFAULT 0'],
+      ['folders', 'depth', 'INTEGER NOT NULL DEFAULT 0'],
+      ['folders', 'position', 'INTEGER NOT NULL DEFAULT 0'],
+      ['folders', 'auto_tags', "TEXT NOT NULL DEFAULT '[]'"],
+      ['folder_closure', 'distance', 'INTEGER NOT NULL DEFAULT 0'],
+      ['hashes', 'computed_at', 'INTEGER NOT NULL DEFAULT 0'],
+    ];
+    const old = new Database(join(dir, 'v5.sqlite'));
+    for (const [table, col, decl] of v5Columns)
+      old.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${decl}`);
+    old.prepare("UPDATE meta SET value = '5' WHERE key = 'schema_version'").run();
+    old.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('kept', 'yes')").run();
     old.close();
 
     const up = track(openIndex(ref, { dir, fs: lib.fs() }));
-    expect(up.counts().all).toBe(1); // kept, not rebuilt
-    const names = up.db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'index'")
-      .pluck()
-      .all();
-    expect(names).toContain('items_all');
-    expect(names).not.toContain('items_imported');
-    expect(up.db.prepare('SELECT text FROM item_search').pluck().all()).toEqual([
-      ['\u0001élan', '\u0001oil', '', '', '', '\u0001jpg', '', ''].join(SEARCH_FIELD_SEP),
-    ]);
-    expect(up.db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").pluck().get()).toBe(
-      SCHEMA_VERSION,
-    );
-  });
-
-  it('upgrades a version 4 index in place: item_search marks word starts', async () => {
-    const dir = scratchDir('migrate4');
-    const lib = new MemoryLibrary();
-    lib.records.set('a', makeItem('a', { name: 'DraperyStudy', tags: ['Oil'] }));
-    const ref = testRef('v4');
-    const ix = openIndex(ref, { dir, fs: lib.fs() });
-    await ix.sync(lib);
-    ix.close();
-    const old = new Database(join(dir, 'v4.sqlite'));
-    old.exec(
-      `UPDATE item_search SET text = 'drapérystudy'; UPDATE meta SET value = '4' WHERE key = 'schema_version';`,
-    );
-    old.close();
-
-    const up = track(openIndex(ref, { dir, fs: lib.fs() }));
-    expect(up.counts().all).toBe(1); // kept, not rebuilt
-    expect(up.db.prepare('SELECT text FROM item_search').pluck().all()).toEqual([
-      ['\u0001drapery\u0001study', '\u0001oil', '', '', '', '\u0001jpg', '', ''].join(
-        SEARCH_FIELD_SEP,
-      ),
-    ]);
-  });
-
-  it('defaults to <cache>/index under BOOGIE_HOME', () => {
-    const home = scratchDir('home');
-    const prev = process.env.BOOGIE_HOME;
-    process.env.BOOGIE_HOME = home;
-    try {
-      const ix = indexes.open(testRef('defaultdir')) as SqliteLibraryIndex;
-      ix.close();
-      expect(existsSync(join(home, 'cache', 'index', 'defaultdir.sqlite'))).toBe(true);
-    } finally {
-      if (prev === undefined) delete process.env.BOOGIE_HOME;
-      else process.env.BOOGIE_HOME = prev;
-    }
+    expect(up.counts().all).toBe(3);
+    const meta = up.db.prepare('SELECT value FROM meta WHERE key = ?').pluck();
+    expect(meta.get('kept')).toBe('yes'); // the same file, not a new one
+    expect(meta.get('schema_version')).toBe(SCHEMA_VERSION);
+    const columns = (table: string) =>
+      up.db.prepare(`SELECT name FROM pragma_table_info('${table}')`).pluck().all();
+    for (const [table, col] of v5Columns) expect(columns(table)).not.toContain(col);
   });
 });

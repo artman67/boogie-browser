@@ -1,18 +1,11 @@
-// The last line of defense for real libraries. Every code path that creates, replaces,
-// renames or removes anything inside a library calls assertWritable() first.
-//
-// Two rules:
-// 1. The target must be inside one of the writable roots (settings.writableRoots, or
-//    BOOGIE_WRITABLE_ROOTS, colon-separated). In development that is only this project's
-//    .tmp/ and private/research/sandbox/libs/.
-// 2. Protected places (Dropbox, removable/mounted drives, ~/Staging) stay blocked even if a
-//    root covers them, unless settings.allowProtectedWrites is on. Only the user turns that on,
-//    in Settings, once they decide Boogie may edit real libraries. A Dropbox folder anywhere
-//    counts: Dropbox keeps a `.dropbox` FILE in its root folder (its settings folder in home is a
-//    `.dropbox` folder).
-import { existsSync, realpathSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+// Every code path that creates, replaces, renames or removes anything inside a library calls
+// assertWritable() first. In the app that allows everything: libraries open editable, and
+// History undoes any change. Tests and development fence writes in, so a bug there can't reach
+// a real library: with BOOGIE_WRITABLE_ROOTS set (colon-separated) or after setWritableRoots(),
+// only paths inside those folders may be written. No roots means no fence. `npm run dev` and the
+// unit tests (vitest.config.ts) set BOOGIE_WRITABLE_ROOTS to the repo's .tmp.
+import { existsSync, realpathSync } from 'node:fs';
+import { dirname, resolve, sep } from 'node:path';
 
 export class WriteBlockedError extends Error {
   constructor(
@@ -24,18 +17,7 @@ export class WriteBlockedError extends Error {
   }
 }
 
-const home = homedir();
-const PROTECTED = [
-  resolve(home, 'Dropbox'),
-  resolve(home, 'Staging'),
-  '/run/media',
-  '/media',
-  '/mnt',
-];
-
 let roots: string[] = fromEnv();
-// Off until settings load says otherwise, so nothing protected is writable before then.
-let allowProtected = false;
 
 function fromEnv(): string[] {
   const raw = process.env.BOOGIE_WRITABLE_ROOTS;
@@ -43,7 +25,7 @@ function fromEnv(): string[] {
 }
 
 /** Resolve symlinks through the nearest existing ancestor, so a link can't smuggle a write out. */
-export function canonical(p: string): string {
+function canonical(p: string): string {
   let cur = resolve(p);
   const tail: string[] = [];
   while (!existsSync(cur)) {
@@ -56,58 +38,19 @@ export function canonical(p: string): string {
   return tail.length ? resolve(real, ...tail) : real;
 }
 
-/** Folders known to hold (or not hold) Dropbox's `.dropbox` marker file; Dropbox roots don't move. */
-const markerCache = new Map<string, boolean>();
-
-function inDropbox(target: string): boolean {
-  for (let dir = dirname(target); ; dir = dirname(dir)) {
-    let has = markerCache.get(dir);
-    if (has === undefined) {
-      try {
-        has = statSync(join(dir, '.dropbox')).isFile();
-      } catch {
-        has = false;
-      }
-      markerCache.set(dir, has);
-    }
-    if (has) return true;
-    if (dirname(dir) === dir) return false;
-  }
-}
-
 function inside(child: string, parent: string): boolean {
   return child === parent || child.startsWith(parent.endsWith(sep) ? parent : parent + sep);
 }
 
-/** Replace the writable roots (from settings). Env roots are always kept. */
+/** Replace the fence (tests). The BOOGIE_WRITABLE_ROOTS folders are always kept. */
 export function setWritableRoots(list: string[]): void {
   roots = [...new Set([...fromEnv(), ...list.map(canonical)])];
 }
 
-export function writableRoots(): readonly string[] {
-  return roots;
-}
-
-/** Rule 2's switch (from settings): may libraries in protected places be edited too? */
-export function setAllowProtectedWrites(on: boolean): void {
-  allowProtected = on;
-}
-
-export function protectedWritesAllowed(): boolean {
-  return allowProtected;
-}
-
 export function whyNotWritable(target: string): string | null {
+  if (!roots.length) return null;
   const t = canonical(target);
-  if (!roots.some((r) => inside(t, r))) return 'outside the writable roots';
-  if (!allowProtected && (PROTECTED.some((p) => inside(t, canonical(p))) || inDropbox(t))) {
-    return 'protected location (editing in Dropbox and on drives is off in Settings)';
-  }
-  return null;
-}
-
-export function isWritable(target: string): boolean {
-  return whyNotWritable(target) === null;
+  return roots.some((r) => inside(t, r)) ? null : 'outside the writable roots';
 }
 
 export function assertWritable(target: string): void {
