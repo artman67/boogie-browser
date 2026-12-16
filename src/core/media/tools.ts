@@ -14,7 +14,7 @@ interface MissingTool {
 
 const TOOLS: { name: string; programs: string[]; costs: string }[] = [
   {
-    name: 'libvips',
+    name: 'libvips tools',
     programs: ['vips', 'vipsheader', 'vipsthumbnail'],
     costs: 'thumbnails and sizes of pictures, colors, duplicate search',
   },
@@ -23,7 +23,7 @@ const TOOLS: { name: string; programs: string[]; costs: string }[] = [
     programs: ['ffmpeg', 'ffprobe'],
     costs: 'video and audio thumbnails, video sizes and durations',
   },
-  { name: 'ImageMagick', programs: ['magick'], costs: 'font previews' },
+  { name: 'ImageMagick 7', programs: ['magick'], costs: 'font previews' },
 ];
 
 function onPath(program: string, dirs: string[]): boolean {

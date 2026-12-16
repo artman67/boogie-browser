@@ -18,9 +18,6 @@
   // Why it's read-only, as the core says it in code. Only Eagle being open here goes away by
   // itself, so only that gets a "Check again"; the user's own tick is changed in Libraries.
   const kind = $derived(st?.readOnly ? (st.readOnlyKind ?? null) : null);
-  const eagleHere = $derived(
-    !!st && !!library.status?.eagle.running && library.status.eagle.openLibraryPath === st.ref.path,
-  );
   // Present only while Boogie's background writes keep failing (older cores never send it).
   const writeProblem = $derived(
     typeof library.status?.writeProblem === 'string' ? library.status.writeProblem.trim() : '',
@@ -63,7 +60,7 @@
   <div class="bar warn" role="status">
     <Lock size={14} />
     <span class="msg">{reason}</span>
-    {#if kind === 'eagle' || eagleHere}
+    {#if kind === 'eagle'}
       <button class="act" disabled={busy} onclick={reopen}>Check again</button>
     {/if}
   </div>

@@ -2,7 +2,8 @@
 // assertWritable() first. In the app that allows everything: libraries open editable, and
 // History undoes any change. Tests and development fence writes in, so a bug there can't reach
 // a real library: with BOOGIE_WRITABLE_ROOTS set (colon-separated) or after setWritableRoots(),
-// only paths inside those folders may be written. No roots means no fence.
+// only paths inside those folders may be written. No roots means no fence. `npm run dev` and the
+// unit tests (vitest.config.ts) set BOOGIE_WRITABLE_ROOTS to the repo's .tmp.
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 
@@ -24,7 +25,7 @@ function fromEnv(): string[] {
 }
 
 /** Resolve symlinks through the nearest existing ancestor, so a link can't smuggle a write out. */
-export function canonical(p: string): string {
+function canonical(p: string): string {
   let cur = resolve(p);
   const tail: string[] = [];
   while (!existsSync(cur)) {
@@ -50,10 +51,6 @@ export function whyNotWritable(target: string): string | null {
   if (!roots.length) return null;
   const t = canonical(target);
   return roots.some((r) => inside(t, r)) ? null : 'outside the writable roots';
-}
-
-export function isWritable(target: string): boolean {
-  return whyNotWritable(target) === null;
 }
 
 export function assertWritable(target: string): void {

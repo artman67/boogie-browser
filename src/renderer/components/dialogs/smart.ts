@@ -2,7 +2,7 @@
 // Eagle's editor uses, and the checks that stop a rule from silently matching nothing.
 // A rule made in Eagle that this editor doesn't fully understand (a property it has no control
 // for, a method it doesn't offer, a value it would flag) is kept exactly as it was and shown as
-// such, never refused: the partner's smart folders must survive being renamed here.
+// such, never refused: smart folders made in Eagle must survive being renamed here.
 import { ruleFor, SMART_RULES, type RuleKind } from '../../../shared/smartRules';
 import type { SmartCondition, SmartRule } from '../../../shared/types';
 import { quoted } from '../../lib/format';
@@ -100,7 +100,14 @@ const METHOD_WORDS: Record<RuleKind, Record<string, string>> = {
 export function methodsFor(property: string): Method[] {
   const spec = ruleFor(property);
   if (!spec) return [];
-  return spec.methods.map((id) => ({ id, label: METHOD_WORDS[spec.kind][id] ?? id }));
+  return (
+    spec.methods
+      // An item with no comments never matches "doesn't contain", so "Comments doesn't contain
+      // wip" would leave out the uncommented items people expect to see. Eagle reads it the same
+      // way, so it is not offered here; a saved rule that uses it is kept as it is.
+      .filter((id) => !(property === 'comments' && id === 'uncontain'))
+      .map((id) => ({ id, label: METHOD_WORDS[spec.kind][id] ?? id }))
+  );
 }
 
 const UNIT_WORDS: Record<string, string> = {
@@ -304,7 +311,9 @@ export function understood(rule: SmartRule): boolean {
 /** A rule in words, for rules shown as they are ("Rating is one of none"). */
 export function describeRule(rule: SmartRule): string {
   const prop = propertyOf(rule.property)?.label ?? rule.property;
-  const method = methodsFor(rule.property).find((m) => m.id === rule.method)?.label ?? rule.method;
+  const spec = ruleFor(rule.property);
+  const words = spec ? METHOD_WORDS[spec.kind] : {};
+  const method = Object.hasOwn(words, rule.method) ? words[rule.method] : rule.method;
   const v = rule.value;
   const value = Array.isArray(v)
     ? v.filter((x) => x !== null && x !== '').join(', ')
@@ -379,7 +388,7 @@ function cleanRule(r: SmartRule): SmartRule {
 }
 
 /**
- * Rules you didn't touch go back exactly as they came (a rename must not rewrite the partner's rules);
+ * Rules you didn't touch go back exactly as they came (a rename must not rewrite them);
  * rules you edited are written the way Eagle's own editor writes them.
  */
 export function toConditions(groups: UiGroup[]): SmartCondition[] {

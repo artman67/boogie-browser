@@ -1,9 +1,9 @@
-// Formats a browser can't show on its own, in the real app on the Art Archive copy (read-only):
+// Formats a browser can't show on its own, in the real app on the big sample library (read-only):
 // PSD and TIFF get a rendered boogie://preview, AVIF and WebP show as they are, and a PDF opens in
 // Electron's own PDF viewer. Thumbnails of all of them load in the grid.
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe } from 'node:test';
-import { NEEDS_BIG_LIBRARY, artLibrary, launch, sleep, until, withShots } from './lib/harness.mjs';
+import { NEEDS_BIG_LIBRARY, bigLibrary, launch, sleep, until, withShots } from './lib/harness.mjs';
 import { tile, tileIds } from './lib/ui.mjs';
 
 describe('formats', { skip: NEEDS_BIG_LIBRARY }, () => {
@@ -11,7 +11,7 @@ describe('formats', { skip: NEEDS_BIG_LIBRARY }, () => {
   const it = withShots(() => ctx);
 
   before(async () => {
-    ctx = await launch({ name: 'formats', open: artLibrary(), readOnly: true });
+    ctx = await launch({ name: 'formats', open: bigLibrary(), readOnly: true });
   });
   after(() => ctx?.close());
   beforeEach(async () => {

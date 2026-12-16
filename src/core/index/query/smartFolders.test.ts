@@ -233,8 +233,10 @@ describe('tags and folders (exact, case-sensitive, direct membership)', () => {
 
   it('an empty list: tags/intersection and tags/equal never match, folders/intersection matches everything', () => {
     expect(one(rule('tags', 'intersection', []), { tags: ['a'] })).toBe(false);
-    expect(one(rule('tags', 'equal', []), { tags: [] })).toBe(false); // Eagle builds equal on intersection, which needs a non-empty list
-    expect(one(rule('folders', 'equal', []), { folders: [] })).toBe(true); // ...but not for folders
+    // An empty "has exactly" list matches nothing for tags but matches items in no folder for
+    // folders. Eagle reads it the same way, and a library must list the same items in both apps.
+    expect(one(rule('tags', 'equal', []), { tags: [] })).toBe(false);
+    expect(one(rule('folders', 'equal', []), { folders: [] })).toBe(true);
     expect(one(rule('folders', 'intersection', []), { folders: ['a'] })).toBe(true);
     expect(one(rule('folders', 'union', ['F1']), { folders: ['F1'] })).toBe(true);
   });
@@ -255,7 +257,7 @@ describe('type, rating, shape, color', () => {
     expect(one(rule('type', 'equal', 'word'), { ext: 'docx' })).toBe(true);
     expect(one(rule('type', 'unequal', 'font'), { ext: 'png' })).toBe(true);
     expect(one(rule('type', 'equal', 'url'), { ext: 'url' })).toBe(true);
-    // Eagle checks ext === value first, so "url" also catches bookmarks that have a medium
+    // "url" catches every bookmark, including ones from a video site
     expect(one(rule('type', 'equal', 'url'), { ext: 'url', medium: 'youtube' })).toBe(true);
     expect(one(rule('type', 'equal', 'youtube'), { ext: 'url', medium: 'vimeo' })).toBe(false);
     expect(one(rule('type', 'equal', 'youtube'), { ext: 'url', medium: 'youtube' })).toBe(true);
@@ -294,7 +296,7 @@ describe('type, rating, shape, color', () => {
     );
     expect(one(rule('shape', 'equal', 'landscape'), {})).toBe(false);
     expect(one(rule('shape', 'unequal', 'landscape'), {})).toBe(true);
-    // Eagle compares the raw fields: no width and no height is undefined === undefined, which is "square"
+    // An item with neither size counts as square (Eagle shows it there too)
     expect(one(rule('shape', 'equal', 'square'), {})).toBe(true);
     expect(one(rule('shape', 'equal', 'square'), { width: 100 })).toBe(false); // only one side: no shape at all
     // a custom ratio with a missing number is false for both methods
@@ -498,7 +500,7 @@ describe('compiled SQL agrees with the evaluator', () => {
       tags: ['oil', 'sketch'],
       folders: [FA],
       url: 'https://dribbble.com/x',
-      annotation: 'Student of Gérôme',
+      annotation: 'Student of Côté',
       mtime: T0 - 400 * 24 * H,
       palettes: [
         { color: [220, 30, 30], ratio: 60 },
@@ -653,6 +655,7 @@ describe('compiled SQL agrees with the evaluator', () => {
     R('timestamp after', rule('timestamp', 'after', [mid(2024, 0, 12)]), false),
     R('tags union', rule('tags', 'union', ['oil', 'font']), true),
     R('tags union empty list', rule('tags', 'union', []), true),
+    R('tags intersection', rule('tags', 'intersection', ['oil', 'sketch']), true),
     R('tags intersection empty', rule('tags', 'intersection', []), true),
     R('tags equal', rule('tags', 'equal', ['sketch', 'oil']), true),
     R('tags equal empty', rule('tags', 'equal', []), true),
@@ -668,10 +671,13 @@ describe('compiled SQL agrees with the evaluator', () => {
     R('type equal youtube', rule('type', 'equal', 'youtube'), false),
     R('rating equal 5', rule('rating', 'equal', '5'), true),
     R('rating equal none', rule('rating', 'equal', 'none'), true),
+    R('rating unequal 3', rule('rating', 'unequal', '3'), true),
     R('rating contain 345', rule('rating', 'contain', '345'), true),
     R('rating contain none', rule('rating', 'contain', 'x none'), true),
     R('rating equal junk', rule('rating', 'equal', 'zzz'), true),
     R('shape landscape', rule('shape', 'equal', 'landscape'), true),
+    R('shape panoramic-landscape', rule('shape', 'equal', 'panoramic-landscape'), true),
+    R('shape portrait', rule('shape', 'equal', 'portrait'), true),
     R('shape panoramic-portrait', rule('shape', 'equal', 'panoramic-portrait'), true),
     R('shape square', rule('shape', 'equal', 'square'), true),
     R('shape unequal square', rule('shape', 'unequal', 'square'), true),

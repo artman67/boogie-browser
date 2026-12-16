@@ -7,6 +7,7 @@ import {
   changeMethod,
   dateToInput,
   defaultRule,
+  describeRule,
   firstProblem,
   inputToDate,
   methodsFor,
@@ -187,11 +188,13 @@ describe('rules made in Eagle', () => {
       { property: 'rating', method: 'contain', value: 'none' }, // Eagle reads this as "everything"
       { property: 'name', method: 'contain', value: '' }, // Eagle's own default rule
       { property: 'bpm', method: '>=', value: [160, 0] }, // a property it has no control for
+      { property: 'comments', method: 'uncontain', value: 'wip' }, // a method it hides
     ];
     const groups = toModel([{ match: 'OR', rules: odd }]);
     expect(groups[0].rules.every((r) => r.kept)).toBe(true);
     expect(firstProblem(groups)).toBeNull();
     expect(toConditions(groups)[0].rules).toEqual(odd);
+    expect(describeRule(odd[4])).toBe('Comments doesn’t contain “wip”');
   });
 });
 

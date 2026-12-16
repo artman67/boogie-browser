@@ -1,10 +1,10 @@
-// Browsing the 5.4k-item Art Archive copy (opened read-only): every scope agrees with what is on
+// Browsing the big sample library (5.4k items, read-only): every scope agrees with what is on
 // disk, the four layouts lay tiles out the way they should, zoom works, and scrolling stays smooth.
 import assert from 'node:assert/strict';
 import { after, before, describe } from 'node:test';
 import {
   NEEDS_BIG_LIBRARY,
-  artLibrary,
+  bigLibrary,
   launch,
   rootMeta,
   scanItems,
@@ -12,7 +12,7 @@ import {
   until,
   withShots,
 } from './lib/harness.mjs';
-import { folderRow, menu, nav, shownCount, tileIds, waitCount } from './lib/ui.mjs';
+import { folderRow, nav, scopeName, tileIds, viewOption, waitCount } from './lib/ui.mjs';
 
 describe('browse', { skip: NEEDS_BIG_LIBRARY }, () => {
   let ctx;
@@ -22,7 +22,7 @@ describe('browse', { skip: NEEDS_BIG_LIBRARY }, () => {
   const live = () => items.filter((m) => !m.isDeleted);
 
   before(async () => {
-    lib = artLibrary();
+    lib = bigLibrary();
     items = scanItems(lib);
     ctx = await launch({ name: 'browse', open: lib, readOnly: true, size: [1600, 1000] });
   });
@@ -82,18 +82,16 @@ describe('browse', { skip: NEEDS_BIG_LIBRARY }, () => {
     ).length;
     assert.ok(deep > own, 'fixture: the folder should have items only in its subfolder');
     await folderRow(win, parent.name).click();
-    await waitCount(win, deep); // on by default
+    await waitCount(win, own); // off by default: subfolders show as cards, like a file manager
     assert.ok(await win.locator('.subfolders').count(), 'no subfolder strip');
-    await win.locator('.tb .ttl').click();
-    await menu(win, 'Show subfolder contents');
-    await waitCount(win, own);
-    await win.locator('.tb .ttl').click();
-    await menu(win, 'Show subfolder contents');
+    await viewOption(win, 'Show subfolder contents');
     await waitCount(win, deep);
+    await viewOption(win, 'Show subfolder contents');
+    await waitCount(win, own);
     // Clicking a subfolder card opens it.
     await win.locator('.subfolders .subf').first().click();
     await until(
-      async () => (await win.locator('.tb .ttl .nm').innerText()) === parent.children[0].name,
+      async () => (await scopeName(win)) === parent.children[0].name,
       'the subfolder to open',
     );
   });
@@ -107,7 +105,7 @@ describe('browse', { skip: NEEDS_BIG_LIBRARY }, () => {
     await section.locator('.sb-sec-toggle').click();
     await section.locator('button.sb-row', { hasText: tag }).first().click();
     await waitCount(win, n);
-    assert.equal(await win.locator('.tb .ttl .nm').innerText(), tag);
+    assert.equal(await scopeName(win), tag);
     await section.locator('.sb-sec-toggle').click();
   });
 
@@ -116,9 +114,9 @@ describe('browse', { skip: NEEDS_BIG_LIBRARY }, () => {
     await nav(win, 'All');
     await nav(win, 'Trash');
     await win.keyboard.press('Alt+ArrowLeft');
-    await until(async () => (await win.locator('.tb .ttl .nm').innerText()) === 'All', 'back');
+    await until(async () => (await scopeName(win)) === 'All', 'back');
     await win.keyboard.press('Alt+ArrowRight');
-    await until(async () => (await win.locator('.tb .ttl .nm').innerText()) === 'Trash', 'fwd');
+    await until(async () => (await scopeName(win)) === 'Trash', 'fwd');
     await nav(win, 'All');
   });
 
@@ -134,8 +132,7 @@ describe('browse', { skip: NEEDS_BIG_LIBRARY }, () => {
   it('four layouts: justified rows fill the width, waterfall columns, square grid, list rows', async () => {
     const { win } = ctx;
     const setLayout = async (label) => {
-      await win.locator('.tb .ttl').click();
-      await menu(win, label);
+      await viewOption(win, label);
       await sleep(400);
     };
     await setLayout('Justified');
@@ -182,8 +179,7 @@ describe('browse', { skip: NEEDS_BIG_LIBRARY }, () => {
   it('zoom slider and Ctrl+= / Ctrl+- resize thumbnails and are remembered', async () => {
     const { win } = ctx;
     // Grid cells are exactly the thumbnail size (justified rows are rescaled to fill the width).
-    await win.locator('.tb .ttl').click();
-    await menu(win, 'Grid');
+    await viewOption(win, 'Grid');
     await sleep(300);
     const h0 = (await boxes())[0].h;
     const slider = win.locator('input[aria-label="Thumbnail size"]');
@@ -204,8 +200,7 @@ describe('browse', { skip: NEEDS_BIG_LIBRARY }, () => {
       3000,
     );
     await slider.fill('190');
-    await win.locator('.tb .ttl').click();
-    await menu(win, 'Justified');
+    await viewOption(win, 'Justified');
   });
 
   it('scrolls 5.4k items smoothly with a bounded DOM and loads thumbnails where it lands', async () => {

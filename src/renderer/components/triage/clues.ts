@@ -78,9 +78,9 @@ export function parseNote(note: string): Clue[] {
 }
 
 /**
- * Does this note state the same fact ("Student of: Gerome", any case)? The whole value on its own
- * labelled line, never a piece of a longer word or sentence ("The Geromeo family", "a dealer who
- * hated Gerome" don't count). "Tag all" tags only the notes that pass this.
+ * Does this note state the same fact ("Student of: Sam", any case)? The whole value on its own
+ * labelled line, never a piece of a longer word or sentence ("The Samuels family", "a dealer who
+ * hated Sam" don't count). "Tag all" tags only the notes that pass this.
  */
 export function sameClue(note: string, clue: Clue): boolean {
   const label = clue.label.toLowerCase();

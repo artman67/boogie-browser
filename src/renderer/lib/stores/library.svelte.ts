@@ -124,10 +124,10 @@ class LibraryStore {
     if (this.#state) await this.reloadMeta();
   }
 
-  async open(path: string, opts?: { readOnly?: boolean }): Promise<void> {
+  async open(path: string): Promise<void> {
     try {
       this.error = null;
-      this.state = await api.openLibrary(path, opts);
+      this.state = await api.openLibrary(path);
       this.known = await api.listLibraries();
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);

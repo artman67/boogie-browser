@@ -157,7 +157,9 @@ function conditionMatches(c: SmartCondition, rec: EagleItemRecord, ctx: EvalCont
   if (rules.length === 0) ok = true;
   else if (c.match === 'OR') ok = rules.some((r) => ruleMatches(r, rec, ctx));
   else if (c.match === 'AND') ok = rules.every((r) => ruleMatches(r, rec, ctx));
-  else ok = rules.map((r) => ruleMatches(r, rec, ctx)).every(Boolean); // missing or odd: AND, but Eagle never exits early
+  // A missing or odd match is AND over every rule, so a broken rule empties the folder even after
+  // an earlier rule failed (that matters when the condition is negated). Eagle lists the same.
+  else ok = rules.map((r) => ruleMatches(r, rec, ctx)).every(Boolean);
   return ok !== (c.boolean === 'FALSE'); // XOR: FALSE negates the whole condition
 }
 
@@ -385,7 +387,7 @@ function setRule(list: unknown, rule: SmartRule, isTags: boolean): boolean {
       if (isTags && vals.length === 0) return false; // for folders an empty list matches everything
       return vals.every((v) => list.includes(v));
     case 'equal':
-      if (isTags && vals.length === 0) return false; // Eagle's equal is "intersection and same length"
+      if (isTags && vals.length === 0) return false; // like an empty tag "has all of", as in Eagle
       return vals.every((v) => list.includes(v)) && list.length === vals.length;
     case 'identity':
       return !vals.some((v) => list.includes(v));
@@ -436,9 +438,9 @@ function ratingRule(star: number, rule: SmartRule): boolean {
 }
 
 /**
- * Exclusive shapes. Panoramic starts at 2.5:1. Eagle compares the raw fields, so an item with no
- * width and no height at all counts as "square" (undefined === undefined); with only one of them
- * it has no shape. Kept that way so counts match Eagle's.
+ * Exclusive shapes. Panoramic starts at 2.5:1. An item with no width and no height at all counts
+ * as "square", and one with only one of them has no shape. Eagle sorts these the same way, and a
+ * smart folder must list the same items in both apps.
  */
 function shapeRule(r: Rec, rule: SmartRule): boolean {
   const w = r.width as number;
@@ -666,8 +668,8 @@ function compileRating(rule: SmartRule): SqlFrag | null {
   }
 }
 
-// Eagle's shape test on the raw fields (see shapeRule). Ratios are compared by multiplying through, which
-// gives the same answer as Eagle's division for whole-number sizes and also covers a zero side.
+// shapeRule in SQL. Ratios are compared by multiplying through, which agrees with dividing for
+// whole-number sizes and also covers a zero side.
 const SHAPE_SQL: Record<string, string> = {
   square: '(i.width IS NULL AND i.height IS NULL) OR i.width = i.height',
   landscape: 'i.width > i.height AND i.width < 2.5 * i.height',

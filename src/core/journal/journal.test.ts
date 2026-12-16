@@ -474,6 +474,37 @@ describe("a partner's Eagle writing an old copy back (stale overwrite)", () => {
     journal = createJournal({ dir, now: () => clock });
     expect(journal.partnerPendingIds(LIB)).toEqual(['B']); // the unseen one stays
   });
+
+  it('a v2 database gets the seen and kept columns', () => {
+    lib.put('A', item('A'));
+    const e = lib.act('Tag', (g) => lib.edit(g, 'A', (r) => r.tags.push('x')), ['A']);
+    journal.markPartnerPending(e.groupId);
+    journal.close();
+    const db = new Database(join(dir, LIB, 'journal.sqlite'));
+    db.exec(
+      'ALTER TABLE partner_pending DROP COLUMN seen; ALTER TABLE groups DROP COLUMN kept; PRAGMA user_version = 2',
+    );
+    db.close();
+    journal = createJournal({ dir });
+    expect(journal.partnerPendingState(LIB, 'A')?.seen).toBe(false);
+    expect(journal.countStale(LIB, 0)).toBe(0);
+  });
+
+  it('a v1 database gets the new column on open and keeps its history', () => {
+    lib.put('A', item('A'));
+    const e = lib.act('Tag', (g) => lib.edit(g, 'A', (r) => r.tags.push('x')), ['A']);
+    journal.close();
+    const db = new Database(join(dir, LIB, 'journal.sqlite'));
+    db.exec(
+      'DROP TABLE partner_pending; DROP TABLE stale_bases; ALTER TABLE groups DROP COLUMN stale; PRAGMA user_version = 1',
+    );
+    db.close();
+    journal = createJournal({ dir });
+    lib = new FakeLibrary(journal);
+    expect(journal.list(LIB).map((h) => h.groupId)).toEqual([e.groupId]);
+    journal.markPartnerPending(e.groupId);
+    expect(journal.partnerPendingIds(LIB)).toEqual(['A']);
+  });
 });
 
 describe('undo of tags.json, saved-filters.json and thumbnails', () => {

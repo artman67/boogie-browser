@@ -174,7 +174,7 @@
     openContextMenu(e, items);
   }
 
-  /** "AR" from "Art Archive", "TP" from "Travel Photos - 2024". */
+  /** "BL" from "Big Library", "TP" from "Travel Photos - 2024". */
   function initials(name: string): string {
     const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     const two = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '?').slice(0, 2);

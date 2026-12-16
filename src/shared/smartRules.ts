@@ -25,15 +25,15 @@ export interface PropertyRule {
 const STRING = [
   'contain',
   'uncontain',
+  'equal',
   'startWith',
   'endWith',
-  'equal',
   'empty',
   'not-empty',
   'regex',
 ];
 const NUMERIC = ['>', '>=', '=', '<', '<=', 'between'];
-const DATE = ['before', 'after', 'between', 'on', 'within'];
+const DATE = ['before', 'after', 'on', 'between', 'within'];
 const SET = ['union', 'intersection', 'equal', 'identity', 'empty', 'not-empty'];
 const IS = ['equal', 'unequal'];
 

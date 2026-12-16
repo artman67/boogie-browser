@@ -3,9 +3,17 @@
 // plain `kill` (SIGTERM) still quits promptly and flushes mtime.json.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { join } from 'node:path';
 import { after, before, describe } from 'node:test';
-import { OUT, ROOT, freshLibrary, itemMeta, launch, mtimeJson, withShots } from './lib/harness.mjs';
+import {
+  ELECTRON,
+  OUT,
+  ROOT,
+  freshLibrary,
+  itemMeta,
+  launch,
+  mtimeJson,
+  withShots,
+} from './lib/harness.mjs';
 import { shellCalls, stubShell } from './lib/ui.mjs';
 
 describe('app process', () => {
@@ -64,11 +72,11 @@ describe('app process', () => {
     const env = { ...process.env, BOOGIE_HOME: ctx.home, ELECTRON_OZONE_PLATFORM_HINT: 'x11' };
     delete env.WAYLAND_DISPLAY;
     delete env.ELECTRON_RUN_AS_NODE;
-    const second = spawn(
-      join(ROOT, 'node_modules/electron/dist/electron'),
-      ['--ozone-platform=x11', OUT, `eagle://item/${ids[1]}`],
-      { env, cwd: ROOT, stdio: 'ignore' },
-    );
+    const second = spawn(ELECTRON, ['--ozone-platform=x11', OUT, `eagle://item/${ids[1]}`], {
+      env,
+      cwd: ROOT,
+      stdio: 'ignore',
+    });
     const code = await new Promise((res) => {
       const t = setTimeout(() => (second.kill('SIGKILL'), res('timeout')), 20_000);
       second.on('exit', (c) => (clearTimeout(t), res(c)));

@@ -2,6 +2,8 @@
 // Builds the small test libraries in test/fixtures/libraries/ that the tests use. Made with
 // Boogie's own createLibrary and import of plain generated gradients: no real pictures or names.
 // The three sample items keep fixed ids and times, because the tests know them.
+// Two of them (LT24XY3DPJFLK, MKG8VYYQTA5SW) are then put in the shape Eagle writes, so tests
+// that edit a record prove Boogie keeps what Eagle wrote, not only what Boogie wrote.
 //
 // Rebuild (normally never needed, the output is committed; needs `magick`):
 //   node test/fixtures/build.mjs
@@ -84,7 +86,6 @@ const pics = join(work, 'pics');
 const config = join(work, 'home/config');
 mkdirSync(pics, { recursive: true });
 mkdirSync(config, { recursive: true });
-writeFileSync(join(config, 'settings.json'), JSON.stringify({ writableRoots: [OUT] }));
 const magick = (...args) => execFileSync('magick', args);
 
 // Fixed "added" dates (2026-01-16), so a test that filters by "Today" or sorts by date gets the
@@ -94,6 +95,18 @@ function setAdded(rec, t) {
   rec.modificationTime = t;
   rec.btime = rec.mtime = Math.floor(t / 1000) * 1000;
 }
+
+// An item record as Eagle leaves it after a later save: `lastModified` moved to the end (after
+// `palettes` and `order`), and its editor's `$$hashKey` in the palette swatches (on all but the
+// last, as in a record Eagle wrote).
+function eagleShape(rec, firstKey) {
+  const { lastModified, ...rest } = rec;
+  const palettes = rest.palettes.map((sw, i, all) =>
+    i < all.length - 1 ? { ...sw, $$hashKey: `object:${firstKey + i}` } : sw,
+  );
+  return { ...rest, palettes, lastModified };
+}
+const EAGLE_SHAPED = { LT24XY3DPJFLK: 4210, MKG8VYYQTA5SW: 5340 };
 
 // Vite loads the TypeScript core, the same way `npm run dev:web` does.
 const vite = await createServer({
@@ -157,7 +170,8 @@ for (const dir of readdirSync(images)) {
   rec.lastModified = s.lm;
   setAdded(rec, ADDED + SAMPLE.indexOf(s));
   if (s.id === SAMPLE[0].id) rec.order = { LSWHRPBU3BR11: '1708903185351.5' }; // a folder it no longer has
-  writeFileSync(meta, JSON.stringify(rec));
+  const out = s.id in EAGLE_SHAPED ? eagleShape(rec, EAGLE_SHAPED[s.id]) : rec;
+  writeFileSync(meta, JSON.stringify(out));
   renameSync(join(images, dir), join(images, `${s.id}.info`));
 }
 writeFileSync(join(sample, 'mtime.json'), '{}'); // Eagle leaves it empty until something changes
@@ -179,10 +193,24 @@ const pictureRecs = readdirSync(join(pictures, 'images')).map((dir) => {
   return { meta, rec: JSON.parse(readFileSync(meta, 'utf8')) };
 });
 const firstAdded = Math.min(...pictureRecs.map((p) => p.rec.modificationTime));
-for (const { meta, rec } of pictureRecs) {
+// Ids and write times come from the fixed "added" date too, so a rebuild gives the same bytes.
+const WRITTEN = ADDED + 120_000;
+const mtimes = {};
+pictureRecs.sort((a, b) => a.rec.modificationTime - b.rec.modificationTime);
+for (const [i, { meta, rec }] of pictureRecs.entries()) {
   setAdded(rec, ADDED + 60_000 + rec.modificationTime - firstAdded); // after sample, same order
+  const id = `${rec.modificationTime.toString(36).toUpperCase()}PIC${String(i).padStart(2, '0')}`;
+  rec.id = id;
+  rec.lastModified = mtimes[id] = WRITTEN + i;
   writeFileSync(meta, JSON.stringify(rec));
+  renameSync(join(meta, '..'), join(pictures, 'images', `${id}.info`));
 }
+writeFileSync(join(pictures, 'mtime.json'), JSON.stringify({ ...mtimes, all: pictureRecs.length }));
+const picturesRoot = JSON.parse(readFileSync(join(pictures, 'metadata.json'), 'utf8'));
+writeFileSync(
+  join(pictures, 'metadata.json'),
+  JSON.stringify({ ...picturesRoot, modificationTime: WRITTEN }),
+);
 rmSync(work, { recursive: true, force: true }); // our own scratch under .tmp
 const made = readdirSync(join(pictures, 'images')).length;
 if (made !== pictureFiles.length) throw new Error(`pictures has ${made} items`);

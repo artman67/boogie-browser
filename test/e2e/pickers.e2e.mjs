@@ -15,7 +15,7 @@ import {
   until,
   withShots,
 } from './lib/harness.mjs';
-import { folderRow, nav, tile, waitCount } from './lib/ui.mjs';
+import { folderRow, nav, scopeName, tile, waitCount } from './lib/ui.mjs';
 
 describe('pickers, rename, palette, shortcuts', () => {
   let ctx;
@@ -97,10 +97,7 @@ describe('pickers, rename, palette, shortcuts', () => {
     await win.keyboard.press('Control+j');
     await win.getByRole('textbox', { name: 'Go to a folder' }).fill('Picked');
     await win.keyboard.press('Enter');
-    await until(
-      async () => (await win.locator('.tb .ttl .nm').innerText()) === 'Picked',
-      'Picked open',
-    );
+    await until(async () => (await scopeName(win)) === 'Picked', 'Picked open');
     await waitCount(win, 3);
     const picked = folderId('Picked');
     const elsewhere = folderId('Elsewhere');
@@ -172,7 +169,6 @@ describe('pickers, rename, palette, shortcuts', () => {
     const palette = async (text) => {
       await win.keyboard.press('Control+k');
       await win.getByRole('combobox', { name: 'Search, filter, or run a command' }).fill(text);
-      await sleep(250);
     };
     await palette('layout list');
     await win.locator('.po', { hasText: 'Layout: List' }).first().click();
@@ -188,16 +184,16 @@ describe('pickers, rename, palette, shortcuts', () => {
       .click();
     await until(() => itemMeta(lib, ids[0]).tags.includes('paletteTag'), 'tag from the palette');
 
+    // A folder whose name you start typing is the top hit; clicking it goes there.
     await palette('Elsewh');
-    await win.locator('.po', { hasText: /Go to/ }).first().click();
-    await until(
-      async () => (await win.locator('.tb .ttl .nm').innerText()) === 'Elsewhere',
-      'palette go to',
-    );
+    await win.locator('.po', { hasText: 'Elsewhere' }).first().click();
+    await until(async () => (await scopeName(win)) === 'Elsewhere', 'palette go to');
     // Recent commands come back when the palette opens empty.
     await win.keyboard.press('Control+k');
-    await sleep(200);
-    assert.match(await win.locator('.pg').innerText(), /Layout: Justified|Layout: List/);
+    await win
+      .locator('.pg .po', { hasText: /Layout: Justified|Layout: List/ })
+      .first()
+      .waitFor();
     await win.keyboard.press('Escape');
   });
 });

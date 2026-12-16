@@ -482,7 +482,7 @@ export interface HistoryEntry {
   groupId: string;
   libraryId: string;
   actor: Actor;
-  label: string; // plain English: "Tagged 48 items Atelier Gerome"
+  label: string; // plain English: "Tagged 48 items Portraits"
   at: number; // ms
   itemIds: string[]; // items touched (may be truncated to 500)
   itemCount: number;
@@ -677,7 +677,7 @@ export interface ConflictQuestion {
 
 export interface AgentActivity {
   name: string;
-  label: string; // "Tagging Atelier Gerome from notes"
+  label: string; // "Tagging Portraits from notes"
   done: number;
   total: number;
   paused: boolean;

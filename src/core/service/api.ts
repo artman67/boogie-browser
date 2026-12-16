@@ -36,12 +36,16 @@ export function makeApi(svc: CoreService, actor: Actor, libraryId?: string): Cor
   return {
     // ── Libraries ──
     listLibraries: () => svc.listLibraries(),
-    openLibrary: (path, opts) => svc.openLibrary(path, opts),
+    openLibrary: (path) => svc.openLibrary(path),
     createLibrary: (parentDir, name) => svc.createLibrary(parentDir, name),
     addLibrary: (path) => svc.addLibrary(path),
-    forgetLibrary: (path) => svc.forgetLibrary(path),
     // The read-only tick is the user's own brake: agents and the browser extension never move it.
     // The extension acts as a 'user' too (its saves are yours), so this checks for the UI itself.
+    // Forgetting a library drops its tick (opening it again re-adds it editable), so it is the same.
+    forgetLibrary: async (path) => {
+      if (actor !== USER) throw new Error('Only you can remove a library from the list.');
+      return svc.forgetLibrary(path);
+    },
     setLibraryOptions: async (path, opts) => {
       if (actor !== USER && opts.readOnly !== undefined)
         throw new Error('Only you can make a library read-only or editable, in Libraries.');

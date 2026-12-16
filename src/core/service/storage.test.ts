@@ -41,7 +41,7 @@ describe('the pass after an open, by where the library lives', () => {
     }
   });
 
-  it('a read-only library (Master on its drive) re-checks only after mtime.json or images/ changed', async () => {
+  it('a read-only library (on a read-only drive) re-checks only after mtime.json or images/ changed', async () => {
     const s = fakeSession('protected', { readOnly: true });
     const root = s.lib.root;
     touch(join(root, 'images'), 600);
@@ -81,7 +81,7 @@ describe('findMount', () => {
       device: '8:2',
       fstype: 'exfat',
     });
-    expect(findMount(info, '/home/user/Dropbox/x.library')?.fstype).toBe('btrfs');
+    expect(findMount(info, '/home/user/Pictures/x.library')?.fstype).toBe('btrfs');
     expect(findMount(info, '/mnt/dataX/a')?.fstype).toBe('btrfs'); // a prefix is not a parent
   });
 });

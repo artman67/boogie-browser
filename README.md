@@ -42,7 +42,7 @@ This is an independent project. It is not made by or affiliated with the makers 
 - libvips tools (`vips`, `vipsheader`, `vipsthumbnail`): picture thumbnails, sizes, colors and
   duplicate search
 - `ffmpeg` and `ffprobe`: video and audio thumbnails, video sizes and durations
-- ImageMagick (`magick`): font previews
+- ImageMagick 7 (`magick`): font previews
 - Optional: `pdfinfo` (poppler) for exact PDF page sizes, and `dropbox-cli` to show Dropbox sync
   status
 
@@ -55,6 +55,9 @@ npm ci
 npm run dev          # run the app
 npm run app:dist     # build an unpacked app into dist/linux-unpacked
 ```
+
+The `npm run dev` build keeps its own profile in `.tmp` and only edits libraries under `.tmp`
+(others open read-only) unless you set `BOOGIE_WRITABLE_ROOTS`.
 
 `npm run dev:web` runs the interface in a browser against a copy of a test library, which is
 handy for UI work.

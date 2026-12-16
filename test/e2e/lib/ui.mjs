@@ -12,6 +12,18 @@ export async function waitCount(win, n, ms = 10_000) {
   await until(async () => (await shownCount(win)) === n, `the grid to show ${n} items`, ms);
 }
 
+/** The path bar's last crumb: where you are (folder, tag, view); clicking it opens View options. */
+export const currentCrumb = (win) => win.locator('.pb .trail .cr.last');
+
+/** The name of the scope shown, as the path bar says it. */
+export const scopeName = (win) => currentCrumb(win).locator('.nm').innerText();
+
+/** Pick an entry (a layout, "Show subfolder contents"...) from the View options menu. */
+export async function viewOption(win, label) {
+  await currentCrumb(win).click();
+  await menu(win, label);
+}
+
 /** Ids of the tiles (or list rows) currently in the DOM, in DOM order. */
 export async function tileIds(win) {
   return win.$$eval('.scroller [data-id]', (els) => els.map((e) => e.getAttribute('data-id')));

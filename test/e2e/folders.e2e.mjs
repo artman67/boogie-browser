@@ -134,9 +134,7 @@ describe('folders', () => {
     const { win } = ctx;
     const studies = findFolder(lib, 'Studies').folder.id;
     const heads = findFolder(lib, 'Portrait heads').folder.id;
-    await folderRow(win, 'Studies').click();
-    await win.locator('.tb .ttl').click();
-    await menu(win, 'Show subfolder contents'); // off: only the folder's own items
+    await folderRow(win, 'Studies').click(); // shows only its own items (the default)
     await waitCount(win, 2);
     await tile(win, ids[0]).locator('.th').click();
     await dragStartTile(win, ids[0]);
@@ -145,8 +143,6 @@ describe('folders', () => {
     await until(() => itemMeta(lib, ids[0]).folders.includes(heads), 'in the subfolder');
     assert.ok(!itemMeta(lib, ids[0]).folders.includes(studies), 'still in Studies after a move');
     await waitCount(win, 1);
-    await win.locator('.tb .ttl').click();
-    await menu(win, 'Show subfolder contents');
   });
 
   it('reorders items inside a folder by dragging (manual order in each item)', async () => {

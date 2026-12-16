@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe } from 'node:test';
 import { WORK, freshLibrary, launch, rootMeta, sleep, until, withShots } from './lib/harness.mjs';
-import { menu, shownCount, stubOpenDialog, waitCount } from './lib/ui.mjs';
+import { menu, scopeName, shownCount, stubOpenDialog, waitCount } from './lib/ui.mjs';
 
 describe('library management', () => {
   let ctx;
@@ -61,7 +61,7 @@ describe('library management', () => {
       'lastOpenedAt not recorded',
     );
     // The view starts over in the new library.
-    assert.equal(await win.locator('.tb .ttl .nm').innerText(), 'All');
+    assert.equal(await scopeName(win), 'All');
   });
 
   it('adds and opens another library with "Open other library…"', async () => {

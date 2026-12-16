@@ -86,7 +86,9 @@ export async function runWrite(
   const { plans } = call.state;
   const argsHash = hashOf(mode.args);
   const { dry_run, plan_id } = mode.plan;
-  const plan = plan_id ? plans.check(plan_id, mode.tool, mode.args, argsHash, lib.ref.id) : null;
+  // A dry run never writes, even when it also carries a valid plan_id.
+  const plan =
+    plan_id && !dry_run ? plans.check(plan_id, mode.tool, mode.args, argsHash, lib.ref.id) : null;
 
   const { draft, digest } = await draftOf(build);
   if (draft.changes.length === 0) return nothingToDo(draft);

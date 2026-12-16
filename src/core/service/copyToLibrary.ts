@@ -93,10 +93,11 @@ async function openTarget(s: Session, targetPath: string): Promise<LibraryRef> {
     );
   if (open) return ref;
   const probe = await s.env.deps.eagle.probe(ref.path);
-  const decision = await decideReadOnly(s.env, ref, {
-    userReadOnly: false,
-    versionReason: probe.ok ? null : versionReason(probe.applicationVersion),
-  });
+  const decision = await decideReadOnly(
+    s.env,
+    ref,
+    probe.ok ? null : versionReason(probe.applicationVersion),
+  );
   if (decision.reason)
     throw new Error(`Boogie can't add to ${quoted(ref.name)}: ${decision.reason}`);
   return ref;

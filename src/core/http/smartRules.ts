@@ -1,8 +1,8 @@
 // Checks smart folder conditions that arrive from outside (Eagle API v2 smartFolder/create and
 // update, the MCP smart folder tool) before they are written into the library, the way Eagle's own
 // API checks them: known property, a method that property takes, and a value of the right shape.
-// A bad rule would otherwise land in the shared metadata.json and quietly empty the folder in
-// the partner's Eagle.
+// A bad rule would otherwise land in the library's metadata.json and quietly empty the folder,
+// here and in Eagle.
 import { ruleFor, SMART_RULES } from '../../shared/smartRules';
 import type { SmartCondition, SmartRule } from '../../shared/types';
 
@@ -12,9 +12,9 @@ const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 const MAX = 30;
 
 /**
- * Eagle builds a regular expression from a startWith/endWith value (and, for `regex`, from the
- * value itself), after lowercasing it. One that doesn't compile makes startWith/endWith throw,
- * which empties the whole smart folder in Eagle.
+ * startWith, endWith and regex values are read as lowercased patterns, here and in Eagle. An
+ * invalid startWith or endWith pattern empties the whole smart folder in both apps, and an
+ * invalid regex matches nothing, so neither is accepted.
  */
 function patternOf(method: string, value: string): { source: string; flags: string } | null {
   const v = value.toLowerCase();

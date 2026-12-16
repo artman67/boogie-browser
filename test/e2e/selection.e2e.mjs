@@ -1,19 +1,21 @@
-// Selection with the mouse and keyboard in the real grid (Art Archive copy, read-only): click,
-// Ctrl+click, Shift+click, rubber band (plain and Ctrl-additive), Ctrl+A, Escape, arrow keys,
-// and the inspector following the primary item.
+// Selection with the mouse and keyboard in the real grid (a copy of the 12-picture fixture, opened
+// read-only since nothing here edits): click, Ctrl+click, Shift+click, rubber band (plain and
+// Ctrl-additive), Ctrl+A, Escape, arrow keys, and the inspector following the primary item.
 import assert from 'node:assert/strict';
 import { after, before, describe } from 'node:test';
-import { NEEDS_BIG_LIBRARY, artLibrary, launch, sleep, until, withShots } from './lib/harness.mjs';
+import { fixtureLibrary } from '../libraries.ts';
+import { freshLibrary, launch, until, withShots } from './lib/harness.mjs';
 import { selectedIds, tile, tileIds } from './lib/ui.mjs';
 
-describe('selection', { skip: NEEDS_BIG_LIBRARY }, () => {
+describe('selection', () => {
   let ctx;
   const it = withShots(() => ctx);
   let ids;
   const selbar = () => ctx.win.locator('.selbar .n');
 
   before(async () => {
-    ctx = await launch({ name: 'selection', open: artLibrary(), readOnly: true });
+    const lib = freshLibrary('selection', fixtureLibrary('pictures'));
+    ctx = await launch({ name: 'selection', open: lib, readOnly: true });
     ids = await tileIds(ctx.win);
   });
   after(() => ctx?.close());
@@ -101,13 +103,13 @@ describe('selection', { skip: NEEDS_BIG_LIBRARY }, () => {
       [ids[2], below[0]].map(async (id) => (await tile(win, id).boundingBox()).y),
     );
     assert.ok(y1 > y0 + 20, 'ArrowDown did not move to the row below');
+    const last = (
+      await ctx.call('query', { scope: { kind: 'all' }, filter: {}, sort: null })
+    ).ids.at(-1);
     await win.keyboard.press('End');
-    await sleep(300);
-    const r = await ctx.call('query', { scope: { kind: 'all' }, filter: {}, sort: null });
-    assert.deepEqual(await selectedIds(win), [r.ids.at(-1)]);
+    await until(async () => (await selectedIds(win)).join() === last, 'End to select the last');
     await win.keyboard.press('Home');
-    await sleep(300);
-    assert.deepEqual(await selectedIds(win), [ids[0]]);
+    await until(async () => (await selectedIds(win)).join() === ids[0], 'Home to select the first');
     await win.keyboard.press('Escape');
   });
 });

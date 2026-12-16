@@ -7,7 +7,6 @@ import type { ChangeContext, Doc, EagleLibrary, NewItemInit } from '../contracts
 import type { IndexFs } from './load';
 
 export const PROJECT = resolve(import.meta.dirname, '../../..');
-export const TEMPLATES = join(PROJECT, 'private/research/sandbox/templates');
 export const SCRATCH = join(PROJECT, '.tmp/index');
 
 const unsupported = (): never => {
@@ -139,8 +138,8 @@ export function scratchDir(name: string): string {
 }
 
 /** Reflink copy of a template library into scratch, so a test may edit it. */
-export function copyLibrary(template: string, dest: string): string {
-  cpSync(join(TEMPLATES, template), dest, { recursive: true, mode: constants.COPYFILE_FICLONE });
+export function copyLibrary(source: string, dest: string): string {
+  cpSync(source, dest, { recursive: true, mode: constants.COPYFILE_FICLONE });
   return dest;
 }
 

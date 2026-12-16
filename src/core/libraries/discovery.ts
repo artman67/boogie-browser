@@ -20,16 +20,16 @@ interface Discovered {
 const isLibrary = (name: string) => /\.library$/i.test(name);
 
 /** Eagle's Settings file keeps the open library and its recent ones, as Windows paths. */
-async function fromEagleSettings(home: string): Promise<string[]> {
-  const found: string[] = [];
+async function fromEagleSettings(home: string, found: string[]): Promise<void> {
   for (const prefix of await winePrefixes(home)) {
     for (const file of await eagleSettingsFiles(prefix)) {
-      let data: { libraryHistory?: unknown; rootDir?: unknown };
+      let data: { libraryHistory?: unknown; rootDir?: unknown } | null;
       try {
         data = JSON.parse(await readFile(file, 'utf8'));
       } catch {
         continue;
       }
+      if (!data || typeof data !== 'object') continue; // `null`, a number: not Eagle's settings
       const history = Array.isArray(data.libraryHistory) ? data.libraryHistory : [];
       for (const entry of [...history, data.rootDir]) {
         const linux = typeof entry === 'string' ? winePathToLinux(entry) : null;
@@ -37,7 +37,6 @@ async function fromEagleSettings(home: string): Promise<string[]> {
       }
     }
   }
-  return found;
 }
 
 /** Dropbox writes where its folders are (personal and team) to ~/.dropbox/info.json. */
@@ -53,8 +52,7 @@ async function dropboxFolders(home: string): Promise<string[]> {
 }
 
 /** Libraries sitting in `dir` or one folder down. Hidden folders are skipped. */
-async function scan(dir: string): Promise<string[]> {
-  const found: string[] = [];
+async function scan(dir: string, found: string[]): Promise<void> {
   for (const name of await dirNames(dir)) {
     if (name.startsWith('.')) continue;
     const full = join(dir, name);
@@ -62,14 +60,26 @@ async function scan(dir: string): Promise<string[]> {
     else
       for (const child of await dirNames(full)) if (isLibrary(child)) found.push(join(full, child));
   }
-  return found;
 }
 
-/** Unique by path, Eagle's own list first. Does not check that the folders are libraries. */
+/** A slow network or cloud mount in home must not hold up the first screen. */
+const LOOK_MS = 2000;
+
+/**
+ * Unique by path, Eagle's own list first. Does not check that the folders are libraries. Gives up
+ * after LOOK_MS with whatever it found by then.
+ */
 export async function discoverLibraries(opts: DiscoveryOptions = {}): Promise<Discovered[]> {
   const home = opts.home ?? homedir();
-  const eagle = await fromEagleSettings(home);
-  const scanned = (await Promise.all([home, ...(await dropboxFolders(home))].map(scan))).flat();
+  const eagle: string[] = [];
+  const scanned: string[] = [];
+  const work = Promise.all([
+    fromEagleSettings(home, eagle),
+    dropboxFolders(home).then((dirs) => Promise.all([home, ...dirs].map((d) => scan(d, scanned)))),
+  ]).catch(() => undefined);
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([work, new Promise((r) => (timer = setTimeout(r, LOOK_MS)))]);
+  clearTimeout(timer);
   const all: Discovered[] = [
     ...eagle.map((path) => ({ path, source: 'eagle-settings' as const })),
     ...scanned.map((path) => ({ path, source: 'user' as const })),

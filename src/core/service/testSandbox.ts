@@ -91,8 +91,8 @@ export async function openSandbox(
     area?: string;
     /** Extra items copied in from the pictures fixture (sample has 3). Default 8. */
     extraItems?: number;
-    writable?: boolean;
     open?: boolean;
+    /** Tick the library read-only in the library list, as a user would. */
     readOnly?: boolean;
     shared?: boolean;
     partner?: string | null;
@@ -125,8 +125,7 @@ export async function openSandbox(
   }
   const config = join(dir, 'home/config');
   mkdirSync(config, { recursive: true });
-  // Fence writes into this sandbox; `writable: false` fences them elsewhere, so it opens read-only.
-  setWritableRoots([opts.writable === false ? join(dir, 'elsewhere') : dir]);
+  setWritableRoots([dir]);
 
   const host = await createCoreHost({
     paths: {
@@ -195,15 +194,16 @@ export async function openSandbox(
     },
   };
 
-  if (opts.partner !== undefined || opts.shared !== undefined) {
+  if (opts.partner !== undefined || opts.shared !== undefined || opts.readOnly) {
     await host.api.addLibrary(libPath);
     await host.api.setLibraryOptions(libPath, {
       partnerName: opts.partner ?? null,
       shared: opts.shared ?? false,
+      readOnly: !!opts.readOnly,
     });
   }
   if (opts.open !== false) {
-    await host.api.openLibrary(libPath, { readOnly: opts.readOnly });
+    await host.api.openLibrary(libPath);
     await host.api.refresh({ full: true }); // join the first index sync
     sb.itemIds = (await host.api.query({ scope: { kind: 'all' }, filter: {}, sort: null })).ids;
   }

@@ -53,6 +53,17 @@ afterAll(async () => {
   await cleanup();
 });
 
+/** Fence writes into `dir` alone: lifts the suite's own .tmp fence (vitest.config.ts) until undone. */
+function onlyWritable(dir: string): () => void {
+  const env = process.env.BOOGIE_WRITABLE_ROOTS;
+  delete process.env.BOOGIE_WRITABLE_ROOTS;
+  setWritableRoots([dir]);
+  return () => {
+    if (env !== undefined) process.env.BOOGIE_WRITABLE_ROOTS = env;
+    allowTmp();
+  };
+}
+
 const metaPath = (lib: string, id: string) => join(lib, 'images', `${id}.info`, 'metadata.json');
 
 describe('editing an item', () => {
@@ -584,11 +595,11 @@ describe('mtime.json', () => {
       onError: (e) => errors.push(e),
     });
     const w = await lib.updateItem(A, (r) => addTags(r, ['x']), ctx);
-    setWritableRoots([join(TMP, 'not-this-one')]);
+    const undo = onlyWritable(join(TMP, 'not-this-one'));
     try {
       await expect(lib.flushMtime()).rejects.toBeInstanceOf(WriteBlockedError);
     } finally {
-      allowTmp();
+      undo();
     }
     expect(await readText(join(path, 'mtime.json'))).toBe('{}');
     await lib.flushMtime();
@@ -1076,8 +1087,8 @@ describe('moving an item folder out and back in', () => {
   it('moves the whole folder to the store, lowers all, and puts it back with the mtime raised', async () => {
     const path = await copyTemplate();
     const store = join(await scratch(), 'store', 'g1');
-    // Like the real app: only the library's folder is writable, the journal store is not.
-    setWritableRoots([dirname(path)]);
+    // Only the library is fenced: the journal store is Boogie's own folder, not a library.
+    const undo = onlyWritable(dirname(path));
     try {
       const { lib, journal } = await openLib(path);
       await lib.moveItemOut(B, store, ctx);
@@ -1114,7 +1125,7 @@ describe('moving an item folder out and back in', () => {
       await expect(lib.moveItemIn(B, store, ctx)).rejects.toThrow();
       await lib.close();
     } finally {
-      allowTmp();
+      undo();
     }
   });
 

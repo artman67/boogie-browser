@@ -21,7 +21,7 @@ import type {
 } from '../contracts';
 import { eagleLibraries } from '../eagle';
 import { indexes } from '../index';
-import { createMediaService, type BoogieMediaService } from '../media';
+import { createMediaService } from '../media';
 import { setWritableRoots } from '../safety/writeGuard';
 import { importers } from './importer';
 
@@ -203,7 +203,7 @@ export async function makeEnv(label: string): Promise<Env> {
 /** Same, but with the real media service (vips and ffmpeg subprocesses) instead of the stand-in. */
 export async function makeRealEnv(
   label: string,
-): Promise<Omit<Env, 'media'> & { media: BoogieMediaService }> {
+): Promise<Omit<Env, 'media'> & { media: MediaService }> {
   return build(label, (dir) => createMediaService({ cacheDir: join(dir, 'media') })) as never;
 }
 

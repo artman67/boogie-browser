@@ -11,8 +11,8 @@ const ILLEGAL = /[/?<>\\:*|"]/g;
 const NON_PRINTABLE =
   /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u2028\u2029\u2060-\u206f\ufffe\uffff\u{10000}-\u{10ffff}]/gu;
 const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
-// What Eagle's auto-repair treats as "needs unescaping". A name holding these gets renamed on
-// in Eagle the first time a thumbnail fails to load, so we never write them.
+// What Eagle's auto-repair treats as "needs unescaping". A name holding these gets renamed by
+// Eagle the first time a thumbnail fails to load, so we never write them.
 const ENTITY = /&(amp|lt|gt|quot|#39);/g;
 const ENTITY_CHAR: Record<string, string> = { amp: '&', quot: '"', '#39': "'" };
 

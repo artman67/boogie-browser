@@ -6,12 +6,12 @@ const names = (query: string, list: string[]) =>
 
 describe('match', () => {
   it('splits words at punctuation, humps and digits, folding case and accents', () => {
-    expect(words('DraperyDrawing_08Sargent Gérôme').map((w) => w.text)).toEqual([
+    expect(words('DraperyDrawing_08Sargent Côté').map((w) => w.text)).toEqual([
       'drapery',
       'drawing',
       '08',
       'sargent',
-      'gerome',
+      'cote',
     ]);
   });
 
@@ -39,7 +39,7 @@ describe('match', () => {
   });
 
   it('lets typed words match the folders above, but one must match the name itself', () => {
-    const parents = ['Master Artists', 'John Singer Sargent'];
+    const parents = ['References', 'John Singer Sargent'];
     expect(match('sargent drawing', 'Drawing', { parents })).not.toBeNull();
     expect(match('sargent', 'Drawing', { parents })).toBeNull();
   });

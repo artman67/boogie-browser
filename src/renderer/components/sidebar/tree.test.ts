@@ -53,6 +53,10 @@ describe('flatten', () => {
     expect(rows[0]).toMatchObject({ open: true, hasChildren: true, parentId: null });
     expect(rows[1]).toMatchObject({ open: false, hasChildren: false, parentId: 'a' });
   });
+  it('keeps a repeated id from crashing a keyed list', () => {
+    const dup = [n('x'), n('x')];
+    expect(flatten(dup, new Set()).length).toBe(1);
+  });
 });
 
 describe('folder relations', () => {
@@ -145,9 +149,9 @@ describe('filterFolders', () => {
       { node: { name: path[path.length - 1] }, path },
     ]);
   const lib = entries([
-    ['1', ['Master Artists', 'Other Sorted', 'Alfons_Mucha']],
-    ['2', ['Master Artists', 'alphonse Mucha']],
-    ['3', ['Master Artists', 'alphonse Mucha', 'Mucha Foundation_files']],
+    ['1', ['References', 'Unsorted', 'Alfons_Mucha']],
+    ['2', ['References', 'alphonse Mucha']],
+    ['3', ['References', 'alphonse Mucha', 'Mucha Posters_files']],
     ['4', ['Mucha']],
     ['5', ['Sketches']],
   ]);
@@ -156,7 +160,7 @@ describe('filterFolders', () => {
     expect(total).toBe(4);
     // The exact name first, then the shallower folder, then the shorter name.
     expect(hits.map((h) => h.id)).toEqual(['4', '2', '1', '3']);
-    expect(hits[1]).toMatchObject({ parents: ['Master Artists'] });
+    expect(hits[1]).toMatchObject({ parents: ['References'] });
     expect(hits[2].segs).toEqual([
       { text: 'Alfons_', hit: false },
       { text: 'Mucha', hit: true },

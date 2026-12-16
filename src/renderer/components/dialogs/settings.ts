@@ -19,7 +19,10 @@ export function extensionStatus(on: boolean, ports: AppStatus['ports'] | null): 
   if (!on) return 'Off.';
   if (ports?.eagleApi)
     return `On. Listening on ${ports.eagleApi}${ports.extension ? ` and ${ports.extension}` : ''}.`;
-  return ports?.reason ? `On, but not listening. ${ports.reason}` : 'On. Starting…';
+  if (!ports?.reason) return 'On. Starting…';
+  // More text follows in Settings, so the reason has to end as a sentence.
+  const reason = /[.!?]$/.test(ports.reason) ? ports.reason : `${ports.reason}.`;
+  return `On, but not listening. ${reason}`;
 }
 
 export function mcpStatus(on: boolean, ports: AppStatus['ports'] | null): string {

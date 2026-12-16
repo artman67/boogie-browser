@@ -148,11 +148,11 @@ export class CoreService {
     return this.known.list();
   }
 
-  openLibrary(path: string, opts: { readOnly?: boolean } = {}): Promise<LibraryState> {
-    return this.busy.run(() => this.openInternal(path, opts));
+  openLibrary(path: string): Promise<LibraryState> {
+    return this.busy.run(() => this.openInternal(path));
   }
 
-  private async openInternal(path: string, opts: { readOnly?: boolean }): Promise<LibraryState> {
+  private async openInternal(path: string): Promise<LibraryState> {
     const ref = libraryRef(path);
     // Look before closing the current library, so a wrong folder doesn't close what you have open.
     if (!(await pathExists(join(ref.path, 'metadata.json')))) {
@@ -161,15 +161,9 @@ export class CoreService {
       );
     }
     const old = this.session;
-    // Agents have it open already: show their session, unless view-only was asked for.
+    // Agents have it open already: show their session.
     let session = this.background.get(ref.id) ?? null;
-    if (session) {
-      this.background.delete(ref.id);
-      if (session.userReadOnly !== !!opts.readOnly) {
-        await closeSession(session);
-        session = null;
-      }
-    }
+    if (session) this.background.delete(ref.id);
     const adopted = !!session;
     if (!session) {
       // The same library can't be open twice (one index, one journal), so it is closed first. A
@@ -180,7 +174,7 @@ export class CoreService {
         await closeSession(old);
       }
       const entry = (await this.known.find(ref.path)) ?? (await this.known.add(ref.path, 'user'));
-      session = await openSession(this.envFor(ref.id), ref.path, opts, {
+      session = await openSession(this.envFor(ref.id), ref.path, {
         shared: entry.shared,
         partnerName: entry.partnerName,
       });
@@ -204,9 +198,14 @@ export class CoreService {
     return this.busy.run(async () => {
       const clean = name.trim();
       if (!clean) throw new Error('Give the library a name.');
-      const path = await this.deps.eagle.create(parentDir, clean);
+      const path = await this.deps.eagle.create(parentDir, clean).catch((e: unknown) => {
+        const code = (e as NodeJS.ErrnoException)?.code;
+        if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS')
+          throw new Error("Boogie can't write to that folder.");
+        throw e;
+      });
       await this.known.add(path, 'created');
-      return this.openInternal(path, {});
+      return this.openInternal(path);
     });
   }
 
@@ -301,15 +300,10 @@ export class CoreService {
       throw new Error(
         `Boogie doesn't know ${quoted(ref.name)}. The user adds libraries in the app.`,
       );
-    const session = await openSession(
-      this.envFor(ref.id),
-      ref.path,
-      {},
-      {
-        shared: entry.shared,
-        partnerName: entry.partnerName,
-      },
-    );
+    const session = await openSession(this.envFor(ref.id), ref.path, {
+      shared: entry.shared,
+      partnerName: entry.partnerName,
+    });
     this.background.set(ref.id, session);
     startSession(session);
     return session;
@@ -322,8 +316,7 @@ export class CoreService {
 
   /** The window stopped showing `s`: agents still working in it keep it open in the background. */
   private async retire(s: Session): Promise<void> {
-    // View-only was the window's choice; agents get the library opened normally on their next call.
-    if (!s.userReadOnly && this.agentBusy(s.ref.id)) this.background.set(s.ref.id, s);
+    if (this.agentBusy(s.ref.id)) this.background.set(s.ref.id, s);
     else await closeSession(s);
   }
 
@@ -377,17 +370,14 @@ export class CoreService {
   }
 
   private async recheckOne(s: Session): Promise<void> {
-    const now = await decideReadOnly(this.env, s.ref, {
-      userReadOnly: s.userReadOnly,
-      versionReason: s.versionReason,
-    });
+    const now = await decideReadOnly(this.env, s.ref, s.versionReason);
     if (now.reason === s.readOnlyReason) return;
     if (now.reason === null && s.adapterReadOnly) {
       // Nothing blocks it any more, but the adapter was opened read-only: open it again. A
       // background one is just closed; the next agent call opens it editable.
       await this.busy.run(async () => {
         if (s.closed) return;
-        if (this.session === s) await this.openInternal(s.ref.path, { readOnly: s.userReadOnly });
+        if (this.session === s) await this.openInternal(s.ref.path);
         else if (this.background.get(s.ref.id) === s) {
           this.background.delete(s.ref.id);
           await closeSession(s);

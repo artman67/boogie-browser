@@ -4,9 +4,9 @@ These drive the **built Electron app with the real core** on copies of test libr
 you'd use it: clicks, keys, drags, dialogs. Every test that edits something checks the library
 files on disk afterwards (`metadata.json`, `mtime.json`, the root file).
 
-Most files use a copy of the small committed `test/fixtures/libraries/sample.library`. `browse`,
-`selection` and `formats` need a large private library (5.4k items, not in the repo) and skip with
-a note when it is missing. Needs `Xvfb`, `xclip`, `magick`, `vips` and `ffmpeg`.
+Most files use a copy of a small committed library in `test/fixtures/libraries/`. `browse` and
+`formats` need a large private library (5.4k items, not in the repo) and skip with a note when it
+is missing. Needs `Xvfb`, `xclip`, `magick`, `vips` and `ffmpeg`.
 
 ## Run
 
@@ -24,7 +24,7 @@ reaches the desktop or the real clipboard: the launch helper refuses to start El
 Everything the app writes lands in `.tmp/electron-qa/`:
 
 - `libs/` fresh reflinked copies of the sample fixture (one per test file) and one shared
-  read-only copy of the large private library (`art.library`) when it is there
+  read-only copy of the large private library (`big.library`) when it is there
 - `home/<file>/` the `BOOGIE_HOME` of each test file (config, index, journal)
 - `fixtures/` small images, a GIF, two videos and a folder tree made with `magick` / `ffmpeg`
 - `shots/<file>-FAIL-<test>.png` a screenshot of the window whenever a test fails

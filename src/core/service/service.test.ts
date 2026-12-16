@@ -57,7 +57,7 @@ describe('opening and read-only', () => {
     expect((await s.host.api.getLibraryState())?.ref.path).toBe(s.libPath);
   });
 
-  it('says why: Eagle open here, a newer Eagle, or you asked for it', async () => {
+  it('says why: Eagle open here, or a newer Eagle', async () => {
     const eagle = { running: false, openLibraryPath: null as string | null };
     const s = await open({ eagleMonitor: { check: async () => ({ ...eagle }) } });
     Object.assign(eagle, { running: true, openLibraryPath: s.libPath });
@@ -67,10 +67,6 @@ describe('opening and read-only', () => {
     });
     Object.assign(eagle, { openLibraryPath: join(s.dir, 'Other.library') }); // another library: fine
     expect((await s.host.api.openLibrary(s.libPath)).readOnly).toBe(false);
-    expect(await s.host.api.openLibrary(s.libPath, { readOnly: true })).toMatchObject({
-      readOnlyKind: 'user',
-      readOnlyReason: 'You set this library to read-only in Libraries.',
-    });
 
     const rootPath = join(s.libPath, 'metadata.json');
     const root = JSON.parse(readFileSync(rootPath, 'utf8'));

@@ -68,45 +68,45 @@ describe('tags.json: starred and recent tags', () => {
     await api.updateItems([a], { addTags: [tag] });
     const { id: folder } = await api.createFolder('Class', null);
     await api.updateFolder(folder, { tags: [tag, 'class'] });
-    const smart = await api.createSmartFolder('Gerome', [
-      { rules: [{ property: 'tags', method: 'union', value: [tag, 'Gerome'] }], match: 'AND' },
+    const smart = await api.createSmartFolder('Portraits', [
+      { rules: [{ property: 'tags', method: 'union', value: [tag, 'Portraits'] }], match: 'AND' },
     ]);
     await api.setTagStarred([tag], true);
     const entries = (await api.listHistory()).length;
 
-    await api.renameTag(tag, 'Gerome');
+    await api.renameTag(tag, 'Portraits');
     const root = json(join(s.libPath, 'metadata.json')) as EagleRootRecord;
-    expect(root.folders.find((f) => f.id === folder)?.tags).toEqual(['Gerome', 'class']);
+    expect(root.folders.find((f) => f.id === folder)?.tags).toEqual(['Portraits', 'class']);
     expect(root.smartFolders.find((f) => f.id === smart.id)?.conditions[0].rules[0].value).toEqual([
-      'Gerome',
+      'Portraits',
     ]);
     expect(json(join(s.libPath, 'tags.json'))).toEqual({
-      historyTags: ['Gerome'],
-      starredTags: ['Gerome'],
+      historyTags: ['Portraits'],
+      starredTags: ['Portraits'],
     });
-    expect(s.read(a).tags).toContain('Gerome');
+    expect(s.read(a).tags).toContain('Portraits');
     const history = await api.listHistory();
     expect(history).toHaveLength(entries + 1);
-    expect(history[0].label).toBe(`Renamed tag “${tag}” to “Gerome”`);
+    expect(history[0].label).toBe(`Renamed tag “${tag}” to “Portraits”`);
 
     // Filing an item there now gives the new tag, never the old one back.
     const [, b] = s.itemIds;
     await api.updateItems([b], { addFolders: [folder] });
-    expect(s.read(b).tags).toEqual(expect.arrayContaining(['Gerome', 'class']));
+    expect(s.read(b).tags).toEqual(expect.arrayContaining(['Portraits', 'class']));
     expect(s.read(b).tags).not.toContain(tag);
 
-    await api.deleteTag('Gerome');
+    await api.deleteTag('Portraits');
     const after = json(join(s.libPath, 'metadata.json')) as EagleRootRecord;
     expect(after.folders.find((f) => f.id === folder)?.tags).toEqual(['class']);
     expect(json(join(s.libPath, 'tags.json')).starredTags).toEqual([]);
     expect((await state(s)).starredTags).toEqual([]);
     // Undo puts the items' tag and the folder's auto-tag back.
     await api.undo();
-    expect(s.read(a).tags).toContain('Gerome');
+    expect(s.read(a).tags).toContain('Portraits');
     expect(
       json(join(s.libPath, 'metadata.json')).folders.find((f: { id: string }) => f.id === folder)
         .tags,
-    ).toEqual(['Gerome', 'class']);
+    ).toEqual(['Portraits', 'class']);
   });
 });
 

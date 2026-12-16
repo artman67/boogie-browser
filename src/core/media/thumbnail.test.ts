@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { NO_PRIVATE_LIBRARY, privateLibrary } from '../../../test/libraries';
 import type { ProbeResult } from '../contracts';
 import { createMediaService } from './index';
 import { CACHE_DIR, bytesDims, fixture, makeImage, makeJpegWithOrientation } from './testFixtures';
@@ -156,12 +157,13 @@ describe('eagleThumbnail', () => {
 });
 
 // Ground truth: what real Eagle 4 wrote for the same originals (read-only).
-const LIBS = ['sample.library', 'art-archive.library']
-  .map((n) => resolve('private/research/sandbox/templates', n, 'images'))
-  .filter(existsSync);
+const LIBS = [privateLibrary('sample'), privateLibrary('art-archive')]
+  .filter((p): p is string => p !== null)
+  .map((p) => join(p, 'images'));
 
-describe.skipIf(LIBS.length === 0)('against thumbnails Eagle 4 made', () => {
-  it('agrees on noThumbnail, dimensions and thumbnail size for real items', async () => {
+describe('against thumbnails Eagle 4 made', () => {
+  it('agrees on noThumbnail, dimensions and thumbnail size for real items', async ({ skip }) => {
+    if (LIBS.length === 0) return skip(NO_PRIVATE_LIBRARY);
     let checked = 0;
     const perExt: Record<string, number> = {};
     for (const images of LIBS) {

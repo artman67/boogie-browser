@@ -25,8 +25,8 @@ const toWine = (p: string) => 'Z:' + p.replace(/\//g, '\\');
 
 describe('winePathToLinux', () => {
   it('turns Z: paths into Linux paths and skips other drives', () => {
-    expect(winePathToLinux('Z:\\home\\user\\Dropbox\\A\\A.library')).toBe(
-      '/home/user/Dropbox/A/A.library',
+    expect(winePathToLinux('Z:\\home\\user\\Pictures\\A\\A.library')).toBe(
+      '/home/user/Pictures/A/A.library',
     );
     expect(winePathToLinux('z:/home/user/x.library/')).toBe('/home/user/x.library');
     expect(winePathToLinux('C:\\Users\\user\\Eagle\\Local.library')).toBeNull();
@@ -89,11 +89,11 @@ describe('discovery and the known list', () => {
   it("finds libraries in a Wine Eagle's Settings (Z: only), Dropbox's own folder, and home one level deep", async () => {
     const home = join(dir, 'home-a');
     const farLib = join(home, 'Work', 'Old', 'Projects', 'Far.library'); // only Eagle knows it
-    const courseLib = join(home, 'Dropbox', 'Course', 'Course.library'); // only via info.json
+    const sharedLib = join(home, 'Dropbox', 'References', 'References.library'); // only via info.json
     const looseLib = join(home, 'Loose.library');
     const localLib = join(home, 'Art', 'Mine.library');
     const hiddenLib = join(home, '.cache', 'Hidden.library');
-    for (const p of [farLib, courseLib, looseLib, localLib, hiddenLib]) fakeLibrary(p);
+    for (const p of [farLib, sharedLib, looseLib, localLib, hiddenLib]) fakeLibrary(p);
     writeFileSync(join(home, 'Dropbox', '.dropbox'), '{}');
     mkdirSync(join(home, '.dropbox'));
     const info = { personal: { path: join(home, 'Dropbox') } };
@@ -110,14 +110,14 @@ describe('discovery and the known list', () => {
     );
 
     const found = await discoverLibraries({ home });
-    expect(found.map((f) => f.path).sort()).toEqual([farLib, courseLib, looseLib, localLib].sort());
+    expect(found.map((f) => f.path).sort()).toEqual([farLib, sharedLib, looseLib, localLib].sort());
     expect(found.find((f) => f.path === localLib)?.source).toBe('eagle-settings');
 
     const known = createKnownStore({ configDir: join(dir, 'cfg-a'), home });
     const list = await known.list();
     expect(list).toHaveLength(4);
     const byName = Object.fromEntries(list.map((k) => [k.name, k]));
-    expect(byName['Course']).toMatchObject({ shared: true, exists: true });
+    expect(byName['References']).toMatchObject({ shared: true, exists: true });
     expect(byName['Mine']).toMatchObject({ shared: false, source: 'eagle-settings' });
   });
 

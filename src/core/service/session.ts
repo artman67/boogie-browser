@@ -41,16 +41,15 @@ export function versionReason(version: string | null): string {
 }
 
 /**
- * First matching reason wins, in this order: the user's read-only tick (or a read-only open),
- * a folder we can't write, Eagle open here, a newer Eagle's library.
+ * First matching reason wins, in this order: the user's read-only tick, a folder we can't write,
+ * Eagle open here, a newer Eagle's library.
  */
 export async function decideReadOnly(
   env: Env,
   ref: LibraryRef,
-  opts: { userReadOnly: boolean; versionReason: string | null },
+  versionReason: string | null,
 ): Promise<{ kind: ReadOnlyKind | null; reason: string | null }> {
-  if (opts.userReadOnly || (await env.userReadOnly(ref.path)))
-    return { kind: 'user', reason: REASONS.user };
+  if (await env.userReadOnly(ref.path)) return { kind: 'user', reason: REASONS.user };
   if (whyNotWritable(ref.path)) return { kind: 'folder', reason: REASONS.fence };
   if (!(await canWrite(ref.path))) return { kind: 'folder', reason: REASONS.folder };
   const eagle = await env.deps.eagleMonitor.check().catch(() => null);
@@ -61,7 +60,7 @@ export async function decideReadOnly(
   ) {
     return { kind: 'eagle', reason: REASONS.eagle };
   }
-  if (opts.versionReason) return { kind: 'version', reason: opts.versionReason };
+  if (versionReason) return { kind: 'version', reason: versionReason };
   return { kind: null, reason: null };
 }
 
@@ -115,7 +114,6 @@ export function filePathOf(dir: string, rec: Pick<EagleItemRecord, 'name' | 'ext
 export async function openSession(
   env: Env,
   path: string,
-  opts: { readOnly?: boolean },
   meta: { shared: boolean; partnerName: string | null },
 ): Promise<Session> {
   const { deps } = env;
@@ -127,8 +125,7 @@ export async function openSession(
   }
   const probe = await deps.eagle.probe(ref.path);
   const version = probe.ok ? null : versionReason(probe.applicationVersion);
-  const userReadOnly = !!opts.readOnly;
-  const decision = await decideReadOnly(env, ref, { userReadOnly, versionReason: version });
+  const decision = await decideReadOnly(env, ref, version);
   const nameMaxChars = NAME_MAX_CHARS;
 
   const journal = deps.createJournal({ dir: join(env.paths.data, 'journal') });
@@ -170,7 +167,6 @@ export async function openSession(
       readOnlyReason: decision.reason,
       readOnlyKind: decision.kind,
       adapterReadOnly: decision.reason !== null,
-      userReadOnly,
       versionReason: version,
       shared: meta.shared,
       partnerName: meta.partnerName,

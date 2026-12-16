@@ -17,6 +17,18 @@ import { OUT, ROOT, sleep } from './lib/harness.mjs';
 const argv = process.argv.slice(2);
 const filters = argv.filter((a) => !a.startsWith('--'));
 
+const dir = join(ROOT, 'test/e2e');
+const files = readdirSync(dir)
+  .filter((f) => f.endsWith('.e2e.mjs'))
+  .filter((f) => !filters.length || filters.some((w) => f.includes(w)))
+  .sort()
+  .map((f) => join(dir, f));
+// With no files, node --test would run everything under test/, fixture builder included.
+if (!files.length) {
+  console.error(`No test/e2e/*.e2e.mjs file name contains ${filters.join(' or ')}.`);
+  process.exit(1);
+}
+
 if (!argv.includes('--no-build')) {
   console.log(`Building into ${OUT} ...`);
   const r = spawnSync('npx', ['electron-vite', 'build', '--outDir', OUT], {
@@ -40,13 +52,6 @@ const xvfb = spawn('Xvfb', [display, '-screen', '0', '1920x1080x24', '-nolisten'
   stdio: 'ignore',
 });
 for (let i = 0; i < 50 && !existsSync(`/tmp/.X11-unix/X${display.slice(1)}`); i++) await sleep(100);
-
-const dir = join(ROOT, 'test/e2e');
-const files = readdirSync(dir)
-  .filter((f) => f.endsWith('.e2e.mjs'))
-  .filter((f) => !filters.length || filters.some((w) => f.includes(w)))
-  .sort()
-  .map((f) => join(dir, f));
 
 const env = { ...process.env, DISPLAY: display, E2E_DISPLAY: display };
 delete env.WAYLAND_DISPLAY;

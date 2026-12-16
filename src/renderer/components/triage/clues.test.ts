@@ -10,12 +10,12 @@ describe('parseNote', () => {
         { label: 'Student of', value: 'Delaunay' },
       ],
     );
-    // A real note from the Art Archive (a museum page pasted in, blank lines and all).
+    // A museum page pasted into a note, blank lines and all.
     const museum =
-      'Artist\n\nCarl von Marr (Milwaukee 1858–1936 Munich)\n\nTitle\n\nFlagellants\n\nYear\n\n1885–89';
+      'Artist\n\nSam Reed (Boston 1858–1936 Paris)\n\nTitle\n\nHarvest\n\nYear\n\n1885–89';
     expect(parseNote(museum)).toEqual([
-      { label: 'Artist', value: 'Carl von Marr (Milwaukee 1858–1936 Munich)' },
-      { label: 'Title', value: 'Flagellants' },
+      { label: 'Artist', value: 'Sam Reed (Boston 1858–1936 Paris)' },
+      { label: 'Title', value: 'Harvest' },
       { label: 'Year', value: '1885–89' },
     ]);
   });
@@ -40,17 +40,17 @@ describe('parseNote', () => {
 describe('sameClue', () => {
   it('matches the whole fact, never a longer name or a sentence that mentions it', () => {
     // The five notes behind the "Tag all 5" that should have been 3.
-    const clue = { label: 'Student of', value: 'Gerome' };
+    const clue = { label: 'Student of', value: 'Sam' };
     const notes = [
-      'Student of: Gerome',
-      'Date: 1880\nStudent of: Gerome',
-      'student of: GEROME',
-      'The Geromeo family',
-      'a dealer who hated Gerome',
+      'Student of: Sam',
+      'Date: 1880\nStudent of: Sam',
+      'student of: SAM',
+      'The Samuels family',
+      'a dealer who hated Sam',
     ];
     expect(notes.map((n) => sameClue(n, clue))).toEqual([true, true, true, false, false]);
-    expect(sameClue('Student of: Geromeo', clue)).toBe(false);
-    expect(sameClue('Teacher: Gerome', clue)).toBe(false);
+    expect(sameClue('Student of: Samuels', clue)).toBe(false);
+    expect(sameClue('Teacher: Sam', clue)).toBe(false);
   });
 });
 

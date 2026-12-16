@@ -22,7 +22,7 @@ it('names each tool with a program missing from PATH, and what it costs', () => 
   fake(a, 'ffprobe', 0o644);
 
   const missing = missingTools([a, join(dir, 'nope'), b].join(delimiter));
-  expect(missing.map((t) => t.name)).toEqual(['ffmpeg', 'ImageMagick']);
+  expect(missing.map((t) => t.name)).toEqual(['ffmpeg', 'ImageMagick 7']);
   expect(missing[0].costs).toMatch(/video/);
   expect(missingTools('')).toHaveLength(3);
 });

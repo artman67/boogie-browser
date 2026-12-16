@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { NO_PRIVATE_LIBRARY, privateLibrary } from '../../../../test/libraries';
 import { createMediaService } from '../index';
 import { CACHE_DIR } from '../testFixtures';
 import { mmcqPalette } from './mmcq';
@@ -42,8 +43,8 @@ describe('mmcq palette (synthetic)', () => {
 
 // Eagle's own palettes are the ground truth. Portrait thumbnails are 320 px wide, so they are
 // analysed unscaled and the palette must match exactly.
-const ART = resolve('private/research/sandbox/templates/art-archive.library/images');
-const TEST_LIB = resolve('private/research/sandbox/templates/sample.library/images');
+const BIG = privateLibrary('art-archive');
+const SAMPLE = privateLibrary('sample');
 
 function portraitSamples(
   images: string,
@@ -82,25 +83,23 @@ function portraitSamples(
   return found;
 }
 
-describe.skipIf(!existsSync(ART) || !existsSync(TEST_LIB))(
-  'palette against real Eagle palettes',
-  () => {
-    it('reproduces stored palettes exactly for portrait thumbnails', async () => {
-      const media = createMediaService({ cacheDir: CACHE_DIR });
-      const samples = [
-        ...portraitSamples(TEST_LIB, 3),
-        ...portraitSamples(ART, 25, Date.parse('2025-06-01')),
-      ];
-      expect(samples.length).toBeGreaterThanOrEqual(10);
-      let exact = 0;
-      for (const s of samples) {
-        const got = await media.palette(s.thumb);
-        const want = s.palettes.map((p) => ({ color: p.color, ratio: p.ratio })); // drops Eagle's $$hashKey
-        if (JSON.stringify(got) === JSON.stringify(want)) exact++;
-      }
-      await media.close();
-      console.log(`palette exact matches: ${exact}/${samples.length}`);
-      expect(exact).toBe(samples.length);
-    });
-  },
-);
+describe('palette against real Eagle palettes', () => {
+  it('reproduces stored palettes exactly for portrait thumbnails', async ({ skip }) => {
+    if (!BIG || !SAMPLE) return skip(NO_PRIVATE_LIBRARY);
+    const media = createMediaService({ cacheDir: CACHE_DIR });
+    const samples = [
+      ...portraitSamples(join(SAMPLE, 'images'), 3),
+      ...portraitSamples(join(BIG, 'images'), 25, Date.parse('2025-06-01')),
+    ];
+    expect(samples.length).toBeGreaterThanOrEqual(10);
+    let exact = 0;
+    for (const s of samples) {
+      const got = await media.palette(s.thumb);
+      const want = s.palettes.map((p) => ({ color: p.color, ratio: p.ratio })); // drops Eagle's $$hashKey
+      if (JSON.stringify(got) === JSON.stringify(want)) exact++;
+    }
+    await media.close();
+    console.log(`palette exact matches: ${exact}/${samples.length}`);
+    expect(exact).toBe(samples.length);
+  });
+});

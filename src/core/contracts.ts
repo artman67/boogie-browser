@@ -313,7 +313,7 @@ export interface UndoPlan {
   /** Thumbnails to put back (a custom thumbnail): the picture before and after the group. */
   thumbnails?: { id: string; before: Uint8Array | null; after: Uint8Array | null }[];
   conflicts: { id: string; field: string; reason: string }[];
-  label: string; // "Undo: Tagged 48 items Atelier Gerome"
+  label: string; // "Undo: Tagged 48 items Portraits"
 }
 
 // ───────────────────────── Index (src/core/index) ─────────────────────────
@@ -466,10 +466,10 @@ export interface MediaService {
     size?: number,
     opts?: { force?: boolean }, // force: skip the "show the original" rules (bookmark screenshots)
   ): Promise<EagleThumbResult>;
-  /** One video frame as WebP bytes at native size (custom thumbnails). */
-  videoFrame?(srcPath: string, atSec: number): Promise<Uint8Array>;
-  /** Eagle palette from the thumbnail (or the original when noThumbnail). */
-  /** `dims`: the image's upright size when the caller already knows it (saves a header read). */
+  /**
+   * Eagle palette from the thumbnail (or the original when noThumbnail). `dims`: the image's
+   * upright size when the caller already knows it (saves a header read).
+   */
   palette(imagePath: string, dims?: { width: number; height: number }): Promise<Palette[] | null>;
   /** Browser-viewable large rendition for formats Chromium can't show (HEIC, PSD, TIFF, RAW...). Cached. */
   preview(srcPath: string, cacheKey: string, maxEdge?: number): Promise<string>;

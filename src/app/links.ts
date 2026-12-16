@@ -33,13 +33,16 @@ const LINK_KINDS: Record<string, RevealTarget['kind']> = {
  * Anything else, like the browser extension's `eagle://open`, only brings the window up: null.
  */
 export function revealFromEagleUrl(raw: string): RevealTarget | null {
-  const m = /^eagle:\/\/([a-z-]+)\/([A-Za-z0-9]{1,64})\/?(?:[?#].*)?$/i.exec(raw.trim());
+  const m = /^eagle:\/\/([a-z-]+)\/([A-Za-z0-9_-]{1,64})\/?(?:[?#].*)?$/i.exec(raw.trim());
   const kind = m && LINK_KINDS[m[1].toLowerCase()];
   return kind ? { kind, id: m[2] } : null;
 }
 
-/** Item ids are Eagle's 13-character base-36 ids; anything else can't be in a comma list. */
-const ITEM_ID = /^[A-Za-z0-9]{1,64}$/;
+/**
+ * Drops anything that can't be an id from a comma list (no commas, slashes or dots). A URL
+ * filter as loose as protocol.ts's, not the id rule itself (isItemId in core/eagle/ids.ts).
+ */
+const ITEM_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** Enough to step through any real selection, small enough for a URL. */
 const MAX_REFERENCE_IDS = 5000;
 

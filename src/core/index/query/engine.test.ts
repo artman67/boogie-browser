@@ -59,7 +59,7 @@ beforeAll(() => {
       width: 800,
       height: 600,
       star: 5,
-      annotation: 'Student of Gérôme',
+      annotation: 'Student of Côté',
       size: 20000,
       mtime: 1_600_000_000_000,
     }),
@@ -197,9 +197,9 @@ describe('keyword filter', () => {
   });
 
   it('a short accented term finds either case (SQLite lower() only folds ASCII)', () => {
-    expect(kw('é')).toEqual(['E\u0301le\u0300ve study']); // Élève (NFD name, étude tag), not Gérôme (note)
+    expect(kw('é')).toEqual(['E\u0301le\u0300ve study']); // Élève (NFD name, étude tag), not Côté (note)
     expect(kw('É')).toEqual(kw('é'));
-    // No word starts with ô: the search falls back to the inside of words (Gérôme).
+    // No word starts with ô: the search falls back to the inside of words (Côté).
     expect(kw('ô')).toEqual(['oil sketch 2']);
     expect(kw('Ô')).toEqual(['oil sketch 2']);
     expect(kw('é -ô')).toEqual(['E\u0301le\u0300ve study']);
@@ -419,7 +419,7 @@ describe('other filters', () => {
     expect(f({ hasNote: true })).toEqual(['Mockup iPhone', 'oil sketch 2']);
     expect(f({ urlContains: 'DRIBBBLE.com/shots' })).toEqual(['Mockup iPhone']);
     expect(f({ urlContains: 'dribbble, shots' })).toEqual([]); // literal: there is no comma in that URL
-    expect(f({ noteContains: 'GÉRÔME' })).toEqual(['oil sketch 2']);
+    expect(f({ noteContains: 'CÔTÉ' })).toEqual(['oil sketch 2']);
     expect(f({ noteContains: 'fr' })).toEqual(['Mockup iPhone']); // short string path
   });
 

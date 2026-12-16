@@ -9,7 +9,7 @@ export interface Token {
 }
 
 /**
- * "is: untagged", "in: Class 2025", "sort: Date imported": the queue as the search box would say
+ * "is: untagged", "in: Sketches", "sort: Date imported": the queue as the search box would say
  * it. `name` looks up folder, smart folder names.
  */
 export function queueTokens(

@@ -4,7 +4,7 @@
 // memory with lastModified = its Date.now(); ~3 s later it rewrites mtime.json from its memory;
 // its poll re-reads an item only when the mtime.json value went up, and skips one less than
 // 500 ms behind its own clock.
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { EagleItemRecord, HistoryEntry } from '../../shared/types';
@@ -448,8 +448,6 @@ describe('another Boogie on the same library (one user on two machines)', () => 
   it('its touches are not logged, its edits are named as such, and it is not the partner Eagle', async () => {
     const s = await shared();
     const home = join(s.dir, 'homeB');
-    mkdirSync(join(home, 'config'), { recursive: true });
-    writeFileSync(join(home, 'config/settings.json'), JSON.stringify({ writableRoots: [s.dir] }));
     const hostB = await createCoreHost({
       paths: {
         config: join(home, 'config'),
@@ -495,8 +493,6 @@ describe('a Boogie on another computer, unmarked', () => {
   it("its write right after the partner's folder change is its own: our change stays protected", async () => {
     const s = await shared();
     const home = join(s.dir, 'homeB2');
-    mkdirSync(join(home, 'config'), { recursive: true });
-    writeFileSync(join(home, 'config/settings.json'), JSON.stringify({ writableRoots: [s.dir] }));
     const hostB = await createCoreHost({
       paths: {
         config: join(home, 'config'),

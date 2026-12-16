@@ -75,7 +75,6 @@ export interface Session {
   readOnlyKind: ReadOnlyKind | null;
   /** The adapter was opened read-only, so becoming editable means reopening. */
   adapterReadOnly: boolean;
-  userReadOnly: boolean;
   /** Set when the library's Eagle version is unsupported (never changes while open). */
   versionReason: string | null;
 

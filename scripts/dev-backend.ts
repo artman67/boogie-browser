@@ -7,7 +7,6 @@
 // Env (all optional):
 //   BOOGIE_DEV_LIBRARY=<path>  library to copy and open (default: the big private sample library,
 //                              or the committed sample fixture on a clone without it)
-//   BOOGIE_DEV_READONLY=1      open it read-only (the real banner, every write refused)
 //   BOOGIE_DEV_REUSE=1         keep the copy and app data from the last run on this port
 // The copies, app data (BOOGIE_HOME) and the only writable root live in .tmp/dev/<port>/.
 import { execFileSync } from 'node:child_process';
@@ -88,7 +87,6 @@ export function devBackend(): Plugin {
       );
 
       // Before the core loads: its write guard reads these once. Only the copy is writable.
-      // (The switch for protected places comes from this private home's settings.json: off.)
       const home = join(dir, 'home');
       process.env.BOOGIE_HOME = home;
       process.env.BOOGIE_WRITABLE_ROOTS = dir;
@@ -105,10 +103,9 @@ export function devBackend(): Plugin {
       g.__boogieDevHost = host;
       host.setPorts({ reason: 'Web dev server: no Eagle API or MCP' });
       for (const lib of [mainCopy, ...otherCopies]) await host.api.addLibrary(lib);
-      const readOnly = process.env.BOOGIE_DEV_READONLY === '1';
-      await host.api.openLibrary(mainCopy, readOnly ? { readOnly } : undefined);
+      await host.api.openLibrary(mainCopy);
       console.log(
-        `[dev] real core on ${mainCopy}${readOnly ? ' (read-only)' : ''}, ready in ${Math.round(performance.now() - t0)} ms`,
+        `[dev] real core on ${mainCopy}, ready in ${Math.round(performance.now() - t0)} ms`,
       );
 
       const clients = new Set<ServerResponse>();

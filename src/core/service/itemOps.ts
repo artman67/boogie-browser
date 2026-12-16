@@ -3,14 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Actor, EagleItemRecord, ItemPatch, MutationResult, Scope } from '../../shared/types';
-import {
-  applyWrites,
-  editItems,
-  ensureWritable,
-  runGroup,
-  toResult,
-  writeRoot,
-} from './group';
+import { applyWrites, editItems, ensureWritable, runGroup, toResult, writeRoot } from './group';
 import { isItemId } from '../eagle/ids';
 import { itemsText, patchLabel, quoted } from './labels';
 import { expandRenameTemplate, type RenameOptions } from './rename';

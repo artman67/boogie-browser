@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { NO_PRIVATE_LIBRARY } from '../../../test/libraries';
 import { Runner } from './exec';
 import { dhashFromGray } from './hash';
 import { createMediaService } from './index';
@@ -25,6 +26,11 @@ import {
 
 const media = createMediaService({ cacheDir: CACHE_DIR });
 afterAll(() => media.close());
+/** Sample media kept beside the private sample libraries (not in the repo), or null. */
+const privateMedia = (name: string) => {
+  const p = resolve('private/research/sandbox/media', name);
+  return existsSync(p) ? p : null;
+};
 const isWebp = (b: Uint8Array) =>
   Buffer.from(b.subarray(0, 4)).toString() === 'RIFF' &&
   Buffer.from(b.subarray(8, 12)).toString() === 'WEBP';
@@ -97,18 +103,19 @@ describe('probe', () => {
     expect((await media.probe(still)).animated).toBe(false);
   });
 
-  it('reads the size of a big PSD from its header (never decoding it) and a PDF page in truncated points', async () => {
-    const psd = resolve('private/research/sandbox/media/test-psd.psd');
-    const pdf = resolve('private/research/sandbox/media/test-pdf.pdf');
-    if (existsSync(psd))
-      expect(await media.probe(psd)).toMatchObject({ ext: 'psd', width: 599, height: 600 });
-    if (existsSync(pdf))
-      expect(await media.probe(pdf)).toMatchObject({
-        ext: 'pdf',
-        kind: 'doc',
-        width: 595,
-        height: 841,
-      }); // A4 is 595.28 x 841.89
+  it('reads the size of a big PSD from its header (never decoding it) and a PDF page in truncated points', async ({
+    skip,
+  }) => {
+    const psd = privateMedia('test-psd.psd');
+    const pdf = privateMedia('test-pdf.pdf');
+    if (!psd || !pdf) return skip(NO_PRIVATE_LIBRARY);
+    expect(await media.probe(psd)).toMatchObject({ ext: 'psd', width: 599, height: 600 });
+    expect(await media.probe(pdf)).toMatchObject({
+      ext: 'pdf',
+      kind: 'doc',
+      width: 595,
+      height: 841,
+    }); // A4 is 595.28 x 841.89
   });
 
   it('a missing file is an error, an unreadable image is just size-less', async () => {
@@ -176,9 +183,9 @@ describe('preview', () => {
     await expect(media.preview(clip, key, 480)).rejects.toThrow();
   });
 
-  it('a PDF previews as page 1 at the long-edge cap', async () => {
-    const pdf = resolve('private/research/sandbox/media/test-pdf.pdf');
-    if (!existsSync(pdf)) return;
+  it('a PDF previews as page 1 at the long-edge cap', async ({ skip }) => {
+    const pdf = privateMedia('test-pdf.pdf');
+    if (!pdf) return skip(NO_PRIVATE_LIBRARY);
     const out = await media.preview(pdf, `pdf-${Date.now()}`, 1200);
     expect(bytesDims(readFileSync(out))[1]).toBe(1200);
   });

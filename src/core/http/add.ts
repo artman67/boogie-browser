@@ -4,7 +4,7 @@
 // things is ONE job and ONE history entry (CoreApi.importBatch).
 import { fileURLToPath } from 'node:url';
 import type { ImportEntry, ImportOptions, ImportResult } from '../../shared/types';
-import { blockedRoots, checkLocalFile, LocalFileError } from '../import/localFile';
+import { blockedRoots, checkLocalFile, LocalFileError, type Blocked } from '../import/localFile';
 import type { Ctx, Req } from './context';
 import { needLibrary, remember, writer } from './context';
 import { indexFolders } from './shapes';
@@ -111,13 +111,17 @@ export function checkSourceUrl(url: string): URL {
 
 const NO_LOCAL_FILES = 'The browser extension cannot add files from this computer.';
 
+const blockedFor = new WeakMap<Req, Promise<Blocked[]>>();
+
 /** A file on this computer, by absolute path, under the same rule agents get (localFile.ts).
  * Refused for the browser extension: what it sends comes from web pages, and a page must never
  * pull files off this computer. */
 export async function checkFile(ctx: Ctx, r: Req, path: string): Promise<void> {
   if (r.fromExtension) throw new HttpError(400, NO_LOCAL_FILES);
+  let blocked = blockedFor.get(r); // once per request, not once per path of a batch
+  if (!blocked) blockedFor.set(r, (blocked = blockedRoots(ctx.host)));
   try {
-    await checkLocalFile(path, await blockedRoots(ctx.host));
+    await checkLocalFile(path, await blocked);
   } catch (e) {
     throw e instanceof LocalFileError ? new HttpError(400, e.message) : e;
   }

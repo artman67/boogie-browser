@@ -1,5 +1,5 @@
 // Getting files out of the real app: Ctrl+C (pixels + file list on the private display's
-// clipboard), Copy file path, Reveal in folder and Open with default app (shell stubbed so nothing
+// clipboard), Copy file path, Show file on disk and Open with default app (shell stubbed so nothing
 // opens on the desktop), the source link button, drag out (the native drag gets the originals),
 // and Export… (copies, never moves, -01 on name clashes).
 import assert from 'node:assert/strict';
@@ -68,14 +68,14 @@ describe('files out', () => {
     assert.equal(png.subarray(1, 4).toString(), 'PNG');
   });
 
-  it('Copy file path, Reveal in folder, Open with default app', async () => {
+  it('Copy file path, Show file on disk, Open with default app', async () => {
     const { win, app } = ctx;
     await tile(win, ids[0]).locator('.th').click(); // just this one (right-click keeps a selection)
     await tile(win, ids[0]).locator('.th').click({ button: 'right' });
     await menu(win, 'Copy file path');
     await until(() => readClipboard('UTF8_STRING').toString() === items[0].filePath, 'the path');
     await tile(win, ids[0]).locator('.th').click({ button: 'right' });
-    await menu(win, 'Reveal in folder');
+    await menu(win, 'Show file on disk');
     await tile(win, ids[0]).locator('.th').click({ button: 'right' });
     await menu(win, 'Open with default app');
     await until(async () => (await shellCalls(app)).length >= 2, 'the shell calls');

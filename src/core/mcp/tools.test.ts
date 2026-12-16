@@ -117,12 +117,12 @@ describe('MCP tools on the real core', () => {
       star: 3,
       annotation: 'x'.repeat(400),
     });
-    await api.updateItems([b], { addFolders: [x.folders.gerome], addTags: ['study', 'hands'] });
+    await api.updateItems([b], { addFolders: [x.folders.portraits], addTags: ['study', 'hands'] });
     await api.updateItems([c], { addFolders: [x.folders.refs], addTags: ['poster'] });
 
     const r = await x.client.call('search_items', { tags: ['study'], folders: ['Atelier'] });
     expect(r.isError, r.text).toBe(false);
-    expect(r.data.total).toBe(2); // Gerome sits inside Atelier
+    expect(r.data.total).toBe(2); // Portraits sits inside Atelier
     const itemA = r.data.items.find((i: any) => i.id === a);
     expect(itemA).toMatchObject({
       rating: 3,
@@ -224,6 +224,15 @@ describe('MCP tools on the real core', () => {
     const big = await x.client.call('add_tags', { item_ids: copies, tags: ['bulk'] });
     expect(big.data).toMatchObject({ status: 'dry_run', item_count: 60 });
     expect(x.sb.read(copies[59]).tags).not.toContain('bulk');
+    // dry_run wins over a valid plan_id: the plan is shown again and nothing is written.
+    const stillDry = await x.client.call('add_tags', {
+      item_ids: copies,
+      tags: ['bulk'],
+      plan_id: big.data.plan_id,
+      dry_run: true,
+    });
+    expect(stillDry.data?.status, stillDry.text).toBe('dry_run');
+    expect(x.sb.read(copies[59]).tags).not.toContain('bulk');
     const applied = await x.client.call('add_tags', {
       item_ids: copies,
       tags: ['bulk'],
@@ -243,15 +252,15 @@ describe('MCP tools on the real core', () => {
     const one = copies[10];
     const preview = await x.client.call('add_to_folders', {
       item_ids: [one],
-      folders: ['Atelier / Gerome'],
+      folders: ['Atelier / Portraits'],
       dry_run: true,
     });
     const rows = Object.fromEntries(preview.data.changes.map((ch: any) => [ch.field, ch.after]));
-    expect(rows.folders).toEqual(['Atelier / Gerome']);
-    expect(rows.tags).toEqual(expect.arrayContaining(['Atelier', 'Gerome']));
-    await x.client.call('add_to_folders', { item_ids: [one], folders: ['Atelier / Gerome'] });
+    expect(rows.folders).toEqual(['Atelier / Portraits']);
+    expect(rows.tags).toEqual(expect.arrayContaining(['Atelier', 'Portraits']));
+    await x.client.call('add_to_folders', { item_ids: [one], folders: ['Atelier / Portraits'] });
     expect(x.sb.read(one).tags).toEqual(rows.tags);
-    expect(x.sb.read(one).folders).toEqual([x.folders.gerome]);
+    expect(x.sb.read(one).folders).toEqual([x.folders.portraits]);
 
     const unknown = await x.client.call('add_tags', { item_ids: [one, 'NOPE'], tags: ['x'] });
     expect(unknown.text).toMatch(/Unknown item ids: NOPE/);
@@ -300,7 +309,7 @@ describe('MCP tools on the real core', () => {
     });
     await api.updateItems([o1], {
       addTags: ['b'],
-      addFolders: [x.folders.gerome],
+      addFolders: [x.folders.portraits],
       star: 5,
       url: 'https://o1.test/',
       annotation: ' mine ',
@@ -314,7 +323,7 @@ describe('MCP tools on the real core', () => {
     expect(dry.data.status, dry.text).toBe('dry_run');
     const after = (id: string, field: string) =>
       dry.data.changes.find((ch: any) => ch.id === id && ch.field === field)?.after;
-    expect(after(k1, 'tags')).toEqual(expect.arrayContaining(['a', 'b', 'Atelier', 'Gerome']));
+    expect(after(k1, 'tags')).toEqual(expect.arrayContaining(['a', 'b', 'Atelier', 'Portraits']));
     expect(
       dry.data.changes.filter((ch: any) => ch.field === 'in_trash').map((ch: any) => ch.id),
     ).toEqual([o1, o2]);
@@ -432,7 +441,7 @@ describe('MCP tools on the real core', () => {
   });
 
   it('refuses every write on a read-only library, with the reason', async () => {
-    const x = await start({ writable: false });
+    const x = await start({ readOnly: true });
     for (const [tool, args] of [
       ['add_tags', { item_ids: [x.ids[0]], tags: ['x'] }],
       ['move_to_trash', { item_ids: [x.ids[0]] }],
@@ -441,7 +450,7 @@ describe('MCP tools on the real core', () => {
     ] as const) {
       const r = await x.client.call(tool, args);
       expect(r.isError, tool).toBe(true);
-      expect(r.text, tool).toMatch(/read-only.*BOOGIE_WRITABLE_ROOTS/);
+      expect(r.text, tool).toMatch(/read-only.*You set this library to read-only/);
     }
     const info = await x.client.call('library_info');
     expect(info.data).toMatchObject({
@@ -474,7 +483,9 @@ describe('MCP tools on the real core', () => {
       /absolute/,
     );
 
-    const ok = join(x.sb.dir, 'fine.png');
+    // A folder only named like a library (no metadata.json) is an ordinary folder.
+    mkdirSync(join(x.sb.dir, 'Holiday Photos.library'));
+    const ok = join(x.sb.dir, 'Holiday Photos.library', 'fine.png');
     execFileSync('vips', ['black', ok, '64', '48']);
     const good = await x.client.call('import_file', {
       paths: [ok],
@@ -695,7 +706,7 @@ describe('MCP tools on the real core', () => {
       partner: 'Sam',
     });
     expect((await ok('list_folders')).folders.map((f: any) => f.path)).toContain(
-      'Atelier / Gerome',
+      'Atelier / Portraits',
     );
     expect((await ok('list_folders', { parent: 'Atelier', max_depth: 0 })).folders).toHaveLength(1);
     expect((await ok('list_tags', { query: 'sam' })).tags[0]).toMatchObject({
@@ -729,7 +740,7 @@ describe('MCP tools on the real core', () => {
     await dry('rename_folder', { folder: 'Refs', name: 'References' });
     await dry('rename_item', { id: a, name: 'Renamed' });
     await dry('delete_tag', { name: 'Atelier Sam' });
-    await dry('rename_tag', { from: 'Atelier Sam', to: 'Gerome' });
+    await dry('rename_tag', { from: 'Atelier Sam', to: 'Portraits' });
     await dry('move_folder', { folder: 'Refs', new_parent: 'Atelier', position: 0 });
     const del = await dry('delete_folder', { folder: 'Refs', delete_contents: true });
     const delAll = await x.client.call('delete_folder', { folder: 'Refs', delete_contents: true });
@@ -739,7 +750,7 @@ describe('MCP tools on the real core', () => {
       'nothing_to_do',
     );
     expect(
-      (await x.client.call('move_folder', { folder: 'Atelier', new_parent: 'Atelier / Gerome' }))
+      (await x.client.call('move_folder', { folder: 'Atelier', new_parent: 'Atelier / Portraits' }))
         .text,
     ).toMatch(/cannot move into itself/);
     expect((await x.client.call('rename_item', { id: a, name: 'a/b' })).text).toMatch(/slashes/);

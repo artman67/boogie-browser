@@ -18,7 +18,8 @@ interface BoogieUrl {
 }
 
 const KINDS: readonly string[] = ['thumb', 'file', 'preview'];
-// Library ids are hex, Eagle item ids are 13 uppercase alphanumerics or a 36 char uuid.
+// A URL filter, not the id rule (that is isItemId in core/eagle/ids.ts): only plain id characters,
+// so neither id can carry a slash or dot into a lookup.
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function parseBoogieUrl(raw: string): BoogieUrl | null {

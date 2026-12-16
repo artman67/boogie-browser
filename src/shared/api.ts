@@ -36,9 +36,8 @@ import type {
 export interface CoreApi {
   // ── Libraries ──
   listLibraries(): Promise<KnownLibrary[]>;
-  /** Open (and make current) a library. `readOnly` opens it read-only this once (tests, dev);
-   *  see LibraryState.readOnly for why it may be read-only anyway. */
-  openLibrary(path: string, opts?: { readOnly?: boolean }): Promise<LibraryState>;
+  /** Open (and make current) a library. See LibraryState.readOnly for why it may be read-only. */
+  openLibrary(path: string): Promise<LibraryState>;
   /** Create a new empty Eagle library at <parentDir>/<name>.library and open it. */
   createLibrary(parentDir: string, name: string): Promise<LibraryState>;
   /** Add an existing library folder to the known list without opening it. */

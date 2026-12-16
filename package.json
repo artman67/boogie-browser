@@ -11,7 +11,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "BOOGIE_HOME=${BOOGIE_HOME:-$PWD/.tmp/dev-app} electron-vite dev",
+    "dev": "BOOGIE_HOME=${BOOGIE_HOME:-$PWD/.tmp/dev-app} BOOGIE_WRITABLE_ROOTS=${BOOGIE_WRITABLE_ROOTS-$PWD/.tmp} electron-vite dev",
     "dev:web": "vite --config vite.web.config.ts",
     "build": "electron-vite build",
     "start": "electron-vite preview",

@@ -36,7 +36,7 @@ describe('conflicted copy names', () => {
 });
 
 describe('rootConflicts / scanItemConflicts', () => {
-  it('classifies root-level copies, and and copies inside item folders', async () => {
+  it('classifies root-level copies, and copies inside item folders', async () => {
     const lib = makeLibrary();
     cleanups.push(lib.cleanup);
     const stamp = "(Sam Lee's conflicted copy 2026-09-28)";

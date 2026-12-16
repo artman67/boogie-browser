@@ -45,9 +45,9 @@ function nameWith(base: string, n: number, ext: string): string {
 
 /**
  * Copies `src` into `dir` as `<base>.<ext>` (both cleaned; a bad extension falls back to the
- * source file's own). When that name is taken it becomes `<base>-01.<ext>`, then `-02`, and so on
- * COPYFILE_EXCL makes "taken" atomic, so nothing is ever overwritten even if two
- * exports run at once. Returns the final file name.
+ * source file's own). When that name is taken it becomes `<base>-01.<ext>`, then `-02`, and so on.
+ * COPYFILE_EXCL makes "taken" atomic, so nothing is ever overwritten even if two exports run at
+ * once. Returns the final file name.
  */
 export async function copyUnique(
   src: string,

@@ -8,7 +8,7 @@ import { isBlankOrNul, parseJson, serialize } from './json';
 import { sanitizeFolderName, sanitizeItemName } from './names';
 import { compareOrder, formatDecimal, parseDecimal, placeBetween, spreadDuplicates } from './order';
 import { isSupportedVersion } from './version';
-import { NO_PRIVATE_LIBRARY, privateLibrary } from '../../../test/libraries';
+import { NO_PRIVATE_LIBRARY, fixtureLibrary, privateLibrary } from '../../../test/libraries';
 import { allowTmp, cleanup, openLib, readText, scratch } from './testkit';
 
 beforeAll(allowTmp);
@@ -17,13 +17,14 @@ afterAll(async () => {
   await cleanup();
 });
 
-// Only files Eagle itself wrote prove the round trip; the committed fixtures were written by Boogie.
-const eagleWritten = (['sample', 'art-archive'] as const).map((name) => ({
-  name,
-  lib: privateLibrary(name),
-}));
+// Files Eagle wrote prove the round trip: the private samples when present, and the committed
+// sample, two of whose item records are in Eagle's shape (see test/fixtures/build.mjs).
+const eagleWritten = [
+  { name: 'fixture sample', lib: fixtureLibrary('sample') as string | null },
+  ...(['sample', 'art-archive'] as const).map((name) => ({ name, lib: privateLibrary(name) })),
+];
 
-describe('byte-exact round trip of the real libraries (read-only)', () => {
+describe('byte-exact round trip of Eagle-written libraries (read-only)', () => {
   it.for(eagleWritten)(
     '$name: every JSON file parses and serializes to the identical bytes',
     async ({ lib }, { skip }) => {
