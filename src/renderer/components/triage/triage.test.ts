@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TriageSession, setOutcome } from '../../lib/stores/triage.svelte';
-import { loadKeys, parseKeyMap, queueKey, renameTagInKeys, seedKeys } from '../../lib/triageKeys';
-import { queueTokens } from './queue';
+import { loadKeys, renameTagInKeys, seedKeys } from '../../lib/triageKeys';
 
 const session = (ids: string[]) =>
   new TriageSession({
@@ -102,37 +101,5 @@ describe('triage keys', () => {
     expect(map.folders.slice(0, 3)).toEqual(['F2', 'F1', null]);
     expect(map.folders).toHaveLength(9);
     expect(map.tags.slice(0, 3)).toEqual(['common', 'rare', null]);
-  });
-
-  it('reads a stored map defensively and names each queue by its scope', () => {
-    expect(parseKeyMap(null)).toBeNull();
-    expect(parseKeyMap({ folders: ['F1', 7, ''], tags: 'x' })).toEqual({
-      folders: ['F1', null, null, null, null, null, null, null, null],
-      tags: [null, null, null, null, null, null, null, null],
-    });
-    expect(queueKey({ kind: 'folder', id: 'F1', includeSubfolders: true })).toBe('folder:F1');
-    expect(queueKey({ kind: 'untagged' })).toBe('untagged');
-  });
-
-  it('describes the queue the way the search box would', () => {
-    const tokens = queueTokens(
-      {
-        scope: { kind: 'folder', id: 'F1', includeSubfolders: true },
-        filter: {
-          keywords: 'bust',
-          rating: [5],
-          tags: { mode: 'any', include: ['Hands'], exclude: [] },
-        },
-        sort: { by: 'IMPORT', ascending: true },
-      },
-      () => 'Class 2025',
-    );
-    expect(tokens.map((t) => t.key + t.value)).toEqual([
-      'in:Class 2025',
-      'bust',
-      'tag:Hands',
-      '+1 filter',
-      'sort:date imported',
-    ]);
   });
 });

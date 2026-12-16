@@ -2,7 +2,7 @@
 // matches what the service will do:
 //   *    original name        %N   running number from `start`, zero-padded to the width of the last one
 //   %D   YYYYMMDD of date added   %DD  YYYY-MM-DD   %DDD  YYYY-MM-DD HH.mm.ss   %T  tags joined by ", "
-// Find/replace (optionally a regex) runs after the template. Dates use local time, like Eagle's UI.
+// Find/replace (optionally a regex) runs after the template. Dates use local time.
 
 export interface RenameSource {
   name: string;
@@ -11,7 +11,7 @@ export interface RenameSource {
   importedAt: number;
 }
 
-export interface RenameOpts {
+interface RenameOpts {
   /** How many items the whole batch has, when `items` is only a preview of the first few (for %N padding). */
   total?: number;
   start?: number;

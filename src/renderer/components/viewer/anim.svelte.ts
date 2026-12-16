@@ -16,7 +16,7 @@ export function frameMs(durationMicros: number | null | undefined): number {
 }
 
 /** Wraps a frame number into 0..count-1 (also for negative steps). */
-export function wrapFrame(i: number, count: number): number {
+function wrapFrame(i: number, count: number): number {
   return count > 0 ? ((i % count) + count) % count : 0;
 }
 
@@ -27,7 +27,7 @@ export function animMime(ext: string): string | null {
 
 const HEAD_BYTES = 64 * 1024;
 
-export type AnimGuess = 'yes' | 'no' | 'unknown';
+type AnimGuess = 'yes' | 'no' | 'unknown';
 
 /**
  * From the start of a file: is it animated? WebP says so in its VP8X header (flag 0x02). A GIF is

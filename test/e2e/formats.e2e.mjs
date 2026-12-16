@@ -3,10 +3,10 @@
 // Electron's own PDF viewer. Thumbnails of all of them load in the grid.
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe } from 'node:test';
-import { artLibrary, launch, sleep, until, withShots } from './lib/harness.mjs';
+import { NEEDS_BIG_LIBRARY, artLibrary, launch, sleep, until, withShots } from './lib/harness.mjs';
 import { tile, tileIds } from './lib/ui.mjs';
 
-describe('formats', () => {
+describe('formats', { skip: NEEDS_BIG_LIBRARY }, () => {
   let ctx;
   const it = withShots(() => ctx);
 

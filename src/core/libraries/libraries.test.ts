@@ -1,13 +1,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import {
-  protectedWritesAllowed,
-  setAllowProtectedWrites,
-  setWritableRoots,
-  writableRoots,
-} from '../safety/writeGuard';
-import { discoverLibraries, winePathToLinux } from './discovery';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { discoverLibraries } from './discovery';
+import { winePathToLinux } from './wine';
 import { createKnownStore } from './known';
 import { DEFAULT_SETTINGS, createSettingsStore } from './settings';
 
@@ -19,10 +14,6 @@ beforeAll(() => {
   dir = mkdtempSync(join(base, 'libraries-'));
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-afterEach(() => {
-  setWritableRoots([]);
-  setAllowProtectedWrites(false);
-});
 
 function fakeLibrary(path: string): void {
   mkdirSync(join(path, 'images'), { recursive: true });
@@ -57,112 +48,77 @@ describe('settings', () => {
     expect(s).toEqual({ ...DEFAULT_SETTINGS, theme: 'light', mcpPort: 41999 });
   });
 
-  it('a settings.json from an older build (auto-repair switch) loads, and the next save drops it', async () => {
+  it('a settings.json from an older build (the removed editing switches) loads, and the next save drops them', async () => {
     const cfg = join(dir, 'settings-old');
     mkdirSync(cfg, { recursive: true });
-    writeFileSync(
-      join(cfg, 'settings.json'),
-      JSON.stringify({ theme: 'light', autoHealStaleOverwrites: true }),
-    );
+    const old = { writableRoots: ['/x'], allowProtectedWrites: true, windowsNameMaxChars: 90 };
+    writeFileSync(join(cfg, 'settings.json'), JSON.stringify({ theme: 'light', ...old }));
     const store = createSettingsStore(cfg);
     expect(await store.load()).toEqual({ ...DEFAULT_SETTINGS, theme: 'light' });
     await store.update({ thumbSize: 200 });
-    expect(readFileSync(join(cfg, 'settings.json'), 'utf8')).not.toContain('autoHeal');
+    const saved = JSON.parse(readFileSync(join(cfg, 'settings.json'), 'utf8'));
+    expect(Object.keys(saved)).not.toContain('writableRoots');
+    expect(saved).toEqual({ ...DEFAULT_SETTINGS, theme: 'light', thumbSize: 200 });
   });
 
-  it('writes atomically, rejects bad values from the UI, and pushes writable roots into the write guard', async () => {
-    const cfg = join(dir, 'settings-b');
-    const store = createSettingsStore(cfg);
+  it('rejects bad values from the UI and clamps numbers', async () => {
+    const store = createSettingsStore(join(dir, 'settings-b'));
     await store.load();
     await expect(store.update({ theme: 'purple' as never })).rejects.toThrow(/theme/);
-    await expect(store.update({ writableRoots: ['relative/path'] })).rejects.toThrow(
-      /writableRoots/,
-    );
-
-    const root = join(dir, 'allowed');
-    const next = await store.update({ writableRoots: [root, root], thumbSize: 5000 });
-    expect(next.writableRoots).toEqual([root]);
-    expect(next.thumbSize).toBe(1000);
-    expect(writableRoots()).toContain(resolve(root));
-    expect(JSON.parse(readFileSync(join(cfg, 'settings.json'), 'utf8')).writableRoots).toEqual([
-      root,
-    ]);
-
-    // A fresh store sees what was saved, and loading also arms the guard.
-    setWritableRoots([]);
-    const again = createSettingsStore(cfg);
-    await again.load();
-    expect(again.get().writableRoots).toEqual([root]);
-    expect(writableRoots()).toContain(resolve(root));
+    expect((await store.update({ thumbSize: 5000 })).thumbSize).toBe(1000);
   });
+});
 
-  it('the Dropbox and drives switch saves, reloads, and arms the write guard both ways', async () => {
-    const cfg = join(dir, 'settings-protected');
-    const store = createSettingsStore(cfg);
-    expect((await store.load()).allowProtectedWrites).toBe(false);
-    expect(protectedWritesAllowed()).toBe(false);
-    await expect(store.update({ allowProtectedWrites: 'yes' as never })).rejects.toThrow(
-      /allowProtectedWrites/,
-    );
-
-    await store.update({ allowProtectedWrites: true });
-    expect(protectedWritesAllowed()).toBe(true);
-    expect(JSON.parse(readFileSync(join(cfg, 'settings.json'), 'utf8')).allowProtectedWrites).toBe(
-      true,
-    );
-    setAllowProtectedWrites(false); // as a fresh start of the app would be
-    const again = createSettingsStore(cfg);
-    expect((await again.load()).allowProtectedWrites).toBe(true);
-    expect(protectedWritesAllowed()).toBe(true);
-
-    await again.update({ allowProtectedWrites: false });
-    expect(protectedWritesAllowed()).toBe(false);
+describe('the read-only tick', () => {
+  it('is remembered per library in the known list', async () => {
+    const cfg = join(dir, 'cfg-ro');
+    const discovery = { home: join(dir, 'none') };
+    const a = join(dir, 'ro', 'A.library');
+    const b = join(dir, 'ro', 'B.library');
+    const known = createKnownStore({ configDir: cfg, discovery });
+    expect(await known.add(a, 'user')).toMatchObject({ readOnly: false });
+    await known.add(b, 'user');
+    await known.setOptions(a, { readOnly: true });
+    const reread = createKnownStore({ configDir: cfg, discovery });
+    expect(await reread.find(a)).toMatchObject({ readOnly: true });
+    expect(await reread.find(b)).toMatchObject({ readOnly: false });
   });
 });
 
 describe('discovery and the known list', () => {
-  it('reads Eagle Settings (Z: only) and ~/Dropbox, and marks shared libraries', async () => {
+  it("finds libraries in a Wine Eagle's Settings (Z: only), Dropbox's own folder, and home one level deep", async () => {
     const home = join(dir, 'home-a');
-    const wineLib = join(home, 'Dropbox', 'Course Library', 'Course Library.library');
-    const looseLib = join(home, 'Dropbox', 'Loose.library');
+    const farLib = join(home, 'Work', 'Old', 'Projects', 'Far.library'); // only Eagle knows it
+    const courseLib = join(home, 'Dropbox', 'Course', 'Course.library'); // only via info.json
+    const looseLib = join(home, 'Loose.library');
     const localLib = join(home, 'Art', 'Mine.library');
-    for (const p of [wineLib, looseLib, localLib]) fakeLibrary(p);
-    const settings = join(home, 'Settings');
+    const hiddenLib = join(home, '.cache', 'Hidden.library');
+    for (const p of [farLib, courseLib, looseLib, localLib, hiddenLib]) fakeLibrary(p);
+    writeFileSync(join(home, 'Dropbox', '.dropbox'), '{}');
+    mkdirSync(join(home, '.dropbox'));
+    const info = { personal: { path: join(home, 'Dropbox') } };
+    writeFileSync(join(home, '.dropbox', 'info.json'), JSON.stringify(info));
+    const eagle = join(home, '.var/app/com.usebottles.bottles/data/bottles/bottles/Art');
+    const roaming = join(eagle, 'drive_c/users/sam/AppData/Roaming/Eagle');
+    mkdirSync(roaming, { recursive: true });
     writeFileSync(
-      settings,
+      join(roaming, 'Settings'),
       JSON.stringify({
         rootDir: toWine(localLib),
-        libraryHistory: [
-          toWine(wineLib),
-          'C:\\Users\\user\\Documents\\Windows.library',
-          toWine(localLib),
-        ],
+        libraryHistory: [toWine(farLib), 'C:\\Users\\sam\\Documents\\Windows.library'],
       }),
     );
 
-    const found = await discoverLibraries({ home, settingsFiles: [settings] });
-    expect(found.map((f) => f.path).sort()).toEqual([localLib, looseLib, wineLib].sort());
+    const found = await discoverLibraries({ home });
+    expect(found.map((f) => f.path).sort()).toEqual([farLib, courseLib, looseLib, localLib].sort());
     expect(found.find((f) => f.path === localLib)?.source).toBe('eagle-settings');
 
-    const known = createKnownStore({
-      configDir: join(dir, 'cfg-a'),
-      home,
-      discovery: { settingsFiles: [settings] },
-    });
+    const known = createKnownStore({ configDir: join(dir, 'cfg-a'), home });
     const list = await known.list();
-    expect(list).toHaveLength(3);
+    expect(list).toHaveLength(4);
     const byName = Object.fromEntries(list.map((k) => [k.name, k]));
-    expect(byName['Course Library']).toMatchObject({
-      shared: true,
-      partnerName: null,
-      exists: true,
-    });
-    expect(byName['Loose']).toMatchObject({ shared: true, partnerName: null });
-    expect(byName['Mine']).toMatchObject({
-      shared: false,
-      partnerName: null,
-      source: 'eagle-settings',
-    });
+    expect(byName['Course']).toMatchObject({ shared: true, exists: true });
+    expect(byName['Mine']).toMatchObject({ shared: false, source: 'eagle-settings' });
   });
 
   it('sorts by last opened then name, forgets, and does not rediscover a non-empty list', async () => {
@@ -172,7 +128,7 @@ describe('discovery and the known list', () => {
     const known = createKnownStore({
       configDir: join(dir, 'cfg-b'),
       home,
-      discovery: { settingsFiles: [], dropboxDir: join(home, 'none') },
+      discovery: { home: join(home, 'none') },
     });
     for (const p of [a, b, c]) await known.add(p, 'user');
     expect((await known.list()).map((k) => k.name)).toEqual(['Alpha', 'Bravo', 'Charlie']);
@@ -188,7 +144,7 @@ describe('discovery and the known list', () => {
     const reread = createKnownStore({
       configDir: join(dir, 'cfg-b'),
       home,
-      discovery: { settingsFiles: [], dropboxDir: join(home, 'none') },
+      discovery: { home: join(home, 'none') },
     });
     const list = await reread.list();
     expect(list.map((k) => k.name)).toEqual(['Charlie', 'Alpha']);
@@ -210,7 +166,7 @@ describe('discovery and the known list', () => {
     const known = createKnownStore({
       configDir: join(dir, 'cfg-d'),
       home,
-      discovery: { settingsFiles: [], dropboxDir: join(home, 'none') },
+      discovery: { home: join(home, 'none') },
     });
     expect(await known.add(far, 'user')).toMatchObject({ shared: true, partnerName: null });
     expect(await known.add(near, 'user')).toMatchObject({ shared: false, partnerName: null });
@@ -222,7 +178,7 @@ describe('discovery and the known list', () => {
     const known = createKnownStore({
       configDir: join(dir, 'cfg-c'),
       home,
-      discovery: { settingsFiles: [], dropboxDir: join(home, 'none') },
+      discovery: { home: join(home, 'none') },
     });
     await known.add(gone, 'user');
     expect((await known.list())[0]).toMatchObject({ name: 'Gone', exists: false });

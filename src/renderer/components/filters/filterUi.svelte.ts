@@ -2,7 +2,7 @@
 // toolbar (pipette, funnel), the filter bar (chips, + Filter) and the command palette.
 import type { DateField, PopoverKind } from './chips';
 
-export interface OpenPopover {
+interface OpenPopover {
   kind: PopoverKind;
   field?: DateField;
   /** Viewport position of the popover's top-left corner (clamped by the popover itself). */
@@ -28,7 +28,7 @@ export const POPOVER_WIDTH: Record<PopoverKind, number> = {
 
 class FilterUi {
   open = $state<OpenPopover | null>(null);
-  /** "Keep filter when changing folders". Session only, like Eagle's lock. */
+  /** "Keep filter when changing folders". Session only. */
   lock = $state(false);
   /** Elements popovers and the + Filter menu hang from. Set by the toolbar and the filter bar. */
   toolbarAnchor = $state.raw<HTMLElement | null>(null);

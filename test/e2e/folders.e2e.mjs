@@ -1,6 +1,6 @@
 // Folders in the real app, checked in the library's root metadata.json: create, subfolder, rename,
 // color, auto-tags, drag items onto a folder (add, and Shift = move), manual order by dragging in a
-// folder, move/reorder folders (drag and Ctrl+] / Ctrl+[ as in Eagle), delete with Undo.
+// folder, move/reorder folders (drag and Ctrl+] / Ctrl+[), delete with Undo.
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -192,7 +192,7 @@ describe('folders', () => {
     const before = names();
     await folderRow(win, 'Landscapes').click();
     await win.locator('.list[aria-label="Folders"]').focus();
-    // Eagle's keys: Ctrl+] moves a folder up, Ctrl+[ down.
+    // Ctrl+] moves a folder up, Ctrl+[ down.
     await win.keyboard.press('Control+]');
     await until(() => {
       const n = names();

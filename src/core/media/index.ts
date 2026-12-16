@@ -14,7 +14,7 @@ import { previewOf } from './preview';
 import { probeFile } from './probe';
 import { eagleThumbnail, videoFrameWebp } from './thumbnail';
 
-export interface MediaServiceOptions {
+interface MediaServiceOptions {
   cacheDir: string;
   /** Subprocesses running at once (default 6). */
   concurrency?: number;
@@ -54,14 +54,3 @@ export function createMediaService(opts: MediaServiceOptions): BoogieMediaServic
 }
 
 export type { EagleThumbResult, ProbeResult };
-export { mmcqPalette } from './palette/mmcq';
-export { sniffExt, sniffHeader } from './sniff';
-export {
-  isBrowserViewable,
-  eagleCanPreview,
-  canRenderLocally,
-  AUDIO_SIZE,
-  FONT_SIZE,
-} from './formats';
-export { decideNoThumbnail, thumbnailDims } from './thumbnail';
-export { dhashFromGray } from './hash';

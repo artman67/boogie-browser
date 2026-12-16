@@ -17,9 +17,13 @@ export const itemIds = z
     `At most ${MAX_ITEMS_PER_APPLY} item ids per call. Split the job into batches.`,
   );
 
-/** What it means is in each tool's description ("Two steps: ..."). */
-export const planId = z.string().optional();
-export const dryRun = z.boolean().optional().describe('Preview only.');
+/**
+ * runWrite can answer any write with a plan, so every write tool takes the plan_id that applies
+ * it: changing tools spread planIdField (they always plan first), additive ones planFields.
+ * dry_run only exists bundled with plan_id, so no tool can hand out a plan it can't apply.
+ */
+export const planIdField = { plan_id: z.string().optional() };
+export const planFields = { dry_run: z.boolean().optional(), ...planIdField };
 
 export const tagList = z.array(z.string().trim().min(1).max(100)).min(1).max(50);
 

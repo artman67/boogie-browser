@@ -3,8 +3,8 @@
 //           stat'ing 85k files takes minutes there, not seconds);
 //   shared  synced with a partner through Dropbox: conflicted copies appear, and a partner's edit
 //           can land without its mtime.json raise (Dropbox has no order);
-//   readOnly  Boogie doesn't write it while open (a protected place like Master on its drive,
-//           or opened read-only): only an outside program can change it.
+//   readOnly  Boogie doesn't write it while open (the user set it read-only, Eagle has it open,
+//           or the folder can't be written): only an outside program can change it.
 // From it, the pass after every open (external.ts startVerify) runs:
 //   conflicted-copy scan of every item folder: shared libraries only (nothing else makes them);
 //   stat pass (re-read items whose metadata.json changed without mtime.json saying so): every
@@ -16,13 +16,13 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Session } from './types';
 
-export interface StorageProfile {
+interface StorageProfile {
   slow: boolean;
   shared: boolean;
   readOnly: boolean;
 }
 
-export interface VerifyPlan {
+interface VerifyPlan {
   statPass: boolean;
   conflictScan: boolean;
   /** Call when the stat pass finished (not stopped): the next opens can skip it while nothing changes. */
@@ -34,7 +34,7 @@ const STAT_PASS_AT_LEAST_EVERY_MS = 24 * 3600_000;
 const NETWORK_FS =
   /^(nfs4?|cifs|smb3?|smbfs|9p|afs|ceph|glusterfs|davfs|fuse\.(sshfs|rclone|s3fs|davfs2?))$/;
 
-export async function storageProfile(s: Session): Promise<StorageProfile> {
+async function storageProfile(s: Session): Promise<StorageProfile> {
   return {
     slow: await isSlowStorage(s.ref.path),
     shared: s.shared,

@@ -111,7 +111,7 @@ export async function moveFolder(
 /** Eagle's "Sort by name": lowercased names, numbers in number order ("2" before "10"). */
 const byName = new Intl.Collator('en', { numeric: true });
 
-/** Sort one level of the tree A to Z (a folder's subfolders, or the top level), like Eagle. */
+/** Sort one level of the tree A to Z (a folder's subfolders, or the top level). */
 export async function sortFolders(
   s: Session,
   actor: Actor,

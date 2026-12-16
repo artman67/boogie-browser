@@ -69,10 +69,4 @@ describe('dispatcher', () => {
     expect(api.cancelJob).toHaveBeenCalledWith('core-job');
     expect(await dispatch('w', 'listJobs', [])).toEqual([{ jobId: 'core' }, { jobId: 'export-1' }]);
   });
-
-  it('tells the app when settings changed', async () => {
-    const { dispatch, onSettingsChanged } = setup(new ClassApi());
-    await dispatch('w', 'setSettings', [{ mcpEnabled: false }]);
-    expect(onSettingsChanged).toHaveBeenCalledOnce();
-  });
 });

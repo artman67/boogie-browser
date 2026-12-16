@@ -8,7 +8,7 @@ import { extname } from 'node:path';
 /** Enough for every signature, and for `<svg` after an XML prolog. */
 const HEADER_BYTES = 512;
 
-export async function readHeader(path: string): Promise<Buffer> {
+async function readHeader(path: string): Promise<Buffer> {
   const fh = await open(path, 'r');
   try {
     const buf = Buffer.alloc(HEADER_BYTES);
@@ -29,7 +29,7 @@ const u32le = (h: Uint8Array, o: number) =>
   ((h[o + 3] << 24) | (h[o + 2] << 16) | (h[o + 1] << 8) | h[o]) >>> 0;
 
 /** The brands of an ISO-BMFF `ftyp` box (major first), or null if this isn't one. */
-export function ftypBrands(h: Uint8Array): string[] | null {
+function ftypBrands(h: Uint8Array): string[] | null {
   if (h.length < 12 || ascii(h, 4, 4) !== 'ftyp') return null;
   const boxEnd = Math.min(Math.max(u32be(h, 0), 16), h.length);
   const brands = [ascii(h, 8, 4)];
@@ -146,7 +146,7 @@ export function headerSaysAnimated(h: Uint8Array): boolean {
   return ftypBrands(h)?.includes('avis') ?? false;
 }
 
-// Eagle lets the content win over the file's own extension for these types only (its getExt).
+// Eagle lets the content win over the file's own extension for these types only.
 // Everything else keeps its declared ext: a .procreate, .potx or
 // .usdz is a zip inside, a .dng or .tif may be anything TIFF-like, a .ps is PostScript, a .psdt
 // is a PSD, and Eagle stores them all under their own names.
@@ -158,11 +158,11 @@ const CONTENT_WINS = new Set(['jpg', 'png', 'gif', 'webp', 'heic', 'bmp', 'avif'
  * the seven types above. A JPEG named `.jfif` stays `jfif`. A file with no ext at all (our temp
  * downloads) is named by its content.
  */
-export function resolveExt(header: Uint8Array, declared: string): string {
+function resolveExt(header: Uint8Array, declared: string): string {
   const own = declared.replace(/^\./, '').toLowerCase();
   let found = sniffHeader(header);
   if (!own) return found ?? '';
-  if (found === 'heif') found = 'heic'; // Eagle's sniffer calls every HEIF image heic
+  if (found === 'heif') found = 'heic'; // Eagle stores every HEIF image as heic
   if (!found || !CONTENT_WINS.has(found)) return own;
   return found === 'jpg' && own === 'jfif' ? 'jfif' : found;
 }
@@ -171,9 +171,4 @@ export function resolveExt(header: Uint8Array, declared: string): string {
 export async function sniffFile(path: string): Promise<{ ext: string; header: Buffer }> {
   const header = await readHeader(path);
   return { ext: resolveExt(header, extname(path)), header };
-}
-
-/** Eagle's ext name for a file, from content (see `resolveExt`). */
-export async function sniffExt(path: string): Promise<string> {
-  return (await sniffFile(path)).ext;
 }

@@ -90,7 +90,7 @@ class LibraryStore {
     this.settings = settings;
     view.applySettings(settings); // before the first query, so nothing lays out at the defaults
     this.status = status;
-    // Like Eagle, start in the library that was open last time (the list is most recent first).
+    // Start in the library that was open last time (the list is most recent first).
     // If it can't open now, the Libraries dialog shows instead.
     const last = state ? null : known.find((k) => k.exists && k.lastOpenedAt);
     const first = last ? await api.openLibrary(last.path).catch(() => null) : state;

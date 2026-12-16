@@ -17,7 +17,7 @@ export interface GroupChange {
   after: string | null;
 }
 
-export interface GroupData {
+interface GroupData {
   id: string;
   label: string;
   changes: GroupChange[];

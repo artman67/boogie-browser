@@ -12,7 +12,6 @@ import type { CoreService } from './host';
 import * as items from './itemOps';
 import { queryWithLooks } from './looksQuery';
 import { keepTheirs } from './partner';
-import { applyRootConflict, planRootConflict } from './rootConflict';
 import * as filters from './savedFilters';
 import * as tags from './tagOps';
 import { buildLibraryState } from './state';
@@ -21,9 +20,6 @@ import * as undoOps from './undo';
 
 /** The actor for everything the UI does. */
 export const USER: Actor = { kind: 'user', name: 'You' };
-
-/** Where Boogie may write. Only the UI's own actor changes these (see setSettings). */
-const SAFETY_SETTINGS = ['writableRoots', 'allowProtectedWrites'] as const;
 
 /**
  * Every method is an own property (the IPC layer only calls own functions of `api`). Library
@@ -44,7 +40,13 @@ export function makeApi(svc: CoreService, actor: Actor, libraryId?: string): Cor
     createLibrary: (parentDir, name) => svc.createLibrary(parentDir, name),
     addLibrary: (path) => svc.addLibrary(path),
     forgetLibrary: (path) => svc.forgetLibrary(path),
-    setLibraryOptions: (path, opts) => svc.setLibraryOptions(path, opts),
+    // The read-only tick is the user's own brake: agents and the browser extension never move it.
+    // The extension acts as a 'user' too (its saves are yours), so this checks for the UI itself.
+    setLibraryOptions: async (path, opts) => {
+      if (actor !== USER && opts.readOnly !== undefined)
+        throw new Error('Only you can make a library read-only or editable, in Libraries.');
+      return svc.setLibraryOptions(path, opts);
+    },
     getLibraryState: async () => {
       if (!libraryId) return svc.getLibraryState();
       const s = svc.sessionById(libraryId);
@@ -122,17 +124,10 @@ export function makeApi(svc: CoreService, actor: Actor, libraryId?: string): Cor
     cancelJob: async (jobId) => svc.jobs.cancel(jobId),
     getStatus: () => svc.getStatus(),
     getSettings: async () => svc.getSettings(),
-    // Where Boogie may write is the safety switch: agents and the browser extension never move it.
-    // The extension acts as a 'user' too (its saves are yours), so this checks for the UI itself.
-    setSettings: async (patch) => {
-      if (actor !== USER && SAFETY_SETTINGS.some((k) => patch[k] !== undefined)) {
-        throw new Error('Only you can choose where Boogie may edit. Change it in Settings.');
-      }
-      return svc.setSettings(patch);
-    },
+    setSettings: async (patch) => svc.setSettings(patch),
     refresh: (opts) => svc.refresh(opts),
 
-    // ── Round 4 ──
+    // ── Starred tags, saved filters, conflicts, other libraries, agents ──
     setTagStarred: async (names, starred) => setTagStarred(S(), actor, names, starred),
     saveFilter: async (name, filter) => filters.saveFilter(S(), actor, name, filter),
     updateSavedFilter: async (index, expectName, patch, expectKey) =>
@@ -142,9 +137,6 @@ export function makeApi(svc: CoreService, actor: Actor, libraryId?: string): Cor
     moveSavedFilter: async (from, to, expectName, expectKey) =>
       filters.moveSavedFilter(S(), actor, from, to, expectName, expectKey),
     sortFolders: async (parentId) => folders.sortFolders(S(), actor, parentId),
-    planRootConflict: async (relPath) => planRootConflict(S(), relPath),
-    applyRootConflict: async (relPath, pickedIds) =>
-      applyRootConflict(S(), actor, relPath, pickedIds),
     resolveConflict: async (relPath, takeCopy) => resolveConflict(S(), actor, relPath, takeCopy),
     copyToLibrary: async (ids, targetPath, opts) =>
       copyToLibrary(S(), actor, ids, targetPath, opts),

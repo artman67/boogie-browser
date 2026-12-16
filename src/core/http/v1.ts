@@ -273,7 +273,7 @@ export function v1Routes(ctx: Ctx): RouteTable {
     const file = str(r.args.thumbnailPath);
     await requireItem(api, id);
     if (!file) throw new HttpError(400, MISSING);
-    await checkFile(r, file);
+    await checkFile(ctx, r, file);
     await writer(ctx, r).setCustomThumbnail(id!, file);
     return true;
   };
@@ -283,7 +283,7 @@ export function v1Routes(ctx: Ctx): RouteTable {
     const url = str(r.args.url);
     if (!url) throw new HttpError(400, MISSING);
     const folders = await pickFolders(ctx, r.args);
-    await startAdd(ctx, r, [await urlEntry(r, url, readSpec(r.args), folders)]);
+    await startAdd(ctx, r, [await urlEntry(ctx, r, url, readSpec(r.args), folders)]);
   };
 
   const addFromURLs = async (r: Req) => {
@@ -296,7 +296,7 @@ export function v1Routes(ctx: Ctx): RouteTable {
       const o = (it && typeof it === 'object' ? it : {}) as Args;
       const url = str(o.url);
       if (!url) throw new HttpError(400, MISSING);
-      entries.push(await urlEntry(r, url, readSpec(o), folders));
+      entries.push(await urlEntry(ctx, r, url, readSpec(o), folders));
     }
     await startAdd(ctx, r, entries);
   };
@@ -304,7 +304,7 @@ export function v1Routes(ctx: Ctx): RouteTable {
   const addFromPath = async (r: Req) => {
     const path = str(r.args.path);
     if (!path) throw new HttpError(400, MISSING);
-    const entry = await pathEntry(r, path, readSpec(r.args), await pickFolders(ctx, r.args));
+    const entry = await pathEntry(ctx, r, path, readSpec(r.args), await pickFolders(ctx, r.args));
     return (await settle(ctx, await startAdd(ctx, r, [entry])))?.[0] ?? null;
   };
 
@@ -325,7 +325,7 @@ export function v1Routes(ctx: Ctx): RouteTable {
     tooMany(rows.length);
     const folders = await pickFolders(ctx, a);
     const entries: ImportEntry[] = [];
-    for (const row of rows) entries.push(await pathEntry(r, row.path, row.spec, folders));
+    for (const row of rows) entries.push(await pathEntry(ctx, r, row.path, row.spec, folders));
     const ids = await settle(ctx, await startAdd(ctx, r, entries));
     return ids ?? rows.map(() => null);
   };

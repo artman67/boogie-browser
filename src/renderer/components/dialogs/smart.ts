@@ -3,38 +3,46 @@
 // A rule made in Eagle that this editor doesn't fully understand (a property it has no control
 // for, a method it doesn't offer, a value it would flag) is kept exactly as it was and shown as
 // such, never refused: the partner's smart folders must survive being renamed here.
+import { ruleFor, SMART_RULES, type RuleKind } from '../../../shared/smartRules';
 import type { SmartCondition, SmartRule } from '../../../shared/types';
 import { quoted } from '../../lib/format';
-
-export type Kind =
-  'string' | 'numeric' | 'date' | 'tags' | 'folders' | 'type' | 'rating' | 'shape' | 'color';
 
 export interface Property {
   id: string;
   label: string;
-  kind: Kind;
+  kind: RuleKind;
 }
 
-export const PROPERTIES: Property[] = [
-  { id: 'name', label: 'Name', kind: 'string' },
-  { id: 'folderName', label: 'Folder name', kind: 'string' },
-  { id: 'url', label: 'Website link', kind: 'string' },
-  { id: 'annotation', label: 'Note', kind: 'string' },
-  { id: 'comments', label: 'Comments', kind: 'string' },
-  { id: 'tags', label: 'Tags', kind: 'tags' },
-  { id: 'folders', label: 'Folders', kind: 'folders' },
-  { id: 'rating', label: 'Rating', kind: 'rating' },
-  { id: 'type', label: 'Type', kind: 'type' },
-  { id: 'shape', label: 'Shape', kind: 'shape' },
-  { id: 'color', label: 'Color', kind: 'color' },
-  { id: 'width', label: 'Width', kind: 'numeric' },
-  { id: 'height', label: 'Height', kind: 'numeric' },
-  { id: 'fileSize', label: 'File size', kind: 'numeric' },
-  { id: 'duration', label: 'Video duration', kind: 'numeric' },
-  { id: 'createTime', label: 'Date added', kind: 'date' },
-  { id: 'mtime', label: 'Date modified', kind: 'date' },
-  { id: 'btime', label: 'Date created', kind: 'date' },
-];
+/**
+ * The properties this editor offers, in its order, with their words. Eagle's others (camera
+ * data, BPM, fonts) have no controls here, so rules using them are kept as they are.
+ */
+const LABELS: Record<string, string> = {
+  name: 'Name',
+  folderName: 'Folder name',
+  url: 'Website link',
+  annotation: 'Note',
+  comments: 'Comments',
+  tags: 'Tags',
+  folders: 'Folders',
+  rating: 'Rating',
+  type: 'Type',
+  shape: 'Shape',
+  color: 'Color',
+  width: 'Width',
+  height: 'Height',
+  fileSize: 'File size',
+  duration: 'Video duration',
+  createTime: 'Date added',
+  mtime: 'Date modified',
+  btime: 'Date created',
+};
+
+export const PROPERTIES: Property[] = Object.entries(LABELS).map(([id, label]) => ({
+  id,
+  label,
+  kind: SMART_RULES[id].kind,
+}));
 
 const BY_ID = new Map(PROPERTIES.map((p) => [p.id, p]));
 export const propertyOf = (id: string): Property | undefined => BY_ID.get(id);
@@ -44,85 +52,68 @@ export interface Method {
   label: string;
 }
 
-const STRING_METHODS: Method[] = [
-  { id: 'contain', label: 'contains' },
-  { id: 'uncontain', label: 'doesn’t contain' },
-  { id: 'equal', label: 'is' },
-  { id: 'startWith', label: 'starts with' },
-  { id: 'endWith', label: 'ends with' },
-  { id: 'empty', label: 'is empty' },
-  { id: 'not-empty', label: 'is not empty' },
-  { id: 'regex', label: 'matches the pattern' },
-];
-const NUMERIC_METHODS: Method[] = [
-  { id: '>', label: 'is more than' },
-  { id: '>=', label: 'is at least' },
-  { id: '=', label: 'is exactly' },
-  { id: '<', label: 'is less than' },
-  { id: '<=', label: 'is at most' },
-  { id: 'between', label: 'is between' },
-];
-const DATE_METHODS: Method[] = [
-  { id: 'before', label: 'is on or before' },
-  { id: 'after', label: 'is on or after' },
-  { id: 'on', label: 'is on' },
-  { id: 'between', label: 'is between' },
-  { id: 'within', label: 'is within the last' },
-];
-const SET_METHODS = (empty: string, notEmpty: string): Method[] => [
-  { id: 'union', label: 'has any of' },
-  { id: 'intersection', label: 'has all of' },
-  { id: 'equal', label: 'has exactly' },
-  { id: 'identity', label: 'has none of' },
-  { id: 'empty', label: empty },
-  { id: 'not-empty', label: notEmpty },
-];
-const IS_METHODS: Method[] = [
-  { id: 'equal', label: 'is' },
-  { id: 'unequal', label: 'is not' },
-];
-/** Eagle's rating `contain` is a substring test on the star count: "345" means 3, 4 or 5 stars. */
-const RATING_METHODS: Method[] = [...IS_METHODS, { id: 'contain', label: 'is one of' }];
+const SET_WORDS = {
+  union: 'has any of',
+  intersection: 'has all of',
+  equal: 'has exactly',
+  identity: 'has none of',
+};
+const IS_WORDS = { equal: 'is', unequal: 'is not' };
+
+/** The words for each method, by kind (the same method reads differently for tags and text). */
+const METHOD_WORDS: Record<RuleKind, Record<string, string>> = {
+  string: {
+    contain: 'contains',
+    uncontain: 'doesn’t contain',
+    startWith: 'starts with',
+    endWith: 'ends with',
+    equal: 'is',
+    empty: 'is empty',
+    'not-empty': 'is not empty',
+    regex: 'matches the pattern',
+  },
+  numeric: {
+    '>': 'is more than',
+    '>=': 'is at least',
+    '=': 'is exactly',
+    '<': 'is less than',
+    '<=': 'is at most',
+    between: 'is between',
+  },
+  date: {
+    before: 'is on or before',
+    after: 'is on or after',
+    between: 'is between',
+    on: 'is on',
+    within: 'is within the last',
+  },
+  tags: { ...SET_WORDS, empty: 'has no tags', 'not-empty': 'has tags' },
+  folders: { ...SET_WORDS, empty: 'is in no folder', 'not-empty': 'is in a folder' },
+  type: IS_WORDS,
+  shape: IS_WORDS,
+  // Eagle's rating `contain` is a substring test on the star count: "345" means 3, 4 or 5 stars.
+  rating: { ...IS_WORDS, contain: 'is one of' },
+  color: { similar: 'is similar to', accuracy: 'is almost the same as', grayscale: 'is grayscale' },
+  font: { activate: 'is installed', deactivate: 'is not installed' },
+};
 
 export function methodsFor(property: string): Method[] {
-  switch (propertyOf(property)?.kind) {
-    case 'string':
-      return property === 'comments'
-        ? STRING_METHODS.filter((m) => m.id !== 'uncontain')
-        : STRING_METHODS;
-    case 'numeric':
-      return NUMERIC_METHODS;
-    case 'date':
-      return DATE_METHODS;
-    case 'tags':
-      return SET_METHODS('has no tags', 'has tags');
-    case 'folders':
-      return SET_METHODS('is in no folder', 'is in a folder');
-    case 'rating':
-      return RATING_METHODS;
-    case 'type':
-    case 'shape':
-      return IS_METHODS;
-    case 'color':
-      return [
-        { id: 'similar', label: 'is similar to' },
-        { id: 'accuracy', label: 'is almost the same as' },
-        { id: 'grayscale', label: 'is grayscale' },
-      ];
-    default:
-      return [];
-  }
+  const spec = ruleFor(property);
+  if (!spec) return [];
+  return spec.methods.map((id) => ({ id, label: METHOD_WORDS[spec.kind][id] ?? id }));
 }
 
-export const FILE_SIZE_UNITS = [
-  { id: 'kb', label: 'KB' },
-  { id: 'mb', label: 'MB' },
-];
-export const DURATION_UNITS = [
-  { id: 's', label: 'seconds' },
-  { id: 'm', label: 'minutes' },
-  { id: 'h', label: 'hours' },
-];
+const UNIT_WORDS: Record<string, string> = {
+  kb: 'KB',
+  mb: 'MB',
+  s: 'seconds',
+  m: 'minutes',
+  h: 'hours',
+};
+const unitsOf = (property: string) =>
+  (SMART_RULES[property].units ?? []).map((id) => ({ id, label: UNIT_WORDS[id] }));
+export const FILE_SIZE_UNITS = unitsOf('fileSize');
+export const DURATION_UNITS = unitsOf('duration');
 export const SHAPES = [
   { id: 'landscape', label: 'Landscape' },
   { id: 'portrait', label: 'Portrait' },
@@ -295,6 +286,8 @@ export function ruleProblem(rule: SmartRule): string | null {
     case 'color':
       if (rule.method === 'grayscale') return null;
       return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? null : 'Pick a color.';
+    case 'font':
+      return null;
   }
 }
 
@@ -325,7 +318,7 @@ export function describeRule(rule: SmartRule): string {
 
 // ───────────── the editable model ─────────────
 
-export interface UiRule {
+interface UiRule {
   k: number;
   rule: SmartRule;
   /** Loaded from the file and not fully understood (or not valid by our checks): written back
@@ -380,7 +373,7 @@ function cleanRule(r: SmartRule): SmartRule {
   if (prop?.kind === 'numeric') {
     const [a, b] = nums(r.value);
     out.value = [a ?? 0, r.method === 'between' ? (b ?? 0) : 0];
-    if (r.property !== 'fileSize' && r.property !== 'duration') delete out.unit;
+    if (!ruleFor(r.property)?.units) delete out.unit;
   }
   return out;
 }

@@ -9,7 +9,7 @@ import { DIM, LooksModel, MODEL_BYTES, SIDE, downloadModel, modelDir, modelReady
 import { LooksStore } from './store';
 
 /** What a background pass needs from an open library. */
-export interface LooksSource {
+interface LooksSource {
   libraryId: string;
   index: LibraryIndex;
   lib: EagleLibrary;
@@ -32,7 +32,7 @@ const TEXT_CACHE = 100;
 
 const MB = (bytes: number) => Math.round(bytes / 1e6);
 /** Job labels (the status strip adds the numbers; while downloading they are megabytes). */
-export const DOWNLOADING = 'Downloading picture search';
+const DOWNLOADING = 'Downloading picture search';
 const READING = 'Reading pictures for search';
 
 export class Looks {

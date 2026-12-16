@@ -81,7 +81,7 @@ describe('duplicates', () => {
     await until(() => itemMeta(lib, copy).isDeleted === true, 'the copy in the trash');
     const kept = itemMeta(lib, ORIGINAL);
     assert.ok(kept.tags.includes('from the copy'), `tags ${kept.tags}`);
-    assert.ok(kept.tags.includes('Atelier Gerome'));
+    assert.ok(kept.tags.includes('Atelier Sam'));
     assert.ok(kept.folders.includes(folder), 'folder not merged');
     assert.equal(kept.star, 4);
     assert.match(kept.annotation, /note on the copy/);

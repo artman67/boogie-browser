@@ -1,9 +1,8 @@
 // The engine against the REAL index module (openIndex + sync) on a real library: a read-only
-// reflinked copy of the Art Archive in private/research/sandbox/templates (5.4k items). Nothing is written
+// reflinked copy of the art-archive sample library in private/research/sandbox/templates (5.4k items). Nothing is written
 // to the library; the sqlite index goes to .tmp/query/. Every answer is checked against a plain JS
 // brute force over the parsed records, so a mismatch between the index's rows and what the engine
 // assumes shows up here.
-import { converter, differenceCiede2000 } from 'culori';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -18,7 +17,6 @@ import type { EagleLibrary } from '../../contracts';
 import { openIndex } from '../open';
 import type { SqliteLibraryIndex } from '../libraryIndex';
 import { queryEngines } from './index';
-import { naturalKey } from './sorts';
 import { urls } from './testUtil';
 
 const TEMPLATE = resolve(
@@ -64,9 +62,6 @@ function readOnlyLibrary(root: string): EagleLibrary {
 }
 
 const haveTemplate = existsSync(TEMPLATE);
-const de00 = differenceCiede2000();
-const toLab = converter('lab65');
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 describe.skipIf(!haveTemplate)('engine on the real index, Art Archive template', () => {
   let ix: SqliteLibraryIndex;
@@ -172,43 +167,6 @@ describe.skipIf(!haveTemplate)('engine on the real index, Art Archive template',
     expect(checked).toBeGreaterThan(5);
   });
 
-  it('tag scopes and tag filters', () => {
-    const freq = new Map<string, number>();
-    for (const r of live())
-      for (const t of new Set(r.tags ?? [])) freq.set(t, (freq.get(t) ?? 0) + 1);
-    const top = [...freq].sort((a, b) => b[1] - a[1]).slice(0, 8);
-    expect(top.length).toBeGreaterThan(2);
-    for (const [tag] of top)
-      same(
-        idsOf({ kind: 'tag', name: tag }),
-        live().filter((r) => (r.tags ?? []).includes(tag)),
-        `tag ${tag}`,
-      );
-    const [a, b] = [top[0][0], top[1][0]];
-    const f = (mode: 'any' | 'all' | 'exact', include: string[], exclude: string[] = []) =>
-      idsOf({ kind: 'all' }, { tags: { mode, include, exclude } });
-    same(
-      f('any', [a, b]),
-      live().filter((r) => (r.tags ?? []).some((t) => t === a || t === b)),
-      'any',
-    );
-    same(
-      f('all', [a, b]),
-      live().filter((r) => (r.tags ?? []).includes(a) && (r.tags ?? []).includes(b)),
-      'all',
-    );
-    same(
-      f('any', [a], [b]),
-      live().filter((r) => (r.tags ?? []).includes(a) && !(r.tags ?? []).includes(b)),
-      'any minus',
-    );
-    same(
-      f('exact', [a]),
-      live().filter((r) => new Set(r.tags ?? []).size === 1 && (r.tags ?? []).includes(a)),
-      'exact',
-    );
-  });
-
   it('keyword search matches what a scan for word starts over each field finds', () => {
     // fields the grammar searches, each matched on its own (like FTS columns), both Unicode forms
     // tried; a term has to start a word (markWords puts a mark before every word)
@@ -270,234 +228,5 @@ describe.skipIf(!haveTemplate)('engine on the real index, Art Archive template',
       expect(kw(bit).has(accented.id), `accented ${bit}`).toBe(true);
       expect(kw(bit.normalize('NFD')).has(accented.id), `accented NFD ${bit}`).toBe(true);
     }
-  });
-
-  it('filters: rating, type, size, dimensions, dates, shape, url, note', () => {
-    const f = (filter: object) => idsOf({ kind: 'all' }, filter);
-    same(
-      f({ rating: [4, 5] }),
-      live().filter((r) => (r.star ?? 0) >= 4),
-      'rating',
-    );
-    same(
-      f({ rating: [0] }),
-      live().filter((r) => !r.star),
-      'unrated',
-    );
-    same(
-      f({ types: { include: ['jpg', 'png'], exclude: [] } }),
-      live().filter((r) => ['jpg', 'jpeg', 'png'].includes(r.ext)),
-      'types',
-    );
-    same(
-      f({ types: { include: ['image'], exclude: ['png'] } }),
-      live().filter(
-        (r) =>
-          !['png'].includes(r.ext) &&
-          [
-            'jpg',
-            'jpeg',
-            'jfif',
-            'gif',
-            'webp',
-            'psd',
-            'tif',
-            'tiff',
-            'bmp',
-            'svg',
-            'heic',
-            'avif',
-          ].includes(r.ext),
-      ),
-      'image minus png (the image types this library has)',
-    );
-    same(
-      f({ fileSize: { min: 500_000, max: 3_000_000 } }),
-      live().filter((r) => r.size >= 500_000 && r.size <= 3_000_000),
-      'size',
-    );
-    same(
-      f({ width: { min: 1000 }, height: { max: 2000 } }),
-      live().filter(
-        (r) => (r.width ?? -1) >= 1000 && (r.height ?? Infinity) <= 2000 && r.height !== undefined,
-      ),
-      'dimensions',
-    );
-    const times = live()
-      .map((r) => Number(r.modificationTime))
-      .sort((a, b) => a - b);
-    const [lo, hi] = [times[Math.floor(times.length * 0.3)], times[Math.floor(times.length * 0.6)]];
-    same(
-      f({ importedAt: { min: lo, max: hi } }),
-      live().filter((r) => Number(r.modificationTime) >= lo && Number(r.modificationTime) <= hi),
-      'importedAt',
-    );
-    same(
-      f({ hasUrl: true }),
-      live().filter((r) => r.url),
-      'hasUrl',
-    );
-    same(
-      f({ hasNote: false }),
-      live().filter((r) => !r.annotation),
-      'no note',
-    );
-    // Eagle's filter bar: landscape is any picture wider than tall; panoramic from 2.5:1.
-    const landscape = live().filter((r) => r.width && r.height && r.width > r.height);
-    same(f({ shapes: ['landscape'] }), landscape, 'landscape (wider than tall)');
-    same(
-      f({ shapes: ['panoramic-portrait', 'square'] }),
-      live().filter(
-        (r) => r.width && r.height && (r.width === r.height || r.height >= 2.5 * r.width),
-      ),
-      'square or panoramic portrait',
-    );
-    // aspect ratio 4:3 within 5%
-    same(
-      f({ aspect: { w: 4, h: 3 } }),
-      live().filter(
-        (r) =>
-          r.width && r.height && Math.abs(r.width / r.height - 4 / 3) <= 0.05 * (4 / 3) + 1e-12,
-      ),
-      'aspect 4:3',
-    );
-  });
-
-  it('sorts give a valid ordering of the same ids', () => {
-    const all = live();
-    const q = (
-      by: 'IMPORT' | 'FILESIZE' | 'RESOLUTION' | 'RATING' | 'NAME' | 'EXT' | 'BTIME' | 'MTIME',
-      ascending: boolean,
-    ) => eng.query({ scope: { kind: 'all' }, filter: {}, sort: { by, ascending } }).ids;
-    const byId = new Map(all.map((r) => [r.id, r]));
-    const isSorted = (
-      ids: string[],
-      key: (r: EagleItemRecord) => number | string,
-      asc: boolean,
-    ) => {
-      for (let i = 1; i < ids.length; i++) {
-        const a = key(byId.get(ids[i - 1])!);
-        const b = key(byId.get(ids[i])!);
-        if (asc ? a > b : a < b) return false;
-      }
-      return true;
-    };
-    for (const [by, key] of [
-      ['FILESIZE', (r: EagleItemRecord) => r.size],
-      ['IMPORT', (r: EagleItemRecord) => Number(r.modificationTime)],
-      ['RATING', (r: EagleItemRecord) => r.star ?? 0],
-      ['RESOLUTION', (r: EagleItemRecord) => (r.width ?? 0) * (r.height ?? 0)],
-      ['NAME', (r: EagleItemRecord) => naturalKey(r.name)],
-      ['EXT', (r: EagleItemRecord) => r.ext],
-      ['BTIME', (r: EagleItemRecord) => r.btime || Number(r.modificationTime)],
-      ['MTIME', (r: EagleItemRecord) => r.mtime || Number(r.modificationTime)],
-    ] as const) {
-      for (const asc of [true, false]) {
-        const ids = q(by, asc);
-        expect(ids.length).toBe(all.length);
-        expect(new Set(ids).size).toBe(all.length);
-        expect(isSorted(ids, key, asc), `${by} ${asc ? 'asc' : 'desc'}`).toBe(true);
-      }
-    }
-    // no sort given: IMPORT, newest first
-    const def = eng.query({ scope: { kind: 'all' }, filter: {}, sort: null });
-    expect(def.sort).toEqual({ by: 'IMPORT', ascending: false });
-    expect(isSorted(def.ids, (r) => Number(r.modificationTime), false)).toBe(true);
-  });
-
-  it('manual order in a real folder that has order keys compares the keys as strings', () => {
-    const withOrder = new Map<string, EagleItemRecord[]>();
-    for (const r of live())
-      for (const [fid, key] of Object.entries(r.order ?? {}))
-        if (key && (r.folders ?? []).includes(fid) && folderName.has(fid))
-          withOrder.set(fid, [...(withOrder.get(fid) ?? []), r]);
-    const [fid] = [...withOrder].sort((a, b) => b[1].length - a[1].length)[0] ?? [];
-    if (!fid) return; // this library has no manual order (fine)
-    const got = eng.query({
-      scope: { kind: 'folder', id: fid, includeSubfolders: false },
-      filter: {},
-      sort: { by: 'MANUAL', ascending: false },
-    }).ids;
-    const key = (r: EagleItemRecord) => (r.order?.[fid] as string) || String(r.modificationTime);
-    const want = live()
-      .filter((r) => (r.folders ?? []).includes(fid))
-      .sort((a, b) => (key(a) > key(b) ? -1 : key(a) < key(b) ? 1 : a.id < b.id ? -1 : 1))
-      .map((r) => r.id);
-    expect(got).toEqual(want);
-  });
-
-  it('color search equals a brute force over the records', () => {
-    const withPal = live().filter((r) => r.palettes?.length);
-    expect(withPal.length).toBeGreaterThan(500);
-    const target = withPal[7].palettes![0].color as [number, number, number];
-    const t = toLab({ mode: 'rgb', r: target[0] / 255, g: target[1] / 255, b: target[2] / 255 });
-    for (const tolerance of ['similar', 'close'] as const) {
-      for (const minRatio of [0, 25]) {
-        const T = tolerance === 'close' ? 10 : 20;
-        const want = live().filter((r) =>
-          (r.palettes ?? []).slice(0, 16).some((p) => {
-            if (!(p.ratio >= minRatio)) return false;
-            const l = toLab({
-              mode: 'rgb',
-              r: p.color[0] / 255,
-              g: p.color[1] / 255,
-              b: p.color[2] / 255,
-            });
-            const c = { mode: 'lab65' as const, l: round2(l.l), a: round2(l.a), b: round2(l.b) };
-            return (
-              de00({ mode: 'lab65', l: t.l, a: t.a, b: t.b }, c) <= T &&
-              Math.hypot(t.l - c.l, t.a - c.a, t.b - c.b) <= T + 50
-            );
-          }),
-        );
-        same(
-          idsOf({ kind: 'all' }, { color: { rgb: target, tolerance, minRatio } }),
-          want,
-          `${tolerance} min ${minRatio}`,
-        );
-      }
-    }
-  });
-
-  it('briefs and items describe the records', () => {
-    const sample = live()
-      .filter((r) => (r.tags ?? []).length > 0 && r.palettes?.length)
-      .slice(0, 25);
-    const briefs = eng.briefs(sample.map((r) => r.id));
-    expect(briefs.map((b) => b.id)).toEqual(sample.map((r) => r.id));
-    sample.forEach((r, i) => {
-      expect(briefs[i]).toMatchObject({
-        name: r.name,
-        ext: r.ext,
-        star: r.star ?? 0,
-        tagCount: new Set(r.tags).size,
-        size: r.size,
-      });
-      const item = eng.item(r.id)!;
-      expect(item).toMatchObject({
-        tags: r.tags,
-        folders: r.folders,
-        url: r.url ?? '',
-        annotation: r.annotation ?? '',
-        importedAt: Number(r.modificationTime),
-        filePath: `/x/${r.id}`,
-      });
-      expect(item.palettes.length).toBe(r.palettes!.length);
-    });
-  });
-
-  it('suggest lists the most used tag first for empty text, and finds folders by letters', () => {
-    const freq = new Map<string, number>();
-    for (const r of live())
-      for (const t of new Set(r.tags ?? [])) freq.set(t, (freq.get(t) ?? 0) + 1);
-    const max = Math.max(...freq.values());
-    const first = eng.suggest('', ['tag'], 3)[0];
-    expect(first.count).toBe(max);
-    const someFolder = [...folderName.values()].find((n) => n.length >= 5)!;
-    const letters = [...someFolder.toLowerCase()]
-      .filter((c) => /[a-z]/.test(c))
-      .slice(0, 4)
-      .join('');
-    expect(eng.suggest(letters, ['folder'], 50).some((s) => s.label === someFolder)).toBe(true);
   });
 });

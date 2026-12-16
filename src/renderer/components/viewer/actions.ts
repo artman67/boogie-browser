@@ -28,7 +28,7 @@ export function indexAfterRemoval(ids: readonly string[], index: number, id: str
 }
 
 /** Take an item out of the viewer's list; close the viewer when nothing is left. */
-export function dropFromViewer(id: string): void {
+function dropFromViewer(id: string): void {
   const v = ui.viewer;
   if (!v || !v.ids.includes(id)) return;
   const ids = v.ids.filter((x) => x !== id); // a new array: the grid's result may be this same list
@@ -76,8 +76,7 @@ export async function removeFromFolder(id: string): Promise<void> {
 }
 
 /**
- * The reference window steps through the list the viewer was opened on (Eagle: the arrow keys go
- * through the selection): a window of it around this item, as a plain array (the viewer's list is
+ * The reference window steps through the list the viewer was opened on: a window of it around this item, as a plain array (the viewer's list is
  * reactive state, which can't cross to the main process).
  */
 export async function openReferenceHere(id: string): Promise<void> {
@@ -145,10 +144,10 @@ export async function showInMainWindow(id: string): Promise<void> {
   }
 }
 
-// ── video frames (Eagle: Shift+C copies the frame, Shift+S saves it) ──
+// ── video frames (Shift+C copies the frame, Shift+S saves it) ──
 
 /** The frame on screen as PNG. The video must be same-origin or loaded with crossorigin. */
-export function frameBlob(v: HTMLVideoElement): Promise<Blob> {
+function frameBlob(v: HTMLVideoElement): Promise<Blob> {
   const c = document.createElement('canvas');
   c.width = v.videoWidth;
   c.height = v.videoHeight;
@@ -162,7 +161,7 @@ export function frameBlob(v: HTMLVideoElement): Promise<Blob> {
 }
 
 /** "clip.mp4" at 83.4 s -> "clip 1m23s.png" (a name that sorts and says where it came from). */
-export function frameFileName(itemName: string, seconds: number): string {
+function frameFileName(itemName: string, seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   const m = Math.floor(s / 60);
   return `${itemName} ${m ? `${m}m` : ''}${String(s % 60).padStart(m ? 2 : 1, '0')}s.png`;
@@ -194,7 +193,7 @@ export async function saveFrame(v: HTMLVideoElement, itemName: string): Promise<
   }
 }
 
-/** Eagle's "set as cover": the frame becomes the item's thumbnail (in the library, for the partner too). */
+/** "Set as cover": the frame becomes the item's thumbnail, written into the library. */
 export async function frameAsThumbnail(v: HTMLVideoElement, id: string): Promise<void> {
   if (!canEdit()) return;
   try {

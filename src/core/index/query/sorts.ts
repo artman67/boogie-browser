@@ -25,9 +25,9 @@ export const DEFAULT_SORT: SortSpec = { by: 'IMPORT', ascending: false };
 
 /**
  * SortSpec.ascending is literal: ascending NAME is A to Z, ascending IMPORT is oldest first.
- * Eagle's folder field `sortIncrease` is not: it means "the order Eagle's own sort function
- * produces" (research: app.bundle.js sortData + `if (!sortIncrease) data.reverse()`), and that
- * base order is descending for IMPORT, BTIME, MTIME and MANUAL (newest / top first).
+ * Eagle's folder field `sortIncrease` is not: true means "Eagle's base order for that sort", false
+ * means that order reversed, and the base order is descending for IMPORT, BTIME, MTIME and MANUAL
+ * (newest / top first).
  */
 const BASE_ASCENDING: Record<OrderBy, boolean> = {
   IMPORT: false,
@@ -68,7 +68,7 @@ export function folderSort(orderBy: unknown, sortIncrease: unknown): SortSpec | 
 
 // ── SQL ORDER BY for the sorts SQLite can do without help ──
 
-export interface SqlOrder {
+interface SqlOrder {
   expr: string;
   params: unknown[];
 }
@@ -99,7 +99,7 @@ export function sqlOrderExpr(by: OrderBy, manualFolderId: string | null): SqlOrd
       return { expr: timeOrImport('mtime'), params: [] };
     case 'MANUAL':
       // TEXT compare: the key is item.order[folder] (an empty value counts as
-      // missing, like Eagle's truthiness test), else String(modificationTime).
+      // missing, as it does in Eagle), else String(modificationTime).
       if (manualFolderId === null) return { expr: 'i.imported_at_str', params: [] };
       return {
         expr: `COALESCE(NULLIF((SELECT f.ord FROM item_folders f WHERE f.item_rowid = i.rowid AND f.folder_id = ?), ''), i.imported_at_str)`,
@@ -113,7 +113,7 @@ export function sqlOrderExpr(by: OrderBy, manualFolderId: string | null): SqlOrd
 // ── natural, case-insensitive name key ──
 
 const NON_ASCII = /[^\x00-\x7f]/;
-// ICU (which Eagle's collator uses) orders spaces and punctuation before digits, and in its own
+// ICU (which Eagle's name order follows) orders spaces and punctuation before digits, and in its own
 // order among themselves ("-" before "(" before "~"), not in ASCII order. Ask the runtime's ICU for
 // that order once and give each of those characters a rank character below "0" in the key.
 const PUNCT_RANK = (() => {
@@ -128,8 +128,8 @@ const ASCII_PUNCT = /[\x20-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g;
 const keyCache = new Map<string, string>();
 
 /**
- * A string that compares (plain `<`) the way Eagle's Intl.Collator({numeric, sensitivity:'base'})
- * orders names: case and accents ignored, digit runs compared as numbers, punctuation in ICU order.
+ * A string that compares (plain `<`) the way Eagle orders names, so both apps list them in the
+ * same order: case and accents ignored, digit runs compared as numbers, punctuation in ICU order.
  * An approximation (not full ICU: no ligature or script rules), built so the result is a plain
  * string we can sort 85k of in tens of ms.
  */

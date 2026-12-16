@@ -31,7 +31,7 @@ export function mergeTags(
       if (verdict === 'same') continue;
       if (key === 'historyTags' && !(verdict === 'copy' && opts.auto)) verdict = 'live';
       out.push({
-        id: `${key === 'starredTags' ? 'starred' : 'recent'}:${tag}`,
+        id: `${topic}:${tag}`,
         label: `${noun} ${quoted(tag)}`,
         live: L.includes(tag) ? tag : NONE,
         copy: C.includes(tag) ? tag : NONE,

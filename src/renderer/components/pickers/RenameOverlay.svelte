@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Rename (F2 on one item, Ctrl+R on several). One item: a name field. Several: Eagle's batch
+  // Rename (F2 on one item, Ctrl+R on several). One item: a name field. Several: batch
   // rename with tokens, find/replace and a live preview of the first six results.
   import { onMount, untrack } from 'svelte';
   import { api } from '../../lib/api';

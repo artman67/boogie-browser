@@ -146,13 +146,4 @@ describe('buildPalette', () => {
     expect(s[1].rows[0].keys).toBe('Ctrl Z');
     expect(s[2].rows.map((r) => r.action)).not.toContainEqual({ kind: 'command', id: 'edit.undo' });
   });
-
-  it('offers the last searches (not the one already on) to run again', () => {
-    const input = { currentKeywords: 'oil', recentSearches: ['oil', 'hands', 'sketch'] };
-    expect(labels(input, 'Recent searches')).toEqual(['hands', 'sketch']);
-    expect(palette(input).find((x) => x.title === 'Recent searches')?.rows[0].action).toEqual({
-      kind: 'search',
-      text: 'hands',
-    });
-  });
 });

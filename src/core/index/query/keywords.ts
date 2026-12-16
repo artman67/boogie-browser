@@ -257,11 +257,6 @@ export function keywordsToSql(node: KeywordNode, mode: KeywordMode = 'words'): S
   }
 }
 
-/** The plain-text terms a query looks for (used by tests and by callers that highlight matches). */
-export function keywordTerms(node: KeywordNode | null): string[] {
-  return positiveTerms(node).map((t) => t.text);
-}
-
 export type KeywordTerm = Extract<KeywordNode, { kind: 'term' }>;
 
 /** The terms a query looks for, not the ones it excludes. */

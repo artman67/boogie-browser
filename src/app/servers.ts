@@ -16,7 +16,7 @@ export interface McpServer {
   close(): Promise<void>;
 }
 /** A "copy link" page opened in a browser: http://localhost:41595/item?id=... (and folder links). */
-export interface OpenLink {
+interface OpenLink {
   kind: 'item' | 'folder' | 'smart-folder';
   id: string;
 }
@@ -39,7 +39,7 @@ const RETRY_MS = 30_000;
  * them. BOOGIE_EAGLE_API_PORT / BOOGIE_EXTENSION_PORT move them, for tests and for a second copy of
  * Boogie next to a running Eagle. 0 picks a free port.
  */
-export function compatPortsFromEnv(env: NodeJS.ProcessEnv = process.env): {
+function compatPortsFromEnv(env: NodeJS.ProcessEnv = process.env): {
   apiPort?: number;
   extPort?: number;
 } {

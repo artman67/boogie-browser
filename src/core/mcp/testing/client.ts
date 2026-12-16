@@ -1,6 +1,6 @@
 // A tiny MCP client for tests: raw JSON-RPC over fetch, in either protocol era. The SDK's own
 // client package is not installed, and going through real HTTP also exercises the guards.
-export interface ToolReply {
+interface ToolReply {
   isError: boolean;
   text: string;
   /** structuredContent, or the parsed text when a tool sent none. */

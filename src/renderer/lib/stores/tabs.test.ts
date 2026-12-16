@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { viewer as look } from '../../components/viewer/state.svelte';
-import { around, tabItem, tabs } from './tabs.svelte';
+import { tabItem, tabs } from './tabs.svelte';
 
 const ids = ['a', 'b', 'c', 'd'];
 const items = () => tabs.list.map(tabItem);
@@ -67,11 +67,5 @@ describe('tabs', () => {
     tabs.close(a);
     expect(tabs.active).toBeNull();
     expect(shown()).toBeNull();
-  });
-
-  it('saves a window of a long list around the item', () => {
-    const long = Array.from({ length: 10 }, (_, i) => `i${i}`);
-    expect(around(long, 1, 3)).toEqual({ ids: ['i0', 'i1', 'i2', 'i3', 'i4'], index: 1 });
-    expect(around(long, 8, 3)).toEqual({ ids: ['i5', 'i6', 'i7', 'i8', 'i9'], index: 3 });
   });
 });

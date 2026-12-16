@@ -29,7 +29,7 @@ import type {
  * Eagle's pure record rules (from src/core/eagle: edits.ts, root.ts, order.ts), in the shape
  * the service wants. All of them edit the object they are given, in place.
  */
-export interface RecordEdits {
+interface RecordEdits {
   setStar(rec: EagleItemRecord, stars: number): void; // 0 deletes the key
   trash(rec: EagleItemRecord, now: number): void;
   restore(rec: EagleItemRecord): void;
@@ -45,7 +45,7 @@ export interface RecordEdits {
   setOrder(rec: EagleItemRecord, folderId: string, key: string): void;
 }
 
-export interface TreeEdits {
+interface TreeEdits {
   findFolder(root: EagleRootRecord, id: string): EagleFolderRecord | null;
   /** The folder's own auto-tags plus every ancestor's. */
   autoTagsFor(root: EagleRootRecord, id: string): string[];
@@ -84,7 +84,7 @@ export interface TreeEdits {
   removeTagFromGroups(root: EagleRootRecord, tag: string): void;
 }
 
-export interface OrderEdits {
+interface OrderEdits {
   /** The item's manual-order key in a folder (its own entry, else String(modificationTime)). */
   orderKey(rec: EagleItemRecord, folderId: string): string;
   /** String comparison, as Eagle does it. */

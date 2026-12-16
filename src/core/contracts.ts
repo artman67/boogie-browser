@@ -1,6 +1,5 @@
-// Internal contracts between core modules. Each module's owner implements its interface;
-// the service layer composes them. Owned by the orchestrator: if you need a change, add it
-// ADDITIVELY (new optional member) and mention it in your report.
+// The interfaces between core modules. Each module implements its own; the service layer
+// composes them.
 //
 // Rule of thumb for every module: plain Node (no `electron` import), async I/O, no global state
 // except what the factory returns, and never touch a library folder except through EagleLibrary.
@@ -203,7 +202,7 @@ export interface EagleLibraryFactory {
     root: string,
     opts: { readOnly: boolean; journal: JournalSink; nameMaxChars: number },
   ): Promise<EagleLibrary>;
-  /** Write a new empty library exactly like Eagle's createLibrary. Fails if it exists. */
+  /** Write a new empty library exactly as Eagle lays one out. Fails if it exists. */
   create(parentDir: string, name: string): Promise<string>;
   /** Inspect without opening: parse root, report version/compat. */
   probe(root: string): Promise<{
@@ -240,7 +239,7 @@ export interface Journal extends JournalSink {
   begin(libraryId: string, actor: Actor, label: string, kind: HistoryEntry['kind']): JournalGroup;
   /** Finalize: persists the group if it recorded anything; returns the entry (or null if empty). */
   commit(group: JournalGroup, summary: { itemIds: string[] }): HistoryEntry | null;
-  /** Record an external change we detected (the partner via Dropbox): before/after per item.
+  /** Record an external change we detected (another program or person): before/after per item.
    *  `staleBases` (item id -> the copy the partner's Eagle held) marks a stale overwrite: its undo
    *  puts back only what that old copy reverted and keeps the partner's other edits. */
   recordExternal(

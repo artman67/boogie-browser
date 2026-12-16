@@ -1,9 +1,9 @@
-// LibraryWatcher: notices changes that arrive from outside (the partner's Eagle via Dropbox, a
-// Wine Eagle on this machine) and tells the service which items to re-read.
+// LibraryWatcher: notices changes that arrive from outside (another person's Eagle in a shared
+// library, Eagle on this machine) and tells the service which items to re-read.
 //
 // Why it looks the way it does:
 // - Never recursive. An item is a folder, so watching recursively would cost one inotify watch
-//   per item (85k) on top of the ones Dropbox already holds. We watch the library root and
+//   per item (85k in a large library) on top of the ones a sync client already holds. We watch the library root and
 //   `images/` non-recursively and let `mtime.json` tell us which existing items changed.
 // - Item edits only count when `mtime.json[id]` goes up (that is how Eagle itself notices them),
 //   root edits only when `modificationTime` goes up.

@@ -1,6 +1,6 @@
 <script lang="ts">
   // The right column: Details (one item, several, or the current folder) and History tabs.
-  // The tabs stay put; the panel under them scrolls. Owned by ui-inspector.
+  // The tabs stay put; the panel under them scrolls.
   import { onMount } from 'svelte';
   import Lock from '@lucide/svelte/icons/lock';
   import { focus, registerCommands } from '../../lib/commands.svelte';

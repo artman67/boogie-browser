@@ -143,18 +143,18 @@ describe('triage', () => {
     const items = await ctx.call('getItems', all.ids);
     const byName = (n) => items.find((i) => i.name === n).id;
     const [red, green] = [byName('red'), byName('green')];
-    await ctx.call('updateItems', [red, green], { annotation: 'Student of: Gerome' });
+    await ctx.call('updateItems', [red, green], { annotation: 'Student of: Sam' });
     await start();
     for (let i = 0; i < 7 && (await current()) !== red; i++) await press('ArrowRight');
     assert.equal(await current(), red);
-    const card = win.locator('.sg', { hasText: 'Tag Atelier Gerome' });
+    const card = win.locator('.sg', { hasText: 'Tag Atelier Sam' });
     await card.waitFor();
-    // The core counts the queued items whose note says Gerome and that lack the tag: red, green.
+    // The core counts the queued items whose note says Sam and that lack the tag: red, green.
     await until(async () => /Tag all 2/.test(await card.innerText()), 'the "Tag all 2" count');
-    await press('Shift+A'); // key A holds Atelier Gerome (seeded from the library's tags)
+    await press('Shift+A'); // key A holds Atelier Sam (seeded from the library's tags)
     await win.locator('.dg-scrim button', { hasText: 'Continue' }).click();
     await until(
-      () => [red, green].every((id) => itemMeta(lib, id).tags.includes('Atelier Gerome')),
+      () => [red, green].every((id) => itemMeta(lib, id).tags.includes('Atelier Sam')),
       'both tagged on disk',
     );
     const [entry] = await ctx.call('listHistory', { limit: 1 });

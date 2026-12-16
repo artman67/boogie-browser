@@ -1,9 +1,8 @@
 // Adding pictures: from a web address or from files on this computer.
-import { realpath, stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { basename, isAbsolute, sep } from 'node:path';
+import { basename } from 'node:path';
 import { z } from 'zod';
 import type { ImportOptions, ImportResult } from '../../../shared/types';
+import { blockedRoots, checkLocalFile } from '../../import/localFile';
 import { type Change } from '../changes';
 import { UserError } from '../errors';
 import { FolderIndex } from '../folders';
@@ -18,7 +17,7 @@ import {
   writableLibrary,
 } from '../kit';
 import { MAX_ITEMS_PER_APPLY } from '../plans';
-import { dryRun, folderRef, itemIds, library, planId } from '../schemas';
+import { folderRef, itemIds, library, planFields } from '../schemas';
 import { type Applied, fetchItems, runWrite } from '../write';
 import { importResultOut, WAIT_MS, waitForJob } from './jobs';
 
@@ -50,43 +49,6 @@ function optionsFor(a: ImportArgs, folders: FolderIndex, url?: string): ImportOp
     url,
     onDuplicate: a.on_duplicate ?? 'skip',
   };
-}
-
-const inside = (child: string, parent: string) =>
-  child === parent || child.startsWith(parent.endsWith(sep) ? parent : parent + sep);
-
-/**
- * Only plain files from outside every library and outside Boogie's own folders: importing from a
- * library would copy items between libraries behind the partner's back, and Boogie's config
- * folder holds the API token.
- */
-async function checkImportPath(
-  path: string,
-  blocked: string[],
-): Promise<{ path: string; size: number }> {
-  if (!isAbsolute(path)) throw new UserError(`${path}: use an absolute path.`);
-  const real = await realpath(path).catch(() => null);
-  if (!real) throw new UserError(`${path}: file not found.`);
-  const st = await stat(real);
-  if (!st.isFile())
-    throw new UserError(
-      `${path}: not a regular file. Folders are not imported here; pass the file paths.`,
-    );
-  if (/\.library(\/|$)/i.test(real) || blocked.some((b) => inside(real, b))) {
-    throw new UserError(
-      `${path}: refused. Files inside an Eagle library or Boogie's own folders cannot be imported. Items already in a library can be copied with add_to_folders or moved by the app.`,
-    );
-  }
-  return { path, size: st.size };
-}
-
-async function blockedRoots(call: Call, current: string): Promise<string[]> {
-  const known = (await call.api.listLibraries()).map((l) => l.path);
-  const p = call.host.paths;
-  const secrets = ['.ssh', '.gnupg', '.aws'].map((d) => `${homedir()}${sep}${d}`);
-  const roots = [current, ...known, p.config, p.cache, p.data, ...secrets];
-  const real = await Promise.all(roots.map((r) => realpath(r).catch(() => r)));
-  return uniq([...roots, ...real]);
 }
 
 /**
@@ -144,8 +106,7 @@ export function registerImportTools(tool: Tool): void {
         url: z.string().trim().min(1).max(4000),
         name: z.string().trim().min(1).max(200).optional(),
         ...importFields,
-        dry_run: dryRun,
-        plan_id: planId,
+        ...planFields,
       }),
       kind: 'additive',
       idempotent: false,
@@ -172,8 +133,7 @@ export function registerImportTools(tool: Tool): void {
           tool: 'import_url',
           args: { url, name, ...rest },
           kind: 'additive',
-          dryRun: dry_run,
-          planId: plan_id,
+          plan: { dry_run, plan_id },
         },
         async () => ({
           summary: `Download ${url} into the library${rest.folder ? ` (folder ${folders.resolve(rest.folder).path})` : ''}`,
@@ -203,8 +163,7 @@ export function registerImportTools(tool: Tool): void {
         paths: z.array(z.string().min(1).max(4000)).min(1).max(MAX_ITEMS_PER_APPLY),
         source_url: z.string().max(4000).optional(),
         ...importFields,
-        dry_run: dryRun,
-        plan_id: planId,
+        ...planFields,
       }),
       kind: 'additive',
       idempotent: false,
@@ -221,12 +180,11 @@ export function registerImportTools(tool: Tool): void {
           tool: 'import_file',
           args: { paths: list, source_url, ...rest },
           kind: 'additive',
-          dryRun: dry_run,
-          planId: plan_id,
+          plan: { dry_run, plan_id },
         },
         async () => {
-          const blocked = await blockedRoots(call, lib.ref.path);
-          const files = await Promise.all(list.map((p) => checkImportPath(p, blocked)));
+          const blocked = await blockedRoots(call.host, lib.ref.path);
+          const files = await Promise.all(list.map((p) => checkLocalFile(p, blocked)));
           const where = rest.folder ? ` (folder ${folders.resolve(rest.folder).path})` : '';
           const summary = `Import ${files.length === 1 ? '1 file' : `${files.length} files`} into the library${where}`;
           const changes: Change[] = files.map((f) => ({
@@ -286,8 +244,7 @@ export function registerImportTools(tool: Tool): void {
         item_ids: itemIds,
         to_library: z.string().min(1).describe('Path or name from list_libraries.'),
         folder: z.string().optional().describe('A folder in to_library (id, path or name).'),
-        dry_run: dryRun,
-        plan_id: planId,
+        ...planFields,
       }),
       kind: 'additive',
       idempotent: false,
@@ -317,8 +274,7 @@ export function registerImportTools(tool: Tool): void {
           tool: 'copy_to_library',
           args: { item_ids: ids, to_library: target.path, folder: folderId },
           kind: 'additive',
-          dryRun: dry_run,
-          planId: plan_id,
+          plan: { dry_run, plan_id },
         },
         async () => {
           const items = await fetchItems(call.api, ids);

@@ -76,10 +76,10 @@ export async function readRootDoc(
 
 // ───────────────────────── items ─────────────────────────
 
-export type ItemRead =
+type ItemRead =
   | { status: 'ok'; doc: Doc<EagleItemRecord> }
   | { status: 'missing' }
-  | { status: 'blank' } // empty or all-NUL: 380 such files exist in the Art library
+  | { status: 'blank' } // empty or all-NUL: real libraries hold hundreds of these
   | { status: 'corrupt'; reason: string };
 
 export async function readItemFile(
@@ -136,7 +136,7 @@ export async function listItemIds(root: string): Promise<string[]> {
 
 // ───────────────────────── mtime.json ─────────────────────────
 
-export type MtimeRead =
+type MtimeRead =
   | { status: 'ok'; text: string; value: Record<string, unknown>; map: Record<string, number> }
   | { status: 'missing' }
   | { status: 'blank'; text: string } // empty or all-NUL: nothing in it to lose
@@ -179,7 +179,7 @@ export async function readMtimeDoc(root: string, retries = 0, delayMs = 300): Pr
 
 // ───────────────────────── tags.json, saved-filters.json ─────────────────────────
 
-export type SmallJsonRead<T> =
+type SmallJsonRead<T> =
   | { status: 'ok'; doc: Doc<T> }
   | { status: 'missing' }
   | { status: 'blank' }

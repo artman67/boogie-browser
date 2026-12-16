@@ -2,7 +2,7 @@
 // museum-style "Title" / "Flagellants" line pairs, the site it came from. Triage shows them next to
 // the picture and suggests tags and folders whose names they mention.
 
-export interface Clue {
+interface Clue {
   label: string;
   value: string;
 }
@@ -114,7 +114,7 @@ export function clueLine(note: string): string {
   return text.length > 90 ? `${text.slice(0, 88)}…` : text;
 }
 
-export interface Suggestion {
+interface Suggestion {
   kind: 'tag' | 'folder';
   /** Tag name, or folder name. */
   name: string;

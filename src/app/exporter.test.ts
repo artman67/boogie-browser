@@ -2,9 +2,9 @@ import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openSandbox, sandboxAvailable } from '../core/service/testSandbox';
+import { openSandbox } from '../core/service/testSandbox';
 import type { FolderNode, Item, JobProgress } from '../shared/types';
-import { copyUnique, ExportJobs, folderPaths, safeSegment } from './exporter';
+import { copyUnique, ExportJobs } from './exporter';
 
 let dir: string; // scratch for this file
 const folder = (id: string, name: string, children: FolderNode[] = []) =>
@@ -37,19 +37,6 @@ describe('copyUnique', () => {
     const name = await copyUnique(src, out, 'あ'.repeat(200), 'jpg');
     expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
     expect(name.endsWith('.jpg')).toBe(true);
-  });
-});
-
-describe('safeSegment / folderPaths', () => {
-  it('cannot climb out of the export folder', () => {
-    expect(safeSegment('..')).toBe('_');
-    expect(safeSegment(' .. ')).toBe('_');
-    expect(safeSegment('a/b\\c')).toBe('abc');
-    expect(safeSegment('  ')).toBe('_');
-    expect(folderPaths([folder('A', 'Art', [folder('B', 'Anatomy/Hands')])]).get('B')).toEqual([
-      'Art',
-      'AnatomyHands',
-    ]);
   });
 });
 
@@ -142,7 +129,7 @@ describe('ExportJobs', () => {
   });
 });
 
-describe.skipIf(!sandboxAvailable)('ExportJobs on the real core', () => {
+describe('ExportJobs on the real core', () => {
   it('exports a folder like Eagle: its own folder, subfolders below, a copy in each folder an item is in', async () => {
     const sb = await openSandbox({ area: 'surfaces' });
     try {

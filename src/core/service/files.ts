@@ -3,7 +3,7 @@ import { open, stat } from 'node:fs/promises';
 import type { EagleItemRecord } from '../../shared/types';
 import type { EagleLibrary, LibraryIndex, MediaService, UrlBuilder } from '../contracts';
 import { HUGE_IMAGE, canRenderLocally, kindOfExt } from '../media/formats';
-import { isItemId } from './group';
+import { isItemId } from '../eagle/ids';
 
 /** Long edge of Boogie's own thumbnails for types Eagle leaves icon-only (tiles are at most ~400 px). */
 const THUMB_EDGE = 480;
@@ -109,7 +109,7 @@ export function sniffMime(b: Buffer): string | null {
   return null;
 }
 
-export async function mimeOf(path: string, ext: string): Promise<string> {
+async function mimeOf(path: string, ext: string): Promise<string> {
   let head = Buffer.alloc(0);
   try {
     const fh = await open(path, 'r');

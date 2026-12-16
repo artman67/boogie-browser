@@ -11,7 +11,7 @@ export type AppMethods<Ctx> = {
   ) => ReturnType<AppApi[K]> | Awaited<ReturnType<AppApi[K]>>;
 };
 
-export interface DispatchDeps<Ctx> {
+interface DispatchDeps<Ctx> {
   api: object;
   app: AppMethods<Ctx>;
   /** Export jobs live in the app, not the core: cancelJob and listJobs have to know about them. */

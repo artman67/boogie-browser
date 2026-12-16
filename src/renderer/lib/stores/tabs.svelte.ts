@@ -11,7 +11,7 @@
 import { viewer as look } from '../../components/viewer/state.svelte';
 import { readJSON, writeJSON } from '../storage';
 
-export type ViewerMode = 'detail' | 'quicklook' | 'compare' | 'present';
+type ViewerMode = 'detail' | 'quicklook' | 'compare' | 'present';
 /** Raw: `ids` can be the grid's whole 85k-item list. Replace it whole, never mutate it. */
 export interface ViewerState {
   mode: ViewerMode;

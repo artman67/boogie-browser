@@ -20,7 +20,7 @@ import { libraryRef } from '../libraryId';
 import { runGroup } from './group';
 import type { JobHandle } from './jobs';
 import { itemsText, quoted } from './labels';
-import { decideReadOnly, openIndex, versionReason } from './session';
+import { decideReadOnly, NAME_MAX_CHARS, openIndex, versionReason } from './session';
 import { syncOtherIndex } from './otherLibrary';
 import { cleanIds } from './skips';
 import { folderNode } from './state';
@@ -54,7 +54,7 @@ const NOT_COPIED = new Set([
   'order', // manual positions in this library's folders
 ]);
 
-export interface CopyResult extends ImportResult {
+interface CopyResult extends ImportResult {
   /** How many items were copied (the export toast reads this). */
   copied: number;
   /** Items not copied and why (already there, missing file...). */
@@ -71,7 +71,7 @@ export async function listLibraryFolders(s: Session, targetPath: string): Promis
   const lib = await s.env.deps.eagle.open(ref.path, {
     readOnly: true,
     journal: s.journal,
-    nameMaxChars: s.env.settings().windowsNameMaxChars,
+    nameMaxChars: NAME_MAX_CHARS,
   });
   try {
     return ((await lib.readRoot()).value.folders ?? []).map(folderNode);
@@ -156,7 +156,7 @@ export async function copyToLibrary(
           lib = await deps.eagle.open(ref.path, {
             readOnly: false,
             journal: s.journal,
-            nameMaxChars: s.env.settings().windowsNameMaxChars,
+            nameMaxChars: NAME_MAX_CHARS,
           });
           const targetLib = lib;
           // The target's index finds files it already has. Syncing it logs what changed there

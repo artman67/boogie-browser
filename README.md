@@ -39,9 +39,14 @@ This is an independent project. It is not made by or affiliated with the makers 
 
 - Linux (developed and tested on Wayland with Hyprland)
 - Node.js 24 or newer
-- libvips tools (`vips`, `vipsheader`, `vipsthumbnail`), ImageMagick (`magick`), `ffmpeg` and
-  `ffprobe`
-- Optional: `dropbox-cli`, used to show Dropbox sync status
+- libvips tools (`vips`, `vipsheader`, `vipsthumbnail`): picture thumbnails, sizes, colors and
+  duplicate search
+- `ffmpeg` and `ffprobe`: video and audio thumbnails, video sizes and durations
+- ImageMagick (`magick`): font previews
+- Optional: `pdfinfo` (poppler) for exact PDF page sizes, and `dropbox-cli` to show Dropbox sync
+  status
+
+Boogie checks for these at startup and says which are missing and what that turns off.
 
 ## Getting started
 
@@ -56,12 +61,11 @@ handy for UI work.
 
 ## Safety
 
-Every write goes through one guard. A library opens for editing only inside a folder you allow in
-Settings ("Libraries Boogie may edit"). Anything inside a Dropbox folder, `~/Dropbox`, `~/Staging`,
-`/run/media`, `/media` or `/mnt` stays read-only even then, until you also turn on "Allow editing
-libraries in Dropbox and on external drives" in the same place. AI agents and the HTTP API can't
-change either one. Any library can be set to read-only by hand. Keep a backup of any library you
-care about before letting a new program edit it.
+Libraries open for editing, and every change can be undone from History. To keep one untouched,
+tick "Read-only" in its menu under Libraries; AI agents and the HTTP API can't change that.
+Boogie also opens a library read-only by itself while Eagle has it open on this computer, when a
+newer Eagle saved it, or when the system won't let it write to the folder. Keep a backup of any
+library you care about before letting a new program edit it.
 
 ## Connecting an agent
 
@@ -93,12 +97,14 @@ agent calls (unless a job is running). Turning the MCP server off in Settings al
 
 ```sh
 npm run typecheck
-BOOGIE_TEST_FIXTURES=1 npm test
+npm test        # unit tests
+npm run e2e     # end-to-end: builds the app and drives it on a private Xvfb display
 ```
 
-The unit tests run on the small generated libraries in `test/fixtures/libraries`. The end-to-end
-suite in `test/e2e` drives the built app under Xvfb and expects larger local sample libraries (see
-`test/e2e/README.md`).
+The tests use the small libraries in `test/fixtures/libraries` (rebuilt by
+`node test/fixtures/build.mjs`). The end-to-end suite also needs `Xvfb` and `xclip`; see
+`test/e2e/README.md`. A few tests need a large private sample library that is not in the repo, and
+skip with a note saying so.
 
 ## Code layout
 

@@ -83,7 +83,7 @@ async function ffmpegWebp(ctx: MediaContext, args: string[]): Promise<Uint8Array
   return stdout;
 }
 
-/** The frame Eagle grabs: a third of the way in, but never later than 10 s (video.js). */
+/** The frame Eagle grabs: a third of the way in, but never later than 10 s. */
 function videoThumbTime(duration: number | null): number {
   return duration ? Math.min(10, duration / 3) : 0;
 }
@@ -120,7 +120,7 @@ function audioWaveform(ctx: MediaContext, src: string, w: number, h: number): Pr
   return ffmpegWebp(ctx, ['-i', src, '-filter_complex', filter]);
 }
 
-/** Font specimen, 600x600 (Eagle uses html2canvas with the same three lines). */
+/** Font specimen, 600x600, with the same three lines Eagle's specimen shows. */
 export async function fontSpecimen(
   ctx: MediaContext,
   src: string,

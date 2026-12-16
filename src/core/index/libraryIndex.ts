@@ -38,7 +38,6 @@ export interface HashRow {
   dhash: string | null;
   /** mtime of the original when hashed. A hash is only valid while size and fileMtime still match the file. */
   fileMtime: number;
-  computedAt: number;
 }
 
 type FileFacts = { ext: string; width: number | null; height: number | null; size: number };
@@ -364,7 +363,6 @@ export class SqliteLibraryIndex implements LibraryIndex {
       fileMtime: h.fileMtime,
       md5: h.md5 ?? null,
       dhash: h.dhash ?? null,
-      now: Date.now(),
     });
   }
 

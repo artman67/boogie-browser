@@ -17,7 +17,7 @@ export interface Harness {
   client: ReturnType<typeof makeClient>;
   /** Item ids at open (All view order). */
   ids: string[];
-  /** The three sample items: short names, in no folder, tagged "Atelier Gerome". */
+  /** The three sample items: short names, in no folder, tagged "Atelier Sam". */
   sample: string[];
   folders: { atelier: string; gerome: string; refs: string };
   stop(): Promise<void>;

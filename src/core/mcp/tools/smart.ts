@@ -7,7 +7,7 @@ import { checkConditions } from '../../http/smartRules';
 import { type Change } from '../changes';
 import { UserError } from '../errors';
 import { type Tool, TWO_STEP, writableLibrary } from '../kit';
-import { colorOrNone, dryRun, library, planId } from '../schemas';
+import { colorOrNone, library, planFields, planIdField } from '../schemas';
 import { fromMutation, runWrite } from '../write';
 import { buildQuery, SearchInput } from './items';
 
@@ -75,11 +75,11 @@ export function registerSmartTools(tool: Tool): void {
         conditions: z.array(z.record(z.string(), z.unknown())).optional().describe(RULES_HELP),
         parent: z.string().optional().describe('New smart folder inside this one (id or name).'),
         color: colorOrNone.optional(),
-        dry_run: dryRun,
+        ...planFields,
       }),
       kind: 'additive',
     },
-    async ({ smart_folder, name, conditions, parent, color, dry_run }, call) => {
+    async ({ smart_folder, name, conditions, parent, color, dry_run, plan_id }, call) => {
       const lib = await writableLibrary(call);
       const old = smart_folder ? findSmart(lib, smart_folder) : null;
       if (!old && (!name || !conditions))
@@ -121,7 +121,7 @@ export function registerSmartTools(tool: Tool): void {
             color,
           },
           kind: 'additive',
-          dryRun: dry_run,
+          plan: { dry_run, plan_id },
         },
         async () => ({
           summary: old ? `Change smart folder "${old.name}"` : `Create smart folder "${name}"`,
@@ -155,7 +155,7 @@ export function registerSmartTools(tool: Tool): void {
     {
       title: 'Delete smart folder',
       description: 'Delete a smart folder (only the saved rules; no item changes).' + TWO_STEP,
-      input: z.strictObject({ library, smart_folder: z.string().trim().min(1), plan_id: planId }),
+      input: z.strictObject({ library, smart_folder: z.string().trim().min(1), ...planIdField }),
       kind: 'changing',
     },
     async ({ smart_folder, plan_id }, call) => {
@@ -168,7 +168,7 @@ export function registerSmartTools(tool: Tool): void {
           tool: 'delete_smart_folder',
           args: { smart_folder: f.id },
           kind: 'changing',
-          planId: plan_id,
+          plan: { plan_id },
         },
         async () => ({
           summary: `Delete smart folder "${f.name}"${f.children.length ? ' and the smart folders inside it' : ''}`,
@@ -197,11 +197,11 @@ export function registerSmartTools(tool: Tool): void {
           .describe(
             'The same filters search_items takes (query, tags, folders, rating, types, color, dates...), no paging or sort.',
           ),
-        dry_run: dryRun,
+        ...planFields,
       }),
       kind: 'additive',
     },
-    async ({ name, filter, dry_run }, call) => {
+    async ({ name, filter, dry_run, plan_id }, call) => {
       const lib = await writableLibrary(call);
       const parsed = FilterInput.safeParse(filter);
       if (!parsed.success)
@@ -221,7 +221,7 @@ export function registerSmartTools(tool: Tool): void {
           tool: 'save_filter',
           args: { name, filter: parsed.data },
           kind: 'additive',
-          dryRun: dry_run,
+          plan: { dry_run, plan_id },
         },
         async () => ({
           summary: old

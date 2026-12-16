@@ -1,15 +1,12 @@
 // The library's root metadata.json against a conflicted copy of it: folders and smart folders by
 // id, tag groups and quick access as whole entries. Pure: no fs.
 //
-// `diff` + `applyChange` are the manual Compare of service/rootConflict.ts (folders by id, every
-// difference listed, picked ones applied). `mergeRoot` adds the three-way decision per part of a
-// folder (its place, its name, its colour ...), so some parts can be taken at once while the rest
-// stay questions.
+// `mergeRoot` decides per part of a folder (its place, its name, its colour ...), so some parts can
+// be taken at once while the rest stay questions.
 import type {
   EagleFolderRecord,
   EagleRootRecord,
   EagleSmartFolderRecord,
-  RootConflictPlan,
 } from '../../shared/types';
 import {
   locateFolder,
@@ -21,11 +18,16 @@ import {
 } from '../eagle/root';
 import { judge, MISSING } from './judge';
 import { canon, same, strip } from './normalize';
-import { NONE, quoted, shown, type Diff, type Rec, type Verdict } from './types';
+import { NONE, quoted, shown, type Diff, type Rec, type Topic, type Verdict } from './types';
 
 export type Kind = 'folder' | 'smartFolder';
 type Folder = EagleFolderRecord | EagleSmartFolderRecord;
-export type Change = RootConflictPlan['changes'][number];
+/** One folder that differs, by id. */
+export interface Change {
+  id: string;
+  kind: Kind;
+  change: 'onlyInCopy' | 'renamed' | 'moved' | 'recolored' | 'deletedInCopy' | 'other';
+}
 /** A change and which parts of the folder differ: 'exists' (only one side has it), 'parent', or field names. */
 export interface Found extends Change {
   aspects: string[];
@@ -38,7 +40,7 @@ export interface Node {
 }
 
 /** The fields that make a folder what it is (not its children, and not Eagle's runtime keys). */
-export const FIELDS: Record<Kind, string[]> = {
+const FIELDS: Record<Kind, string[]> = {
   folder: [
     'name',
     'description',
@@ -94,70 +96,32 @@ const nounOf = (kind: Kind) => (kind === 'folder' ? 'Folder' : 'Smart folder');
 // ───────────────────────── listing the differences ─────────────────────────
 
 /** The differences between two flattened trees, by id. A folder only on one side is listed once, for its topmost folder. */
-function diffKind(kind: Kind, a: Map<string, Node>, b: Map<string, Node>, whose: string): Found[] {
+function diffKind(kind: Kind, a: Map<string, Node>, b: Map<string, Node>): Found[] {
   const changes: Found[] = [];
-  const noun = nounOf(kind);
-  const nameIn = (m: Map<string, Node>, id: string | null) =>
-    id ? String(m.get(id)?.rec.name ?? '') : '';
-
   for (const [id, node] of b) {
     const mine = a.get(id);
     if (!mine) {
       if (node.parentId && !a.has(node.parentId) && b.has(node.parentId)) continue; // its parent is listed
-      const subs = flatten(node.rec.children).size;
-      changes.push({
-        id,
-        kind,
-        change: 'onlyInCopy',
-        label: `${noun} ${quoted(node.rec.name)}${subs ? ` (with ${subs} inside)` : ''} is only in ${whose}`,
-        aspects: ['exists'],
-      });
+      changes.push({ id, kind, change: 'onlyInCopy', aspects: ['exists'] });
       continue;
     }
-    const parts: string[] = [];
     const aspects: string[] = [];
     let change: Change['change'] | null = null;
     if (mine.parentId !== node.parentId) {
       change = 'moved';
       aspects.push('parent');
-      parts.push(node.parentId ? `inside ${quoted(nameIn(b, node.parentId))}` : 'at the top level');
     }
     const diffs = FIELDS[kind].filter((f) => differs(mine.rec[f], node.rec[f]));
     aspects.push(...diffs);
-    if (diffs.includes('name')) {
-      change ??= 'renamed';
-      parts.push(`called ${quoted(node.rec.name)}`);
-    }
-    if (diffs.includes('iconColor')) {
-      change ??= 'recolored';
-      parts.push(node.rec.iconColor ? `colored ${String(node.rec.iconColor)}` : 'without a color');
-    }
-    const other = diffs.filter((f) => f !== 'name' && f !== 'iconColor');
-    if (other.length) {
-      change ??= 'other';
-      parts.push(`with other changes (${other.map(fieldName).join(', ')})`);
-    }
-    if (change)
-      changes.push({
-        id,
-        kind,
-        change,
-        label: `${noun} ${quoted(mine.rec.name)} is ${parts.join(', ')} in ${whose}`,
-        aspects,
-      });
+    if (diffs.includes('name')) change ??= 'renamed';
+    if (diffs.includes('iconColor')) change ??= 'recolored';
+    if (diffs.some((f) => f !== 'name' && f !== 'iconColor')) change ??= 'other';
+    if (change) changes.push({ id, kind, change, aspects });
   }
   for (const [id, node] of a) {
     if (b.has(id)) continue;
     if (node.parentId && !b.has(node.parentId) && a.has(node.parentId)) continue;
-    // Only what the copy doesn't have goes with it; subfolders the copy kept stay.
-    const subs = [...flatten(node.rec.children).keys()].filter((sub) => !b.has(sub)).length;
-    changes.push({
-      id,
-      kind,
-      change: 'deletedInCopy',
-      label: `${noun} ${quoted(node.rec.name)}${subs ? ` (with ${subs} inside)` : ''} is not in ${whose}`,
-      aspects: ['exists'],
-    });
+    changes.push({ id, kind, change: 'deletedInCopy', aspects: ['exists'] });
   }
   return changes;
 }
@@ -166,9 +130,9 @@ const treesOf = (root: EagleRootRecord, kind: Kind) =>
   flatten(root[kind === 'folder' ? 'folders' : 'smartFolders']);
 
 /** Folder and smart folder differences between the library's root and a copy of it. */
-export function diffRoot(live: EagleRootRecord, copy: EagleRootRecord, whose: string): Found[] {
+export function diffRoot(live: EagleRootRecord, copy: EagleRootRecord): Found[] {
   return (['folder', 'smartFolder'] as const).flatMap((kind) =>
-    diffKind(kind, treesOf(live, kind), treesOf(copy, kind), whose),
+    diffKind(kind, treesOf(live, kind), treesOf(copy, kind)),
   );
 }
 
@@ -212,7 +176,7 @@ function removeKeepingCopy(root: EagleRootRecord, kind: Kind, id: string, inCopy
  * Make one folder look like it does in the copy. `only`: just these parts of it ('parent' and
  * field names); without it, all of them. A folder that exists on one side only is added or removed whole.
  */
-export function applyChange(
+function applyChange(
   root: EagleRootRecord,
   copy: EagleRootRecord,
   c: Change,
@@ -290,7 +254,7 @@ const ORDER: Change['change'][] = [
   'moved',
   'deletedInCopy',
 ];
-export const byApplyOrder = <T extends Change>(changes: T[]): T[] =>
+const byApplyOrder = <T extends Change>(changes: T[]): T[] =>
   [...changes].sort((a, b) => ORDER.indexOf(a.change) - ORDER.indexOf(b.change));
 
 // ───────────────────────── the three-way merge ─────────────────────────
@@ -346,7 +310,7 @@ function folderDiffs(
   const inside = (id: string) =>
     [...flatten(C.get(id)!.rec.children).keys()].filter((x) => !L.has(x));
 
-  for (const c of byApplyOrder(diffKind(kind, L, C, ''))) {
+  for (const c of byApplyOrder(diffKind(kind, L, C))) {
     const by: Record<Verdict, string[]> = { copy: [], live: [], ask: [] };
     // A base from before the folder existed can't say who changed it: only the others count.
     const withIt = B.filter((m) => m.has(c.id));
@@ -397,7 +361,7 @@ function folderDiffs(
 interface UnitKind {
   list: 'tagsGroups' | 'quickAccess';
   /** What one is called in a merge's label when it is taken away. */
-  topic: string;
+  topic: Topic;
   noun: string;
   prefix: string;
   key(r: Rec): string;
@@ -496,7 +460,7 @@ function unitDiffs(
   return out;
 }
 
-export interface MergeRootOptions {
+interface MergeRootOptions {
   /** false: nothing is certain enough to apply (every difference that isn't the library's is a question). */
   auto: boolean;
   /** How many items a folder holds, for telling two folders with one name apart in a label. */

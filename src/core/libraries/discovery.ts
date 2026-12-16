@@ -1,107 +1,78 @@
-// First-run discovery of libraries: Eagle's own Settings (read-only) and ~/Dropbox.
-// Everything here only reads. The real bottle is never written.
-import { readdir, readFile } from 'node:fs/promises';
+// First-run suggestions for the library list. Only reads, and only guesses: the user can always
+// add any folder by hand. Three generic places: Eagle's recent libraries in a Wine prefix (when
+// Eagle was run under Wine), the Dropbox folders Dropbox itself reports, and home one level deep.
+import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, posix } from 'node:path';
+import { join } from 'node:path';
 import type { KnownLibrary } from '../../shared/types';
+import { dirNames, eagleSettingsFiles, winePathToLinux, winePrefixes } from './wine';
 
 export interface DiscoveryOptions {
+  /** Everything is looked up under this folder. Tests point it at a made-up home. */
   home?: string;
-  /** Eagle Settings files to read. Default: every user's Settings in the real Bottles Eagle prefix. */
-  settingsFiles?: string[];
-  /** Folder scanned for libraries sitting in it or one folder down. Default: ~/Dropbox. */
-  dropboxDir?: string;
 }
 
-export interface Discovered {
+interface Discovered {
   path: string;
   source: KnownLibrary['source'];
 }
 
-/**
- * Wine `Z:\home\user\Dropbox\A\A.library` becomes `/home/user/Dropbox/A/A.library`. Z: is the
- * Linux root in Wine; other drive letters point at Wine's own C: (no libraries we can use) and
- * give null. A path that is already POSIX is returned as it is.
- */
-export function winePathToLinux(p: string): string | null {
-  const raw = p.trim();
-  if (raw.startsWith('/')) return posix.normalize(raw);
-  const m = /^([a-zA-Z]):[\\/](.*)$/.exec(raw);
-  if (!m || m[1].toLowerCase() !== 'z') return null;
-  const linux = posix.normalize('/' + m[2].replace(/\\/g, '/'));
-  return linux.length > 1 ? linux.replace(/\/+$/, '') : linux;
+const isLibrary = (name: string) => /\.library$/i.test(name);
+
+/** Eagle's Settings file keeps the open library and its recent ones, as Windows paths. */
+async function fromEagleSettings(home: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const prefix of await winePrefixes(home)) {
+    for (const file of await eagleSettingsFiles(prefix)) {
+      let data: { libraryHistory?: unknown; rootDir?: unknown };
+      try {
+        data = JSON.parse(await readFile(file, 'utf8'));
+      } catch {
+        continue;
+      }
+      const history = Array.isArray(data.libraryHistory) ? data.libraryHistory : [];
+      for (const entry of [...history, data.rootDir]) {
+        const linux = typeof entry === 'string' ? winePathToLinux(entry) : null;
+        if (linux && isLibrary(linux)) found.push(linux);
+      }
+    }
+  }
+  return found;
 }
 
-const BOTTLE_USERS = join(
-  '.var/app/com.usebottles.bottles/data/bottles/bottles/Eagle/drive_c/users',
-);
-
-async function defaultSettingsFiles(home: string): Promise<string[]> {
-  const usersDir = join(home, BOTTLE_USERS);
+/** Dropbox writes where its folders are (personal and team) to ~/.dropbox/info.json. */
+async function dropboxFolders(home: string): Promise<string[]> {
   try {
-    const users = await readdir(usersDir);
-    return users.map((u) => join(usersDir, u, 'AppData/Roaming/Eagle/Settings'));
+    const info = JSON.parse(await readFile(join(home, '.dropbox/info.json'), 'utf8'));
+    return Object.values(info as Record<string, { path?: unknown } | null>)
+      .map((account) => account?.path)
+      .filter((p): p is string => typeof p === 'string' && p.startsWith('/'));
   } catch {
     return [];
   }
 }
 
-async function fromEagleSettings(files: string[]): Promise<Discovered[]> {
-  const found: Discovered[] = [];
-  for (const file of files) {
-    let data: { libraryHistory?: unknown; rootDir?: unknown };
-    try {
-      data = JSON.parse(await readFile(file, 'utf8'));
-    } catch {
-      continue;
-    }
-    const raw: unknown[] = [];
-    if (Array.isArray(data.libraryHistory)) raw.push(...data.libraryHistory);
-    raw.push(data.rootDir);
-    for (const entry of raw) {
-      if (typeof entry !== 'string') continue;
-      const linux = winePathToLinux(entry);
-      if (linux && /\.library$/i.test(linux)) found.push({ path: linux, source: 'eagle-settings' });
-    }
+/** Libraries sitting in `dir` or one folder down. Hidden folders are skipped. */
+async function scan(dir: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const name of await dirNames(dir)) {
+    if (name.startsWith('.')) continue;
+    const full = join(dir, name);
+    if (isLibrary(name)) found.push(full);
+    else
+      for (const child of await dirNames(full)) if (isLibrary(child)) found.push(join(full, child));
   }
   return found;
 }
 
-async function fromDropbox(dir: string): Promise<Discovered[]> {
-  const found: Discovered[] = [];
-  const isLibrary = (name: string) => /\.library$/i.test(name);
-  let top;
-  try {
-    top = await readdir(dir, { withFileTypes: true });
-  } catch {
-    return found;
-  }
-  for (const entry of top) {
-    if (!entry.isDirectory()) continue;
-    const full = join(dir, entry.name);
-    if (isLibrary(entry.name)) {
-      found.push({ path: full, source: 'user' });
-      continue;
-    }
-    try {
-      for (const child of await readdir(full, { withFileTypes: true })) {
-        if (child.isDirectory() && isLibrary(child.name))
-          found.push({ path: join(full, child.name), source: 'user' });
-      }
-    } catch {
-      /* unreadable folder: skip */
-    }
-  }
-  return found;
-}
-
-/** Unique by path, Eagle's Settings first. Does not check that the folders exist. */
+/** Unique by path, Eagle's own list first. Does not check that the folders are libraries. */
 export async function discoverLibraries(opts: DiscoveryOptions = {}): Promise<Discovered[]> {
   const home = opts.home ?? homedir();
-  const settingsFiles = opts.settingsFiles ?? (await defaultSettingsFiles(home));
-  const all = [
-    ...(await fromEagleSettings(settingsFiles)),
-    ...(await fromDropbox(opts.dropboxDir ?? join(home, 'Dropbox'))),
+  const eagle = await fromEagleSettings(home);
+  const scanned = (await Promise.all([home, ...(await dropboxFolders(home))].map(scan))).flat();
+  const all: Discovered[] = [
+    ...eagle.map((path) => ({ path, source: 'eagle-settings' as const })),
+    ...scanned.map((path) => ({ path, source: 'user' as const })),
   ];
   const seen = new Set<string>();
   return all.filter((d) => (seen.has(d.path) ? false : (seen.add(d.path), true)));

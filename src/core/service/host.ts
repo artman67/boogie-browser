@@ -20,13 +20,12 @@ import type { KnownStore } from '../libraries/known';
 import type { SettingsStore } from '../libraries/settings';
 import { pathExists } from '../libraries/fsutil';
 import { libraryRef } from '../libraryId';
-import { whyNotWritable } from '../safety/writeGuard';
 import type { CoreDeps } from './deps';
 import { conflictFiles, runConflictPass } from './conflicts';
 import { Bus } from './events';
 import { quoted } from './labels';
 import { resolveItemFile } from './files';
-import { isItemId } from './group';
+import { isItemId } from '../eagle/ids';
 import { JobManager } from './jobs';
 import { startVerify } from './external';
 import { AgentPauses } from './agents';
@@ -34,11 +33,12 @@ import { closeSession, decideReadOnly, openSession, startSession, startSync } fr
 import { buildLibraryState } from './state';
 import type { Env, Session } from './types';
 import { Looks } from '../looks';
+import { missingTools } from '../media/tools';
 import { Mutex, throttle } from './util';
 
 const TICK_MS = 10_000;
 /** A background library stays open this long after an agent's last call (agents work in bursts). */
-export const AGENT_IDLE_MS = 5 * 60_000;
+const AGENT_IDLE_MS = 5 * 60_000;
 
 export class CoreService {
   readonly bus = new Bus();
@@ -59,6 +59,8 @@ export class CoreService {
   /** Agents the user paused from the status strip (the MCP waits between chunks while paused). */
   readonly agentPauses = new AgentPauses(() => this.statusThrottled());
   private lastExternal: HistoryEntry | null = null;
+  /** System tools not installed, checked once at startup. */
+  readonly missingTools = missingTools();
   private lastStatus = '';
   private ticking = false;
   private readonly timer: NodeJS.Timeout;
@@ -88,8 +90,9 @@ export class CoreService {
         this.statusThrottled();
       },
       findOpen: (id) => this.sessionById(id),
+      userReadOnly: async (path) => !!(await this.known.find(path))?.readOnly,
     };
-    // Also re-checks whether Eagle opened or closed this library (every 10 s, per the spec).
+    // Also re-checks whether Eagle opened or closed this library (every 10 s).
     this.timer = setInterval(() => void this.tick(), TICK_MS);
     this.timer.unref();
   }
@@ -201,11 +204,6 @@ export class CoreService {
     return this.busy.run(async () => {
       const clean = name.trim();
       if (!clean) throw new Error('Give the library a name.');
-      if (whyNotWritable(join(parentDir, `${clean}.library`))) {
-        throw new Error(
-          "Boogie can't create libraries there yet. Allow that folder in Settings first.",
-        );
-      }
       const path = await this.deps.eagle.create(parentDir, clean);
       await this.known.add(path, 'created');
       return this.openInternal(path, {});
@@ -228,10 +226,11 @@ export class CoreService {
 
   async setLibraryOptions(
     path: string,
-    opts: { partnerName?: string | null; shared?: boolean },
+    opts: { partnerName?: string | null; shared?: boolean; readOnly?: boolean },
   ): Promise<void> {
     const entry = await this.known.setOptions(path, opts);
     const s = entry ? this.sessionById(entry.id) : null;
+    if (s && opts.readOnly !== undefined) await this.recheckOne(s);
     if (entry && s) {
       // No longer shared: nothing waits for a partner's Eagle, and months-old bases must not be
       // used if it is shared again later.
@@ -364,28 +363,15 @@ export class CoreService {
   // ───────────────────────── settings ─────────────────────────
 
   getSettings(): AppSettings {
-    const s = this.settings.get();
-    return { ...s, writableRoots: [...s.writableRoots] }; // a copy: callers in this process can't edit ours
+    return { ...this.settings.get() }; // a copy: callers in this process can't edit ours
   }
 
   async setSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
-    const guard = (s: AppSettings) => [s.allowProtectedWrites, ...s.writableRoots].join('\n');
-    const before = guard(this.settings.get());
-    // Edits made while writing was allowed still owe mtime.json their raises (batched ~1 s). Write
-    // them before the guard may close, or the partner's Eagle never notices those edits. A failure
-    // shows as the library's write problem; it mustn't stop the settings change.
-    const touchesGuard = 'writableRoots' in patch || 'allowProtectedWrites' in patch;
-    if (touchesGuard)
-      for (const s of this.openSessions())
-        if (!s.readOnly) await s.lib.flushMtime().catch(() => {});
     await this.settings.update(patch);
-    // Allowing (or forbidding) writes can change what the open library may do. (The name cap is
-    // handed to the adapter and importer when a library opens, so it applies from the next open.)
-    if (guard(this.settings.get()) !== before) await this.recheckReadOnly();
     return this.getSettings();
   }
 
-  /** Re-decide whether the open libraries may be edited (settings, or Eagle opened/closed here). */
+  /** Re-decide whether the open libraries may be edited (the user's tick, Eagle opened/closed here). */
   private async recheckReadOnly(): Promise<void> {
     for (const s of this.openSessions()) await this.recheckOne(s);
   }
@@ -452,6 +438,7 @@ export class CoreService {
       agents: this.agents.map((a) => ({ ...a, paused: this.agentPauses.isPaused(a.name) })),
       lastExternal: this.lastExternal,
       unreadableItems: s?.index.unreadableIds?.().length ?? 0,
+      ...(this.missingTools.length ? { missingTools: this.missingTools } : {}),
       ...(partner ? { partner } : {}),
       ...(writeProblem ? { writeProblem } : {}),
     };

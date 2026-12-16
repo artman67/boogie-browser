@@ -19,7 +19,7 @@ import { FALSE, TRUE, frag, joinFrags, not, placeholders, type SqlFrag } from '.
 
 const DAY = 86_400_000;
 
-// Type groups from Eagle's own config (facts about which extensions belong together).
+// Type groups: the extensions each of Eagle's type names stands for in a rule.
 // prettier-ignore
 export const VIDEO_EXTS = ['ts', '3gp', '360', 'afx', 'vap', 'eva', 'mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi', 'wmv', 'mpg', 'mts', 'flv', 'm2ts', 'f4v'];
 export const AUDIO_EXTS = ['mp3', 'wav', 'flac', 'ogg', 'aac', 'm4a'];
@@ -117,15 +117,15 @@ export function evaluateSmartFolder(
   if (rec.isDeleted) return false;
   if ((folder.conditions ?? []).length === 0) {
     // Opened directly, a group shows the union of its children. Each child is judged on its own
-    // conditions plus its ancestors' (Eagle's existInSmartFilter), so a group nested inside a group
-    // has no conditions and passes everything its ancestors pass. That is Eagle's behavior; we copy it.
+    // conditions plus its ancestors', so a group nested inside a group has no conditions and passes
+    // everything its ancestors pass. Eagle counts it the same way, so the counts match.
     const chain = [...ancestors, folder];
     return (folder.children ?? []).some((child) => passes(child, chain, rec, ctx));
   }
   return passes(folder, ancestors, rec, ctx);
 }
 
-/** Eagle's existInSmartFilter: this folder's conditions, then every ancestor's. A throwing rule = not in the folder. */
+/** This folder's conditions, then every ancestor's. A throwing rule = not in the folder. */
 function passes(
   node: EagleSmartFolderRecord,
   ancestors: EagleSmartFolderRecord[],
@@ -138,12 +138,12 @@ function passes(
       ancestors.every((a) => matchesConditions(a.conditions ?? [], rec, ctx))
     );
   } catch {
-    return false; // Eagle's catch around existInSmartFilter: one bad rule = not in the folder
+    return false; // one bad rule = not in the folder, as in Eagle's counts
   }
 }
 
 /** All conditions of one folder, joined by AND. */
-export function matchesConditions(
+function matchesConditions(
   conditions: SmartCondition[],
   rec: EagleItemRecord,
   ctx: EvalContext = {},
@@ -413,7 +413,7 @@ function typeRule(r: Rec, rule: SmartRule): boolean {
 }
 
 /**
- * "none" = unrated, "1".."5" = that star count. Eagle reads the value with parseInt and treats
+ * "none" = unrated, "1".."5" = that star count. Eagle reads the value's leading number and treats
  * anything that is not a positive number (none, 0, junk) as "unrated", so `equal` on junk finds
  * the unrated items.
  */
@@ -428,7 +428,7 @@ function ratingRule(star: number, rule: SmartRule): boolean {
       return star !== ratingTarget(v);
     case 'contain':
       // Free-text substring test: "345" matches 3, 4 and 5 stars, and any "none" matches everything
-      // (an Eagle bug we copy). An unrated item only ever matches through "none".
+      // (a quirk of Eagle's, kept so counts match). An unrated item only ever matches through "none".
       return v.includes('none') || (star !== 0 && v.includes(String(star)));
     default:
       return false;
@@ -438,7 +438,7 @@ function ratingRule(star: number, rule: SmartRule): boolean {
 /**
  * Exclusive shapes. Panoramic starts at 2.5:1. Eagle compares the raw fields, so an item with no
  * width and no height at all counts as "square" (undefined === undefined); with only one of them
- * it has no shape. Copied, so counts match Eagle's.
+ * it has no shape. Kept that way so counts match Eagle's.
  */
 function shapeRule(r: Rec, rule: SmartRule): boolean {
   const w = r.width as number;
@@ -739,7 +739,7 @@ function compileCondition(c: SmartCondition, now: number): SqlFrag | null {
   return c.boolean === 'FALSE' ? not(body) : body;
 }
 
-export interface CompiledSmartFolder extends SqlFrag {
+interface CompiledSmartFolder extends SqlFrag {
   /** true: the SQL alone is the whole answer. false: it is a superset; run the evaluator on the rows it returns. */
   exact: boolean;
 }

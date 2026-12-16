@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe } from 'node:test';
 import {
+  NEEDS_BIG_LIBRARY,
   artLibrary,
   launch,
   rootMeta,
@@ -13,7 +14,7 @@ import {
 } from './lib/harness.mjs';
 import { folderRow, menu, nav, shownCount, tileIds, waitCount } from './lib/ui.mjs';
 
-describe('browse', () => {
+describe('browse', { skip: NEEDS_BIG_LIBRARY }, () => {
   let ctx;
   const it = withShots(() => ctx);
   let lib;

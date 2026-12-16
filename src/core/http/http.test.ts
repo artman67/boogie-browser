@@ -9,7 +9,7 @@ import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { HistoryEntry, JobProgress } from '../../shared/types';
-import { openSandbox, sandboxAvailable, type Sandbox } from '../service/testSandbox';
+import { openSandbox, type Sandbox } from '../service/testSandbox';
 import type { CompatServer, CompatServerOptions } from './index';
 import { startEagleCompatServer } from './index';
 import { eagleFolder } from './shapes';
@@ -123,7 +123,7 @@ async function settled(sb: Sandbox, before: string[]): Promise<string[]> {
   return (await allIds(sb)).filter((id) => !had.has(id));
 }
 
-describe.skipIf(!sandboxAvailable)('the Eagle-compatible servers on the real core', () => {
+describe('the Eagle-compatible servers on the real core', () => {
   describe('handshake and who may talk to us', () => {
     it('answers like Eagle 4 on both ports, marks its info answers as Boogie, and has no dangerous endpoints', async () => {
       const { sb, api, ext } = await boot();
@@ -354,7 +354,7 @@ describe.skipIf(!sandboxAvailable)('the Eagle-compatible servers on the real cor
       const folderUrl = pathToFileURL(home).href + '/';
       const fileUrl = pathToFileURL(a).href;
 
-      // The reviewer's case: a page's image src pointing at a home folder imported all of it.
+      // A page's image src pointing at a home folder must not import all of it.
       const fromPage = await extPost(ext, { type: 'image', src: folderUrl, url: 'https://e.x/p' });
       expect(fromPage.status).toBe(400);
       expect((await extPost(ext, { type: 'image', src: fileUrl })).status).toBe(400);
@@ -384,12 +384,16 @@ describe.skipIf(!sandboxAvailable)('the Eagle-compatible servers on the real cor
           expect.stringMatching(/extension/),
         ]);
       }
-      // Local clients may name a file, never a folder.
+      // Local clients may name a file, never a folder, and never one inside a library (the same
+      // rule agents get).
+      const inLibrary = join(sb.libPath, JPG);
       for (const [route, body] of [
         ['/api/item/addFromURL', { url: folderUrl }],
         ['/api/item/addFromPath', { path: home }],
         ['/api/v2/item/add', { path: home }],
         ['/api/v2/item/add', { items: [{ path: a }, { path: home }] }],
+        ['/api/item/addFromPath', { path: inLibrary }],
+        ['/api/v2/item/setCustomThumbnail', { itemId: item, filePath: inLibrary }],
       ] as const) {
         expect((await call(api, 'POST', route, { body })).status, route).toBe(400);
       }

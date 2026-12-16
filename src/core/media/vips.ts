@@ -2,7 +2,7 @@
 
 import type { MediaContext } from './context';
 
-export interface ImageHeader {
+interface ImageHeader {
   /** As stored in the file (before EXIF rotation). */
   rawWidth: number;
   rawHeight: number;

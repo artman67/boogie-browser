@@ -24,7 +24,7 @@ export const BOOGIE: Actor = { kind: 'system', name: 'Boogie' };
 
 const noPause = () => yieldToLoop();
 
-export function newTouch(pause: () => Promise<void> = noPause): Touch {
+function newTouch(pause: () => Promise<void> = noPause): Touch {
   return {
     changed: new Set(),
     added: new Set(),
@@ -248,10 +248,4 @@ export async function writeRoot(
   s.partner?.noteRoot(s.root.modificationTime); // another Boogie's items may build on it (+1)
   t.root = true;
   return true;
-}
-
-const ITEM_ID = /^(?:[0-9A-Za-z]{13}|[0-9A-Za-z-]{36})$/;
-/** Item ids become folder names (images/<id>.info), so anything else is refused. */
-export function isItemId(id: string): boolean {
-  return ITEM_ID.test(id);
 }

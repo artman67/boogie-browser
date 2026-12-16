@@ -45,7 +45,7 @@ export function formatDecimal(v: bigint): string {
   return (neg ? '-' : '') + whole.toString() + (frac ? '.' + frac : '');
 }
 
-export interface PlaceOptions {
+interface PlaceOptions {
   /** Display direction: true (default) = biggest value shown first, like Eagle's MANUAL sort. */
   descending?: boolean;
   /** Only used when the folder is empty (both neighbors null). */

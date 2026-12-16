@@ -8,7 +8,7 @@
 
 export type LayoutKind = 'justified' | 'masonry' | 'grid' | 'list';
 
-export interface LayoutOptions {
+interface LayoutOptions {
   kind: LayoutKind;
   /** Inner width of the scroll area in px (scrollbar excluded). */
   width: number;
@@ -58,7 +58,7 @@ export function captionHeight(showNames: boolean, showMeta: boolean): number {
   return (showNames ? 24 : 0) + (showMeta ? (showNames ? 16 : 22) : 0);
 }
 
-export const MIN_ASPECT = 0.25;
+const MIN_ASPECT = 0.25;
 export const MAX_ASPECT = 4;
 
 /** Extreme aspects are clamped for layout only; the image itself is never distorted. */

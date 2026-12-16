@@ -195,9 +195,9 @@ export function exportFolder(folderId: string): void {
 
 /**
  * Eagle's link to an item or folder, as Obsidian and Notion accept it. Always Eagle's own port:
- * the link has to open in the partner's Eagle too, not just while Boogie answers on this computer.
+ * the link has to open in Eagle too, not just while Boogie answers on this computer.
  */
-export function eagleLink(kind: 'item' | 'folder' | 'smartFolder', id: string): string {
+function eagleLink(kind: 'item' | 'folder' | 'smartFolder', id: string): string {
   return `http://localhost:41595/${kind === 'smartFolder' ? 'smart-folder' : kind}?id=${id}`;
 }
 
@@ -226,7 +226,7 @@ export async function copyPaths(ids: string[]): Promise<void> {
 }
 
 /** Only web links open. A bare "example.com/x" gets https://. */
-export function safeLink(raw: string): string | null {
+function safeLink(raw: string): string | null {
   const url = raw.trim();
   if (!url) return null;
   const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`;

@@ -19,7 +19,7 @@ export type PopoverKind =
 
 export type DateField = 'importedAt' | 'modifiedAt';
 
-export interface ChipSeg {
+interface ChipSeg {
   text: string;
   /** Excluded values are drawn struck through. */
   struck?: boolean;
@@ -39,7 +39,7 @@ export interface Chip {
   title: string;
 }
 
-export interface ChipContext {
+interface ChipContext {
   folderName: (id: string) => string;
   now?: number;
 }
@@ -77,7 +77,7 @@ export function toggleIncluded(
     : { include: flip(include), exclude: exclude.filter((x) => x !== id) };
 }
 
-export interface DatePreset {
+interface DatePreset {
   id: 'today' | '7d' | '30d' | 'year';
   label: string;
 }
@@ -113,7 +113,7 @@ export function matchPreset(r: RangeFilter, now: number): DatePreset | undefined
 }
 
 const p2 = (n: number) => String(n).padStart(2, '0');
-export function dayText(ms: number): string {
+function dayText(ms: number): string {
   const d = new Date(ms);
   return `${d.getFullYear()}/${p2(d.getMonth() + 1)}/${p2(d.getDate())}`;
 }
@@ -136,7 +136,7 @@ const hasRange = (r?: RangeFilter): r is RangeFilter =>
   !!r && (r.min !== undefined || r.max !== undefined);
 
 /** "4 to 5 stars", "5 stars", "Unrated, 4 to 5 stars". */
-export function ratingText(values: number[]): string {
+function ratingText(values: number[]): string {
   const stars = [...new Set(values.filter((v) => v > 0))].sort((a, b) => a - b);
   const parts: string[] = [];
   if (values.includes(0)) parts.push('Unrated');

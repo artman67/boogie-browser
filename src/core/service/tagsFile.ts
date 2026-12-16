@@ -1,6 +1,6 @@
 // tags.json: the library's starred tags and Eagle's recent-tags list (historyTags, newest first).
 // Boogie reads both and edits starred tags; it doesn't add to the recent list on every tag edit
-// (a write per action means Dropbox churn, and a running Eagle rewrites the file from memory anyway).
+// (a write per action means sync churn, and a running Eagle rewrites the file from memory anyway).
 import type { Actor, MutationResult } from '../../shared/types';
 import type { ChangeContext, EagleTagsFile } from '../contracts';
 import { normalizeTags } from '../eagle';
@@ -45,7 +45,7 @@ function tagsFileWarning(s: Session): string | undefined {
 }
 
 /**
- * One tags.json write inside a group. The file is optional in the adapter contract, so a library
+ * One tags.json write inside a group. The file is optional in the adapter interface, so a library
  * adapter without it just skips (nothing to keep in step).
  */
 export async function writeTagsFile(

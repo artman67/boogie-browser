@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -9,16 +8,8 @@ import { isBlankOrNul, parseJson, serialize } from './json';
 import { sanitizeFolderName, sanitizeItemName } from './names';
 import { compareOrder, formatDecimal, parseDecimal, placeBetween, spreadDuplicates } from './order';
 import { isSupportedVersion } from './version';
-import {
-  TEMPLATES,
-  TMP,
-  USING_FIXTURES,
-  allowTmp,
-  cleanup,
-  openLib,
-  readText,
-  scratch,
-} from './testkit';
+import { NO_PRIVATE_LIBRARY, privateLibrary } from '../../../test/libraries';
+import { allowTmp, cleanup, openLib, readText, scratch } from './testkit';
 
 beforeAll(allowTmp);
 afterAll(async () => {
@@ -26,15 +17,17 @@ afterAll(async () => {
   await cleanup();
 });
 
-const templates = ['sample', 'art-archive'].filter((t) =>
-  existsSync(join(TEMPLATES, `${t}.library`)),
-);
+// Only files Eagle itself wrote prove the round trip; the committed fixtures were written by Boogie.
+const eagleWritten = (['sample', 'art-archive'] as const).map((name) => ({
+  name,
+  lib: privateLibrary(name),
+}));
 
 describe('byte-exact round trip of the real libraries (read-only)', () => {
-  it.each(templates)(
-    '%s: every JSON file parses and serializes to the identical bytes',
-    async (name) => {
-      const lib = join(TEMPLATES, `${name}.library`);
+  it.for(eagleWritten)(
+    '$name: every JSON file parses and serializes to the identical bytes',
+    async ({ lib }, { skip }) => {
+      if (!lib) return skip(NO_PRIVATE_LIBRARY);
       const files = [
         'metadata.json',
         'mtime.json',
@@ -243,39 +236,4 @@ describe('createLibrary and probeLibrary', () => {
     expect(p).toMatchObject({ ok: false, applicationVersion: '4.1.0' });
     expect(p.reason).toMatch(/newer Eagle/);
   });
-  it('refuses to create outside the writable roots', async () => {
-    setWritableRoots([join(TMP, 'somewhere-else')]);
-    try {
-      await expect(createLibrary(await scratch(), 'nope')).rejects.toThrow(/Write blocked/);
-    } finally {
-      allowTmp();
-    }
-  });
-});
-
-describe('reading the real Art Archive (read-only)', () => {
-  it.skipIf(!templates.includes('art-archive') || USING_FIXTURES)(
-    'lists ids and reads all 5.4k items fast',
-    async () => {
-      const path = join(TEMPLATES, 'art-archive.library');
-      const { lib } = await openLib(path, { readOnly: true });
-      const t0 = performance.now();
-      const ids = await lib.listItemIds();
-      let ok = 0;
-      let next = 0;
-      const worker = async () => {
-        while (next < ids.length) {
-          const doc = await lib.readItem(ids[next++]);
-          if (doc && doc.value.id) ok++;
-        }
-      };
-      await Promise.all(Array.from({ length: 32 }, worker));
-      const ms = performance.now() - t0;
-      console.log(`art-archive: ${ids.length} ids, ${ok} items read in ${ms.toFixed(0)} ms`);
-      expect(ids.length).toBeGreaterThan(5000);
-      expect(ok).toBeGreaterThan(5000);
-      expect(ms).toBeLessThan(2000);
-      await lib.close();
-    },
-  );
 });

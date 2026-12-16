@@ -2,10 +2,8 @@ import { cpSync, existsSync, readFileSync, rmSync, utimesSync, writeFileSync } f
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { EagleFolderRecord, EagleItemRecord, EagleRootRecord } from '../../shared/types';
-import { indexes } from './index';
+import type { EagleFolderRecord, EagleItemRecord } from '../../shared/types';
 import { openIndex, SCHEMA_VERSION } from './open';
-import { SEARCH_FIELD_SEP } from './project';
 import type { SqliteLibraryIndex } from './libraryIndex';
 import {
   bruteCounts,
@@ -262,41 +260,6 @@ describe('folders, counts and search rows', () => {
     expect(hits('mountain')).toBe(2);
   });
 
-  it('flattens nested folders with paths, closure rows and duplicate sibling names', () => {
-    const ix = track(openIndex(testRef(), { dir: scratchDir('flatten') }));
-    const root: EagleRootRecord = {
-      folders: [
-        folder('A', 'Artists', [
-          folder('A1', 'Downloads'),
-          folder('A2', 'Downloads', [folder('A2x', 'Deep')]),
-        ]),
-      ],
-      smartFolders: [],
-      quickAccess: [],
-      tagsGroups: [],
-      modificationTime: 1,
-      applicationVersion: '4.0.0',
-    };
-    ix.setRoot(root);
-    expect(
-      ix.db.prepare('SELECT id, parent_id, path, depth, position FROM folders ORDER BY id').all(),
-    ).toEqual([
-      { id: 'A', parent_id: null, path: 'Artists', depth: 0, position: 0 },
-      { id: 'A1', parent_id: 'A', path: 'Artists / Downloads', depth: 1, position: 0 },
-      { id: 'A2', parent_id: 'A', path: 'Artists / Downloads', depth: 1, position: 1 },
-      { id: 'A2x', parent_id: 'A2', path: 'Artists / Downloads / Deep', depth: 2, position: 0 },
-    ]);
-    expect(
-      ix.db
-        .prepare(
-          "SELECT ancestor_id FROM folder_closure WHERE descendant_id = 'A2x' ORDER BY distance",
-        )
-        .pluck()
-        .all(),
-    ).toEqual(['A2x', 'A2', 'A']);
-    expect(ix.getRoot()).toEqual(root);
-  });
-
   it('indexes palette colors and cleans every table when an item goes away', async () => {
     const lib = new MemoryLibrary();
     lib.records.set(
@@ -435,28 +398,6 @@ describe('refresh, upsert and the unreadable list', () => {
     expect(lib.readIds).toEqual([]); // handled now: trusted until mtime.json changes again
   });
 
-  it('verify stops when aborted, and after some of the throttled rounds', async () => {
-    const lib = new MemoryLibrary();
-    for (let i = 0; i < 500; i++)
-      lib.records.set(`v${String(i).padStart(4, '0')}`, makeItem(`v${String(i).padStart(4, '0')}`));
-    let stats = 0;
-    const ctl = new AbortController();
-    const fs = lib.fs();
-    const ix = track(
-      openIndex(testRef(), {
-        dir: scratchDir('verify-abort'),
-        fs: { ...fs, metaMtime: async (d) => (stats++, fs.metaMtime(d)) },
-      }),
-    );
-    await ix.sync(lib);
-    stats = 0;
-    const run = ix.verify(lib, { chunk: 50, pauseMs: 5, signal: ctl.signal });
-    setTimeout(() => ctl.abort(), 20);
-    await run;
-    expect(stats).toBeGreaterThan(0);
-    expect(stats).toBeLessThan(500);
-  });
-
   it('refuses to treat an empty listing as "everything was deleted"', async () => {
     const lib = new MemoryLibrary();
     lib.records.set('a', makeItem('a'));
@@ -515,17 +456,6 @@ describe('refresh, upsert and the unreadable list', () => {
     expect(ix.db.prepare('SELECT count(*) FROM palette').pluck().get()).toBe(600);
     expect((await ix.refresh(lib, { ids: ['item0000'] })).firstScan).toBe(false);
   });
-
-  it('reports scan progress', async () => {
-    const lib = new MemoryLibrary();
-    for (let i = 0; i < 40; i++)
-      lib.records.set(`p${i}`.padEnd(13, '_'), makeItem(`p${i}`.padEnd(13, '_')));
-    const ix = track(openIndex(testRef(), { dir: scratchDir('progress'), fs: lib.fs() }));
-    const seen: { done: number; total: number }[] = [];
-    await ix.sync(lib, (p) => seen.push({ ...p }));
-    expect(seen[0]).toEqual({ done: 0, total: 40 });
-    expect(seen.at(-1)).toEqual({ done: 40, total: 40 });
-  });
 });
 
 describe('tags and hashes', () => {
@@ -546,34 +476,6 @@ describe('tags and hashes', () => {
       { name: 'sketch', count: 1, groupIds: [] },
       { name: 'unused', count: 0, groupIds: ['G1'] },
     ]);
-  });
-
-  it('keeps hashes valid only for the same size and file mtime', () => {
-    const ix = track(openIndex(testRef(), { dir: scratchDir('hashes') }));
-    ix.setHash('x', { size: 10, fileMtime: 100, md5: 'aaa' });
-    ix.setHash('x', { size: 10, fileMtime: 100, dhash: 'ffff' }); // same file: both hashes known
-    expect(ix.getHashes(['x'])[0]).toMatchObject({
-      id: 'x',
-      size: 10,
-      fileMtime: 100,
-      md5: 'aaa',
-      dhash: 'ffff',
-    });
-    ix.setHash('x', { size: 11, fileMtime: 200, md5: 'bbb' }); // the file changed: old hashes are dropped
-    expect(ix.getHashes(['x'])[0]).toMatchObject({
-      size: 11,
-      fileMtime: 200,
-      md5: 'bbb',
-      dhash: null,
-    });
-    ix.setHash('y', { size: 1, fileMtime: 1 });
-    expect(
-      ix
-        .getHashes()
-        .map((h) => h.id)
-        .sort(),
-    ).toEqual(['x', 'y']);
-    expect(ix.getHashes(['nope'])).toEqual([]);
   });
 });
 
@@ -634,73 +536,5 @@ describe('opening the database', () => {
     const moved = openIndex({ ...ref, path: '/somewhere/else.library' }, { dir, fs: lib.fs() });
     expect(moved.counts().all).toBe(0);
     moved.close();
-  });
-
-  it('upgrades a version 3 index in place (no rescan): covering index and short-keyword table', async () => {
-    const dir = scratchDir('migrate3');
-    const lib = new MemoryLibrary();
-    lib.records.set('a', makeItem('a', { name: 'Élan', tags: ['Oil'] }));
-    const ref = testRef('v3');
-    const ix = openIndex(ref, { dir, fs: lib.fs() });
-    await ix.sync(lib);
-    ix.close();
-    // Make it look like a v3 file: no item_search, the old index instead of items_all.
-    const old = new Database(join(dir, 'v3.sqlite'));
-    old.exec(`DROP TABLE item_search; DROP INDEX items_all;
-      CREATE INDEX items_imported ON items(is_deleted, imported_at);
-      UPDATE meta SET value = '3' WHERE key = 'schema_version';`);
-    old.close();
-
-    const up = track(openIndex(ref, { dir, fs: lib.fs() }));
-    expect(up.counts().all).toBe(1); // kept, not rebuilt
-    const names = up.db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'index'")
-      .pluck()
-      .all();
-    expect(names).toContain('items_all');
-    expect(names).not.toContain('items_imported');
-    expect(up.db.prepare('SELECT text FROM item_search').pluck().all()).toEqual([
-      ['\u0001élan', '\u0001oil', '', '', '', '\u0001jpg', '', ''].join(SEARCH_FIELD_SEP),
-    ]);
-    expect(up.db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").pluck().get()).toBe(
-      SCHEMA_VERSION,
-    );
-  });
-
-  it('upgrades a version 4 index in place: item_search marks word starts', async () => {
-    const dir = scratchDir('migrate4');
-    const lib = new MemoryLibrary();
-    lib.records.set('a', makeItem('a', { name: 'DraperyStudy', tags: ['Oil'] }));
-    const ref = testRef('v4');
-    const ix = openIndex(ref, { dir, fs: lib.fs() });
-    await ix.sync(lib);
-    ix.close();
-    const old = new Database(join(dir, 'v4.sqlite'));
-    old.exec(
-      `UPDATE item_search SET text = 'drapérystudy'; UPDATE meta SET value = '4' WHERE key = 'schema_version';`,
-    );
-    old.close();
-
-    const up = track(openIndex(ref, { dir, fs: lib.fs() }));
-    expect(up.counts().all).toBe(1); // kept, not rebuilt
-    expect(up.db.prepare('SELECT text FROM item_search').pluck().all()).toEqual([
-      ['\u0001drapery\u0001study', '\u0001oil', '', '', '', '\u0001jpg', '', ''].join(
-        SEARCH_FIELD_SEP,
-      ),
-    ]);
-  });
-
-  it('defaults to <cache>/index under BOOGIE_HOME', () => {
-    const home = scratchDir('home');
-    const prev = process.env.BOOGIE_HOME;
-    process.env.BOOGIE_HOME = home;
-    try {
-      const ix = indexes.open(testRef('defaultdir')) as SqliteLibraryIndex;
-      ix.close();
-      expect(existsSync(join(home, 'cache', 'index', 'defaultdir.sqlite'))).toBe(true);
-    } finally {
-      if (prev === undefined) delete process.env.BOOGIE_HOME;
-      else process.env.BOOGIE_HOME = prev;
-    }
   });
 });

@@ -49,7 +49,7 @@ const truthyKeys = (v: unknown): string[] =>
     .filter(([, x]) => !!x)
     .map(([k]) => k);
 
-/** jQuery's isNumeric, which Eagle uses: a finite number or a numeric string. */
+/** What Eagle accepts as a number here: a finite number or a numeric string. */
 function numeric(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))) return Number(v);
@@ -96,7 +96,8 @@ function hull(list: Interval[]): { span: Interval; gap: boolean } | null {
 /**
  * One date section (`import` or `mtime`). The flags are ORed with each other; the selected months
  * are a separate AND filter. `rangeFrom` is where the custom range lives: Eagle reads
- * `import.range` even for `mtime` (a bug we have to follow).
+ * `import.range` even for `mtime` (an Eagle bug; saved filters follow it so both apps read them
+ * the same).
  */
 function readDates(
   section: Obj,
@@ -239,7 +240,7 @@ export function eagleRuleToFilter(
     if (!shapes.length) filter.aspect = { ...aspects[0], tolerance: 0 }; // Eagle compares exactly
   }
 
-  // sizes. Eagle rounds down after applying the unit (parseInt).
+  // sizes. Eagle rounds down after applying the unit.
   const res = obj(rule.resolution);
   const int = (v: unknown) => (numeric(v) === null ? null : Math.trunc(numeric(v)!));
   const width = range(int(res.minW), int(res.maxW));

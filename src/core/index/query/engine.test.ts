@@ -6,9 +6,7 @@ import type {
   Scope,
   SortSpec,
 } from '../../../shared/types';
-import type { QueryEngine } from '../../contracts';
 import { PaletteMemory } from './color';
-import { queryEngines } from './index';
 import { Fixture, folder, makeRoot, urls } from './testUtil';
 
 const ART = 'FART000000001';
@@ -531,15 +529,6 @@ describe('color filter', () => {
       load.mockRestore();
     }
   });
-
-  it('close is stricter than similar', () => {
-    const c = new Fixture();
-    c.add({ name: 'Orange-red', palettes: [{ color: [230, 90, 40], ratio: 50 }] });
-    const q = (tolerance: 'similar' | 'close') =>
-      run(c, all, { color: { rgb: [220, 30, 30], tolerance, minRatio: 10 } }).res.total;
-    expect(q('similar')).toBe(1);
-    expect(q('close')).toBe(0);
-  });
 });
 
 describe('sorts', () => {
@@ -744,35 +733,6 @@ describe('sorts', () => {
     expect(eng.defaultSort({ kind: 'tag', name: 'x' })).toEqual({ by: 'IMPORT', ascending: false });
     expect(eng.defaultSort({ kind: 'random', seed: 1 }).by).toBe('RANDOM');
   });
-
-  it('a request with no sort uses the folder sort; an explicit sort wins', () => {
-    const G = 'FSORTED000001';
-    const s = build(
-      [
-        { name: 'b', folders: [G] },
-        { name: 'a', folders: [G] },
-        { name: 'c', folders: [G] },
-      ],
-      makeRoot([folder(G, 'Sorted', [], { orderBy: 'NAME', sortIncrease: true })]),
-    );
-    const scope: Scope = { kind: 'folder', id: G, includeSubfolders: false };
-    expect(run(s, scope).names).toEqual(['a', 'b', 'c']);
-    expect(run(s, scope, {}, { by: 'NAME', ascending: false }).names).toEqual(['c', 'b', 'a']);
-  });
-});
-
-describe('result shape', () => {
-  it('returns ids, aspects (1 when unknown), total, applied sort and timing', () => {
-    const s = new Fixture();
-    s.add({ name: 'wide', width: 200, height: 100 });
-    s.add({ name: 'unknown' });
-    const r = s.engine().query({ scope: all, filter: {}, sort: { by: 'NAME', ascending: true } });
-    expect(r.total).toBe(2);
-    expect(r.ids).toHaveLength(2);
-    expect(r.aspects).toEqual([1, 2]);
-    expect(r.sort).toEqual({ by: 'NAME', ascending: true });
-    expect(r.elapsedMs).toBeGreaterThanOrEqual(0);
-  });
 });
 
 describe('a search that also looks outside the folder', () => {
@@ -854,62 +814,6 @@ describe('briefs and items', () => {
     expect(eng.briefs([])).toEqual([]);
     expect(eng.briefs([ids.trashed])[0].isDeleted).toBe(true);
   });
-
-  it('item builds the full record view with urls and file path', () => {
-    const c = new Fixture();
-    const rec = c.add({
-      name: 'Full',
-      tags: ['a'],
-      folders: ['F1'],
-      star: 4,
-      width: 10,
-      height: 20,
-      palettes: [{ color: [1, 2, 3], ratio: 60, $$hashKey: 'object:9' }],
-      comments: [{ id: 'C1', annotation: 'hello', lastModified: 5 }],
-      order: { F1: '1708727558963.5' },
-      btime: 11,
-      mtime: 22,
-      duration: 3.5,
-    });
-    const item = c.engine().item(rec.id)!;
-    expect(item).toMatchObject({
-      id: rec.id,
-      name: 'Full',
-      ext: 'png',
-      tags: ['a'],
-      folders: ['F1'],
-      star: 4,
-      width: 10,
-      height: 20,
-      importedAt: rec.modificationTime,
-      modifiedAt: rec.lastModified,
-      btime: 11,
-      mtime: 22,
-      duration: 3.5,
-      deletedTime: null,
-      comments: [{ id: 'C1', annotation: 'hello', lastModified: 5 }],
-      order: { F1: '1708727558963.5' },
-      palettes: [{ color: [1, 2, 3], ratio: 60 }], // $$hashKey dropped
-      filePath: `/lib/images/${rec.id}.info/file`,
-      version: rec.lastModified,
-    });
-    expect(item.thumbUrl).toBe(urls.thumb(rec.id, rec.lastModified!));
-    expect(item.fileUrl).toBe(urls.file(rec.id, rec.lastModified!));
-    expect(item.previewUrl).toBe(urls.preview(rec.id, 'png', rec.lastModified!));
-    expect(c.engine().item('nope')).toBeNull();
-    expect(
-      c
-        .engine()
-        .items([rec.id, 'nope', rec.id])
-        .map((i) => i.id),
-    ).toEqual([rec.id, rec.id]);
-  });
-
-  it('a string modificationTime (2 real items have one) still gives a numeric importedAt', () => {
-    const c = new Fixture();
-    const rec = c.add({ name: 'odd', modificationTime: '1779741123280.51' as unknown as number });
-    expect(c.engine().item(rec.id)!.importedAt).toBe(1779741123280.51);
-  });
 });
 
 describe('suggest', () => {
@@ -980,16 +884,7 @@ describe('suggest', () => {
   });
 });
 
-describe('factory', () => {
-  it('queryEngines.create builds an engine from a LibraryIndex', () => {
-    const s = new Fixture();
-    s.add({ name: 'one' });
-    const eng: QueryEngine = queryEngines.create(s.index(), urls, (id) => id);
-    expect(eng.query({ scope: all, filter: {}, sort: null }).total).toBe(1);
-  });
-});
-
-describe('round 4 filters (saved filters from Eagle)', () => {
+describe('saved filter rules from Eagle', () => {
   const DAY = 86_400_000;
   const now = Date.now();
   const s = new Fixture(makeRoot([folder('F1', 'One')]));

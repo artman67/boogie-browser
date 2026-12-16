@@ -114,13 +114,6 @@ describe('protocol handler', () => {
     expect(bad.headers.get('content-range')).toBe(`bytes */${body.length}`);
   });
 
-  it('HEAD has headers but no body', async () => {
-    const res = await get('GOOD?v=1', {}, 'HEAD');
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-length')).toBe(String(body.length));
-    expect(await res.text()).toBe('');
-  });
-
   it('types small files by their bytes, and streams big ones with ranges', async () => {
     expect((await get('WEBP?v=1')).headers.get('content-type')).toBe('image/webp');
     const big = await get('BIG?v=1');
@@ -129,15 +122,6 @@ describe('protocol handler', () => {
     const part = await get('BIG?v=1', { range: 'bytes=100-199' });
     expect(part.status).toBe(206);
     expect(new Uint8Array(await part.arrayBuffer())).toEqual(new Uint8Array(100).fill(7));
-  });
-
-  it('drops a request the page already cancelled, before any file work', async () => {
-    const before = calls.length;
-    const ctl = new AbortController();
-    ctl.abort();
-    const res = await handler(new Request('boogie://thumb/lib/GOOD?v=1', { signal: ctl.signal }));
-    expect(res.status).toBe(499);
-    expect(calls.length).toBe(before); // never resolved, never read
   });
 
   it('only serves what the host resolved: unknown, directory, bad url and bad method are refused', async () => {

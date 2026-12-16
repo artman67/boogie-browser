@@ -5,7 +5,7 @@
 import { readJSON, writeJSON } from '../../lib/storage';
 
 export type Bg = 'dark' | 'checker' | 'light';
-export const BGS: Bg[] = ['dark', 'checker', 'light'];
+const BGS: Bg[] = ['dark', 'checker', 'light'];
 export type CompareMode = 'side' | 'split' | 'overlay';
 
 /** What the zoom keys and the zoom menu can ask a stage to do. */

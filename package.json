@@ -11,7 +11,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "BOOGIE_HOME=${BOOGIE_HOME:-$PWD/.tmp/dev-app} electron-vite dev",
     "dev:web": "vite --config vite.web.config.ts",
     "build": "electron-vite build",
     "start": "electron-vite preview",
@@ -22,8 +22,7 @@
     "shot": "node scripts/shot.mjs",
     "app:dist": "electron-vite build && electron-builder --linux dir",
     "app:install": "npm run app:dist && node scripts/install-app.mjs",
-    "e2e": "node scripts/e2e-smoke.mjs",
-    "e2e:full": "node test/e2e/run.mjs"
+    "e2e": "node test/e2e/run.mjs"
   },
   "dependencies": {
     "@huggingface/tokenizers": "^0.2.0",

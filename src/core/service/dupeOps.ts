@@ -13,11 +13,12 @@ import type { JournalSink } from '../contracts';
 import type { ScanSource } from '../dupes/scan';
 import { pathExists } from '../libraries/fsutil';
 import { libraryRef } from '../libraryId';
-import { applyWrites, editItems, ensureWritable, isItemId, runGroup, toResult } from './group';
+import { isItemId } from '../eagle/ids';
+import { applyWrites, editItems, ensureWritable, runGroup, toResult } from './group';
 import type { JobHandle } from './jobs';
 import { quoted } from './labels';
 import { syncOtherIndex } from './otherLibrary';
-import { closeDupeSources, closeSource, makeUrls, openIndex } from './session';
+import { closeDupeSources, closeSource, makeUrls, NAME_MAX_CHARS, openIndex } from './session';
 import { cleanIds, skip } from './skips';
 import { isSlowStorage } from './storage';
 import type { OpenSource, Session } from './types';
@@ -42,7 +43,7 @@ async function openSource(s: Session, path: string, h: JobHandle): Promise<OpenS
   const lib = await deps.eagle.open(ref.path, {
     readOnly: true,
     journal: readOnlySink(join(paths.data, 'journal', 'read-only-unused')),
-    nameMaxChars: s.env.settings().windowsNameMaxChars,
+    nameMaxChars: NAME_MAX_CHARS,
   });
   let index;
   try {

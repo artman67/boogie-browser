@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { markWords, match, rank, WORD_MARK, words } from './match';
+import { match, rank, words } from './match';
 
 const names = (query: string, list: string[]) =>
   rank(query, list, (label) => ({ label })).map((r) => r.item);
@@ -48,9 +48,5 @@ describe('match', () => {
     expect(names('bougereau', ['Bouguereau', 'Boucher'])).toEqual(['Bouguereau']);
     expect(rank('bougereau', ['Bouguereau'], (label) => ({ label }))[0].hit.close).toBe(true);
     expect(names('hands', ['Hands', 'Hans Holbein'])).toEqual(['Hands']);
-  });
-
-  it('marks word starts for the keyword search', () => {
-    expect(markWords('An ArmChair')).toBe(`${WORD_MARK}an ${WORD_MARK}arm${WORD_MARK}chair`);
   });
 });

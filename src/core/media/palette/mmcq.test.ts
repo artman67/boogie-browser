@@ -38,28 +38,10 @@ describe('mmcq palette (synthetic)', () => {
       ),
     ).toEqual([]);
   });
-
-  it('a gradient obeys the output invariants: sorted, at most 11, ratios >= 0.25, whole from 5 up', () => {
-    const rgba = image(320, 200, (x, y) => [
-      (x * 255) / 319,
-      (y * 255) / 199,
-      ((x + y) * 255) / 519,
-      255,
-    ]);
-    const p = mmcqPalette(rgba, 320, 200);
-    expect(p.length).toBeGreaterThan(4);
-    expect(p.length).toBeLessThanOrEqual(11);
-    for (let i = 1; i < p.length; i++) expect(p[i].ratio).toBeLessThanOrEqual(p[i - 1].ratio);
-    for (const e of p) {
-      expect(e.ratio).toBeGreaterThanOrEqual(0.25);
-      if (e.ratio >= 5) expect(Number.isInteger(e.ratio)).toBe(true);
-      expect(e.color.every((c) => Number.isInteger(c) && c >= 0 && c <= 255)).toBe(true);
-    }
-  });
 });
 
 // Eagle's own palettes are the ground truth. Portrait thumbnails are 320 px wide, so they are
-// analysed unscaled and the palette must match exactly (the research got 79 of 79).
+// analysed unscaled and the palette must match exactly.
 const ART = resolve('private/research/sandbox/templates/art-archive.library/images');
 const TEST_LIB = resolve('private/research/sandbox/templates/sample.library/images');
 

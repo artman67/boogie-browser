@@ -20,7 +20,7 @@
 <div class="pane" class:off={!live} inert={!live}>
   {#key id}
     {#if item}
-      <!-- Double-click on the picture closes the view, as in Eagle (Ctrl+0 / Ctrl+9 and the zoom
+      <!-- Double-click on the picture closes the view (Ctrl+0 / Ctrl+9 and the zoom
            menu do 100% and fit). -->
       <ItemView {item} variant="detail" ondblclick={closeViewer} />
     {:else if item === null}

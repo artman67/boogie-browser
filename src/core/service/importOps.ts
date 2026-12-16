@@ -228,7 +228,7 @@ export function importBookmark(
   ).result;
 }
 
-/** Entries of an API batch in flight at once (like Phase 1's per-entry jobs, but one job). */
+/** Entries of an API batch in flight at once, inside the batch's one job. */
 const BATCH_WORKERS = 6;
 
 /** "into Hands" when every entry of a batch goes to the same folder. */
@@ -239,7 +239,7 @@ function batchFolder(entries: ImportEntry[]): string | null | undefined {
 
 /**
  * Eagle API batch adds: every entry in one job and one history group, each with its own options.
- * A few run at once (a batch of 150 used to take 20 s one by one, past the API's wait for ids),
+ * A few run at once (150 one by one take 20 s, past the API's wait for ids),
  * and `entryIds[i]` is always entry i's item.
  */
 export function importBatch(s: Session, actor: Actor, entries: ImportEntry[]): { jobId: string } {

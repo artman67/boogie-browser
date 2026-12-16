@@ -3,10 +3,10 @@
 // and the inspector following the primary item.
 import assert from 'node:assert/strict';
 import { after, before, describe } from 'node:test';
-import { artLibrary, launch, sleep, until, withShots } from './lib/harness.mjs';
+import { NEEDS_BIG_LIBRARY, artLibrary, launch, sleep, until, withShots } from './lib/harness.mjs';
 import { selectedIds, tile, tileIds } from './lib/ui.mjs';
 
-describe('selection', () => {
+describe('selection', { skip: NEEDS_BIG_LIBRARY }, () => {
   let ctx;
   const it = withShots(() => ctx);
   let ids;

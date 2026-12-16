@@ -6,4 +6,3 @@
 // Without an MCP connection, the `boogie` command (scripts/boogie-cli.mjs) calls the same tools,
 // starting the app headless when it isn't running.
 export { startMcpServer, type McpHandle } from './http';
-export { buildMcpServer } from './server';

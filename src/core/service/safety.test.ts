@@ -2,7 +2,7 @@
 import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openSandbox, sandboxAvailable, type Sandbox } from './testSandbox';
+import { openSandbox, type Sandbox } from './testSandbox';
 
 let sb: Sandbox | null = null;
 afterEach(async () => {
@@ -22,7 +22,7 @@ function cloneItems(libPath: string, n: number): void {
   }
 }
 
-describe.skipIf(!sandboxAvailable)('closing and switching always work', () => {
+describe('closing and switching always work', () => {
   it("a library whose mtime.json won't parse can still be switched away from, closed and quit", async () => {
     const s = (sb = await openSandbox({ area: 'sync-safety' }));
     const other = join(s.dir, 'Other.library');
@@ -38,7 +38,7 @@ describe.skipIf(!sandboxAvailable)('closing and switching always work', () => {
   });
 });
 
-describe.skipIf(!sandboxAvailable)('big edits', () => {
+describe('big edits', () => {
   it('are one History entry written in slices, and stop at the next slice when Eagle opens the library here', async () => {
     const eagle = { running: false, openLibraryPath: null as string | null };
     const s = (sb = await openSandbox({
@@ -66,7 +66,7 @@ describe.skipIf(!sandboxAvailable)('big edits', () => {
     await s.waitFor(() => tagged() > 0, 10_000);
     Object.assign(eagle, { running: true, openLibraryPath: s.libPath });
     await s.host.api.refresh(); // the window-focus check sees Eagle
-    await expect(edit).rejects.toThrow(/Eagle is open on this library/);
+    await expect(edit).rejects.toThrow(/Eagle has this library open/);
     const written = tagged();
     expect(written).toBeLessThan(ids.length);
     const [partial] = await s.host.api.listHistory();
@@ -74,7 +74,7 @@ describe.skipIf(!sandboxAvailable)('big edits', () => {
   });
 });
 
-describe.skipIf(!sandboxAvailable)('undo', () => {
+describe('undo', () => {
   it('an undo blocked by a later outside change writes nothing and stays undoable', async () => {
     const s = (sb = await openSandbox({ area: 'sync-safety' }));
     const [a] = s.itemIds;

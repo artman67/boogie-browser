@@ -7,11 +7,11 @@ import {
   applyWrites,
   editItems,
   ensureWritable,
-  isItemId,
   runGroup,
   toResult,
   writeRoot,
 } from './group';
+import { isItemId } from '../eagle/ids';
 import { itemsText, patchLabel, quoted } from './labels';
 import { expandRenameTemplate, type RenameOptions } from './rename';
 import { cleanIds, notFound, skip, skipUntouched, unchanged } from './skips';

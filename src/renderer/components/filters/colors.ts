@@ -1,7 +1,7 @@
 // Preset swatches for the color filter, plus hex helpers. The hex values are data (like the
 // palettes Eagle extracts from images), not styling.
 
-export interface ColorPreset {
+interface ColorPreset {
   name: string;
   hex: string;
 }

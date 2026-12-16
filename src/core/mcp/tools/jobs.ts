@@ -8,7 +8,7 @@ import { FolderIndex } from '../folders';
 import { jobOut } from '../format';
 import { openLibrary, plural, type Tool, TWO_STEP, uniq, writableLibrary } from '../kit';
 import { MAX_ITEMS_PER_APPLY } from '../plans';
-import { itemId, library, page, planId } from '../schemas';
+import { itemId, library, page, planIdField } from '../schemas';
 import { fetchItems, fromMutation, runWrite } from '../write';
 
 /** How long a tool call waits for a job before handing back a job id. Tests shorten it. */
@@ -165,7 +165,7 @@ export function registerJobTools(tool: Tool): void {
           )
           .min(1)
           .max(100),
-        plan_id: planId,
+        ...planIdField,
       }),
       kind: 'changing',
     },
@@ -179,7 +179,12 @@ export function registerJobTools(tool: Tool): void {
       return runWrite(
         call,
         lib,
-        { tool: 'merge_duplicates', args: { groups }, kind: 'changing', planId: plan_id },
+        {
+          tool: 'merge_duplicates',
+          args: { groups },
+          kind: 'changing',
+          plan: { plan_id },
+        },
         async () => {
           if (all.length > MAX_ITEMS_PER_APPLY)
             throw new UserError(

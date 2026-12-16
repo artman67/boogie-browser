@@ -9,7 +9,7 @@
 // letters and digits ("8Sargent"). Case and accents don't matter.
 
 /** One word of a label: its folded text and, per folded character, where it is in the label. */
-export interface Word {
+interface Word {
   text: string;
   at: number[];
 }
@@ -128,7 +128,7 @@ function matchWord(
   return best;
 }
 
-export interface Hit {
+interface Hit {
   /** Higher is better: the match type of each typed word, added up. */
   score: number;
   /** How much of the name the typed words cover, 0 to 1 ("Mucha" beats "Mucha Foundation"). */
@@ -139,7 +139,7 @@ export interface Hit {
   positions: number[];
 }
 
-export interface MatchOptions {
+interface MatchOptions {
   /** Names of the folders above (outermost first): typed words may match these too. */
   parents?: string[];
   typos?: boolean;
@@ -202,14 +202,14 @@ export function match(query: string, label: string, opts: MatchOptions = {}): Hi
   return null;
 }
 
-export interface Candidate {
+interface Candidate {
   label: string;
   parents?: string[];
   /** Bigger first among equal matches (item counts). */
   weight?: number;
 }
 
-export interface Ranked<T> {
+interface Ranked<T> {
   item: T;
   hit: Hit;
 }

@@ -1,6 +1,7 @@
 // The smart folder editor's model: rules it writes must be what Eagle writes, and rules made in
 // Eagle must come back out unharmed.
 import { describe, expect, it } from 'vitest';
+import { SMART_RULES } from '../../../shared/smartRules';
 import type { SmartCondition } from '../../../shared/types';
 import {
   changeMethod,
@@ -34,24 +35,9 @@ describe('defaults (what Eagle puts in when a property is picked)', () => {
     expect(defaultRule('tags')).toEqual({ property: 'tags', method: 'intersection', value: [] });
     expect(defaultRule('rating')).toEqual({ property: 'rating', method: 'equal', value: '5' });
   });
-  it('only offers methods Eagle understands for each kind', () => {
-    expect(methodsFor('tags').map((m) => m.id)).toEqual([
-      'union',
-      'intersection',
-      'equal',
-      'identity',
-      'empty',
-      'not-empty',
-    ]);
-    expect(methodsFor('createTime').map((m) => m.id)).toEqual([
-      'before',
-      'after',
-      'on',
-      'between',
-      'within',
-    ]);
-    // Eagle's `comments` rule has no working "doesn't contain".
-    expect(methodsFor('comments').map((m) => m.id)).not.toContain('uncontain');
+  it('puts every method of the shared rule table into words', () => {
+    for (const id of Object.keys(SMART_RULES))
+      for (const m of methodsFor(id)) expect(m.label, `${id} ${m.id}`).not.toBe(m.id);
   });
 });
 

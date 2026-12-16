@@ -10,13 +10,27 @@ import schemaSql from './schema.sql?raw';
 import { registerFunctions, SEARCH_SQL } from './statements';
 
 /**
- * The version is written in schema.sql's header comment: "schema_version ('4')". Bumping it there
+ * The version is written in schema.sql's header comment: "schema_version ('6')". Bumping it there
  * rebuilds every index, and a rebuild is a first scan: whatever changed in a library while Boogie
  * was closed (a partner's edits, an old copy written over ours) is then taken in without a History
- * entry, that one time (and Master takes ~14 minutes over USB). So an older version with an entry
+ * entry, that one time (and an 85k-item library takes ~14 minutes over USB). So an older version with an entry
  * in MIGRATIONS is upgraded in place instead.
  */
 export const SCHEMA_VERSION = /schema_version\s*\('(\d+)'\)/.exec(schemaSql)?.[1] ?? '1';
+
+// v6: columns nothing read. schema.sql's CREATE TABLE IF NOT EXISTS leaves an old table as it is.
+const dropUnread = (db: Database.Database) => {
+  for (const [table, column] of [
+    ['items', 'deleted_time'],
+    ['items', 'no_thumbnail'],
+    ['folders', 'depth'],
+    ['folders', 'position'],
+    ['folders', 'auto_tags'],
+    ['folder_closure', 'distance'],
+    ['hashes', 'computed_at'],
+  ])
+    db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+};
 
 /** In-place upgrades from older schema versions (run after schema.sql made the new tables and indexes). */
 const MIGRATIONS: Record<string, (db: Database.Database) => void> = {
@@ -28,13 +42,16 @@ const MIGRATIONS: Record<string, (db: Database.Database) => void> = {
       `INSERT OR REPLACE INTO item_search (item_rowid, text) SELECT i.rowid, ${SEARCH_SQL} FROM items i`,
     );
     db.exec('ANALYZE');
+    dropUnread(db);
   },
   // v5: item_search marks word starts (keyword terms match from the start of a word).
   '4': (db) => {
     db.exec(
       `INSERT OR REPLACE INTO item_search (item_rowid, text) SELECT i.rowid, ${SEARCH_SQL} FROM items i`,
     );
+    dropUnread(db);
   },
+  '5': dropUnread,
 };
 
 export function openIndex(ref: LibraryRef, opts: IndexOpenOptions = {}): SqliteLibraryIndex {

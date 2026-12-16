@@ -65,13 +65,13 @@ describe('search and filters', () => {
     const cases = [
       ['red', 1],
       ['prank', 2],
-      ['prank -julius', 1],
+      ['prank -alex', 1],
       ['red OR blue', 2],
       ['red || blue', 2],
       ['"prank at"', 1],
       ['(red || blue) flat', 2],
       ['(red || blue) -blue', 1],
-      ['GEROME', 3], // tag "Atelier Gerome" and names, any case
+      ['SAM', 3], // tag "Atelier Sam" and names, any case
       ['gif', 1], // extension
       ['cool', 1], // note and folder name
       ['example.com', 1], // source URL

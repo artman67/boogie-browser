@@ -117,15 +117,6 @@ export function makeAudio(name: string, seconds = 1): string {
   });
 }
 
-export const hasTool = (tool: string): boolean => {
-  try {
-    execFileSync('which', [tool], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 /** Write a plain zip (no zip64). Entries are stored, or deflated when `deflate` is set. */
 export function writeZip(
   out: string,

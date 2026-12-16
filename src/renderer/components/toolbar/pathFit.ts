@@ -11,7 +11,7 @@ export interface PathWidths {
   fold: number;
 }
 
-export interface PathFit {
+interface PathFit {
   /** How many ancestors, counted from the top, fold into "…". */
   folded: number;
   /** Whether the library crumb keeps its name (else just its badge). */

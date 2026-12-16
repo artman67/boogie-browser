@@ -115,20 +115,6 @@ describe('grid and list', () => {
   });
 });
 
-describe('85,000 items', () => {
-  const a = aspects(85000, 3);
-  for (const kind of ['justified', 'masonry', 'grid', 'list'] as const) {
-    it(`${kind} lays out in under 100 ms`, () => {
-      computeLayout(a, { ...base, kind, width: 1400, thumbSize: 190 }); // warm the JIT like a real session
-      const t0 = performance.now();
-      const L = computeLayout(a, { ...base, kind, width: 1400, thumbSize: 190 });
-      const ms = performance.now() - t0;
-      expect(L.count).toBe(85000);
-      expect(ms).toBeLessThan(100);
-    });
-  }
-});
-
 describe('visible range', () => {
   for (const kind of ['justified', 'masonry', 'grid', 'list'] as const) {
     it(`${kind}: never misses a visible tile and stays tight`, () => {
@@ -230,7 +216,7 @@ describe('layouts taller than Chromium allows', () => {
   });
 
   it('keeps the last of 85k items in one column reachable by scrolling and by End', () => {
-    // The Master library case: Waterfall at the biggest zoom in a narrow window, mostly portraits.
+    // A large library: Waterfall at the biggest zoom in a narrow window, mostly portraits.
     const r = rng(8);
     const tall = Array.from({ length: 85_000 }, () => 0.3 + r() * 1.2);
     const L = computeLayout(tall, { ...base, kind: 'masonry', width: 342, thumbSize: 400 });

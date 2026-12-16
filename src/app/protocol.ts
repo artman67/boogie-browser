@@ -9,7 +9,7 @@ import { sniffMime } from '../core/service/files';
 
 export type FileKind = 'thumb' | 'file' | 'preview';
 
-export interface BoogieUrl {
+interface BoogieUrl {
   kind: FileKind;
   libraryId: string;
   itemId: string;
@@ -44,7 +44,7 @@ export function parseBoogieUrl(raw: string): BoogieUrl | null {
   return { kind: kind as FileKind, libraryId, itemId, version: url.searchParams.get('v') };
 }
 
-export interface ByteRange {
+interface ByteRange {
   start: number;
   end: number; // inclusive
 }

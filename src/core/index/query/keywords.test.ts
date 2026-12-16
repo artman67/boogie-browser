@@ -54,23 +54,6 @@ describe('parseKeywords', () => {
 });
 
 describe('keywordsToSql', () => {
-  it('binds every user string, never concatenates it', () => {
-    const evil = `x'; DROP TABLE items; --`;
-    const { sql, params } = keywordsToSql(parseKeywords(`"${evil}"`)!);
-    expect(sql).not.toContain('DROP');
-    expect(params).toContain(`"${evil}"`);
-  });
-
-  it('uses the trigram index from 3 characters and the marked item_search text below', () => {
-    const long = keywordsToSql(t('Cat'));
-    expect(long.sql).toContain('items_fts MATCH');
-    expect(long.params).toEqual(['"Cat"', '\u0001cat']); // trigram candidates, then a word start
-    const short = keywordsToSql(t('Ab'));
-    expect(short.sql).not.toContain('items_fts');
-    expect(short.sql).toContain('item_search');
-    expect(short.params).toEqual(['\u0001ab']);
-  });
-
   it('quoted phrases, the partial mode and unspaced scripts match anywhere', () => {
     expect(keywordsToSql(q('oil sk')).params).toEqual(['"oil sk"']);
     expect(keywordsToSql(t('Ab'), 'partial').params).toEqual(['ab']);

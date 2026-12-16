@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Runs the end-to-end suite against the REAL Electron app and the REAL core.
 //
-//   npm run e2e:full                      build, then every test/e2e/*.e2e.mjs
-//   npm run e2e:full -- viewer search     only files whose name contains one of these words
-//   npm run e2e:full -- --no-build        reuse the last build in .tmp/electron-qa/out
-//   E2E_WORK=$PWD/.tmp/<you>/e2e npm run e2e:full   your own scratch + build folder (absolute path)
+//   npm run e2e                      build, then every test/e2e/*.e2e.mjs
+//   npm run e2e -- viewer search     only files whose name contains one of these words
+//   npm run e2e -- --no-build        reuse the last build in .tmp/electron-qa/out
+//   E2E_WORK=$PWD/.tmp/<you>/e2e npm run e2e   your own scratch + build folder (absolute path)
 //
 // It builds into .tmp/electron-qa/out, starts a private Xvfb display, and runs node's test
 // runner on it with WAYLAND_DISPLAY removed, so no window, drag or clipboard write can reach

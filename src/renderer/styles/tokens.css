@@ -1,5 +1,4 @@
-/* Design tokens: Eagle's look, plus.
-   Owned by the orchestrator. Components use these variables, never raw colors. */
+/* Design tokens. Components use these variables, never raw colors. */
 :root {
   --bg: #1d1e21; /* main background (grid) */
   --side: #242529; /* sidebar + inspector */

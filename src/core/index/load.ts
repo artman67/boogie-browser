@@ -19,7 +19,7 @@ export interface IndexFs {
 }
 
 /**
- * What this index returns: the contract's IndexDelta with `firstScan` always set. It is true while
+ * What this index returns: IndexDelta with `firstScan` always set. It is true while
  * the first full scan is unfinished (new db, or an earlier scan was interrupted): every item then
  * shows up as `added`, which is not "someone changed the library", so don't log it as history.
  */
@@ -132,7 +132,7 @@ export type Outcome =
   | { kind: 'same'; before: string };
 
 /** What the loader needs from the index it fills (SqliteLibraryIndex's own row writes). */
-export interface LoadHost {
+interface LoadHost {
   closed(): boolean;
   meta(key: string): string | null;
   tx<T>(fn: () => T): T;

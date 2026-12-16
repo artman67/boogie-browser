@@ -17,7 +17,7 @@ export interface Applied {
   extra?: Record<string, unknown>;
 }
 
-export interface Draft {
+interface Draft {
   /** One plain sentence: "Move 12 items to the trash". */
   summary: string;
   changes: Change[];
@@ -38,13 +38,18 @@ export interface Draft {
   apply(progress: (done: number) => void): Promise<Applied>;
 }
 
-export interface WriteMode {
+/** The tool's plan fields (schemas.ts), passed on as given. plan_id is required so no write drops it. */
+export interface PlanArgs {
+  dry_run?: boolean;
+  plan_id: string | undefined;
+}
+
+interface WriteMode {
   tool: string;
   /** The tool's arguments without plan_id and dry_run: a plan only applies to exactly these. */
   args: Record<string, unknown>;
   kind: 'additive' | 'changing';
-  dryRun?: boolean;
-  planId?: string;
+  plan: PlanArgs;
 }
 
 export const fromMutation = (r: MutationResult, extra?: Record<string, unknown>): Applied => ({
@@ -80,15 +85,14 @@ export async function runWrite(
 ): Promise<Record<string, unknown>> {
   const { plans } = call.state;
   const argsHash = hashOf(mode.args);
-  const plan = mode.planId
-    ? plans.check(mode.planId, mode.tool, mode.args, argsHash, lib.ref.id)
-    : null;
+  const { dry_run, plan_id } = mode.plan;
+  const plan = plan_id ? plans.check(plan_id, mode.tool, mode.args, argsHash, lib.ref.id) : null;
 
   const { draft, digest } = await draftOf(build);
   if (draft.changes.length === 0) return nothingToDo(draft);
   const needsPlan = mode.kind === 'changing' || draft.itemCount > DIRECT_WRITE_LIMIT;
 
-  if (!plan && (needsPlan || mode.dryRun)) {
+  if (!plan && (needsPlan || dry_run)) {
     const shown = { summary: draft.summary, changes: draft.changes, ...(await draft.preview?.()) };
     const minted = plans.mint({
       tool: mode.tool,

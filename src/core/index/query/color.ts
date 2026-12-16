@@ -11,7 +11,7 @@
 // for saturated colors (a red at dE2000 20 can sit 70+ Lab units away), so a safe a/b box is the
 // whole CIE76 ball, which covers most of the palette.
 import type Database from 'better-sqlite3';
-import { converter, differenceCiede2000 } from 'culori';
+import { converter } from 'culori';
 
 export type RGB = [number, number, number];
 
@@ -25,21 +25,12 @@ export interface Lab {
 export const COLOR_TOLERANCE = { similar: 20, close: 10 } as const;
 
 const toLab = converter('lab65');
-const de00 = differenceCiede2000();
 
 const rgb01 = (v: number): number => Math.min(255, Math.max(0, v)) / 255;
 
 export function rgbToLab(rgb: RGB): Lab {
   const lab = toLab({ mode: 'rgb', r: rgb01(rgb[0]), g: rgb01(rgb[1]), b: rgb01(rgb[2]) });
   return { l: lab.l, a: lab.a, b: lab.b };
-}
-
-/** CIEDE2000 between two sRGB colors (0-255 channels). 0 = identical, ~2 = barely different, 20+ = clearly different. */
-export function colorDistance(a: RGB, b: RGB): number {
-  return de00(
-    { mode: 'rgb', r: rgb01(a[0]), g: rgb01(a[1]), b: rgb01(a[2]) },
-    { mode: 'rgb', r: rgb01(b[0]), g: rgb01(b[1]), b: rgb01(b[2]) },
-  );
 }
 
 /** CIE76: plain Euclidean distance in Lab. */
@@ -119,7 +110,7 @@ const S_L_MAX = 1.75;
 
 /**
  * Palette swatches in typed arrays sorted by L (rowid, l, a, b, ratio): ~36 bytes per swatch,
- * 26 MB for all 715k of Master. The engine loads them all once (query/caches PaletteCache).
+ * 26 MB for the 715k swatches of an 85k-item library. The engine loads them all once (query/caches PaletteCache).
  */
 export class PaletteMemory {
   private constructor(
@@ -212,16 +203,4 @@ export class PaletteMemory {
     }
     return hits;
   }
-}
-
-/**
- * The same answer straight from the database (tests, one-off callers): loads only the swatches of
- * `only`'s items when given, else all of them. The engine keeps a PaletteMemory instead.
- */
-export function colorMatchRowids(
-  db: Database.Database,
-  q: ColorQuery,
-  only?: readonly number[] | null,
-): Set<number> {
-  return PaletteMemory.load(db, only).match(q, only ? new Set(only) : null);
 }

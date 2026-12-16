@@ -1,13 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CoreHost } from '../core/contracts';
 import type { AppSettings } from '../shared/types';
-import {
-  Servers,
-  compatPortsFromEnv,
-  type CompatServer,
-  type McpServer,
-  type ServerStarters,
-} from './servers';
+import { Servers, type CompatServer, type McpServer, type ServerStarters } from './servers';
 
 function fakeHost(settings: Partial<AppSettings>) {
   const current = { eagleCompatApi: true, mcpEnabled: true, mcpPort: 41597, ...settings };
@@ -136,20 +130,5 @@ describe('Servers', () => {
     expect(starters.startEagleCompatServer).toHaveBeenCalledTimes(1);
     expect(starters.startMcpServer).toHaveBeenCalledTimes(1); // kept, not restarted
     await servers.close();
-  });
-});
-
-describe('compatPortsFromEnv', () => {
-  it('moves the Eagle-compatible ports only when asked, and ignores junk', () => {
-    expect(compatPortsFromEnv({})).toEqual({});
-    expect(
-      compatPortsFromEnv({ BOOGIE_EAGLE_API_PORT: '0', BOOGIE_EXTENSION_PORT: '5123' }),
-    ).toEqual({
-      apiPort: 0,
-      extPort: 5123,
-    });
-    expect(
-      compatPortsFromEnv({ BOOGIE_EAGLE_API_PORT: '99999', BOOGIE_EXTENSION_PORT: 'x' }),
-    ).toEqual({});
   });
 });

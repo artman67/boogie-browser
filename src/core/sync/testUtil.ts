@@ -2,7 +2,6 @@
 import {
   constants,
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   renameSync,
@@ -11,26 +10,21 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fixtureLibrary } from '../../../test/libraries';
 import type { EagleLibrary, WatchEvents } from '../contracts';
 import { assertWritable, setWritableRoots } from '../safety/writeGuard';
 import type { ConflictFile } from '../../shared/types';
 
 const PROJECT = fileURLToPath(new URL('../../..', import.meta.url));
 export const SCRATCH = join(PROJECT, '.tmp', 'sync');
-// The real library copy when it is here, else the generated one committed with the tests.
-const REAL = join(PROJECT, 'private/research/sandbox/templates/sample.library');
-const TEMPLATE =
-  !process.env.BOOGIE_TEST_FIXTURES && existsSync(REAL)
-    ? REAL
-    : join(PROJECT, 'test/fixtures/libraries/sample.library');
 
-/** A fresh reflinked copy of the 9-item test library inside .tmp/sync. Returns its root and a cleanup. */
+/** A fresh reflinked copy of the sample fixture inside .tmp/sync. Returns its root and a cleanup. */
 export function makeLibrary(): { root: string; dir: string; cleanup: () => void } {
   mkdirSync(SCRATCH, { recursive: true });
   const dir = mkdtempSync(join(SCRATCH, 'lib-'));
   const root = join(dir, 'lib.library');
   setWritableRoots([SCRATCH]);
-  cpSync(TEMPLATE, root, { recursive: true, mode: constants.COPYFILE_FICLONE });
+  cpSync(fixtureLibrary('sample'), root, { recursive: true, mode: constants.COPYFILE_FICLONE });
   return { root, dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 

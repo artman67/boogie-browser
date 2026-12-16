@@ -96,7 +96,7 @@ export function zoneAt(offsetY: number, height: number): Zone {
   return f < 0.25 ? 'before' : f > 0.75 ? 'after' : 'inside';
 }
 
-export interface MoveTarget {
+interface MoveTarget {
   parentId: string | null;
   /** Final position among the new parent's children once the folder has been moved. */
   index: number;
@@ -208,7 +208,7 @@ export function branchLevels(
   return out;
 }
 
-export interface FilterHit {
+interface FilterHit {
   id: string;
   name: string;
   /** Parent names, top level first. */

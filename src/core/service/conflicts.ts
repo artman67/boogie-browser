@@ -41,12 +41,12 @@ import {
   BOOGIE,
   editItems,
   ensureWritable,
-  isItemId,
   runGroup,
   sharedWarning,
   toResult,
   writeRoot,
 } from './group';
+import { isItemId } from '../eagle/ids';
 import { quoted } from './labels';
 import { skip, unchanged } from './skips';
 import { itemIdsInFolders } from './sql';
@@ -161,7 +161,7 @@ const NOT_A_COPY = "That isn't a conflicted copy Boogie can settle.";
  * A conflicted copy at the library root or inside one item folder, nothing else: no escapes
  * (`..`, absolute paths, backslashes), no other folders. Throws a plain-English error.
  */
-export function parseCopyPath(relPath: string): CopyPath {
+function parseCopyPath(relPath: string): CopyPath {
   if (!relPath || relPath.includes('\\') || relPath.includes('\0')) throw new Error(NOT_A_COPY);
   const parts = relPath.split('/');
   if (parts.some((p) => !p || p === '.' || p === '..')) throw new Error(NOT_A_COPY);
@@ -420,7 +420,7 @@ async function load(s: Session, relPath: string, auto: boolean): Promise<Loading
         const gone = foldersLeaving(
           live,
           copyRoot,
-          diffRoot(live, copyRoot, '')
+          diffRoot(live, copyRoot)
             .filter((c) => c.kind === 'folder' && c.change === 'deletedInCopy' && picked.has(c.id))
             .map((c) => c.id),
         );

@@ -3,7 +3,7 @@ import type { EagleRootRecord, FolderNode } from '../../shared/types';
 import { autoTagsFor } from '../eagle/root';
 import { UserError } from './errors';
 
-export interface FolderEntry {
+interface FolderEntry {
   id: string;
   name: string;
   /** "Parent / Child" */

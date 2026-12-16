@@ -4,9 +4,9 @@
 
 import { spawn, type ChildProcess } from 'node:child_process';
 
-export type RunFailure = 'timeout' | 'exit' | 'spawn' | 'too-big' | 'closed';
+type RunFailure = 'timeout' | 'exit' | 'spawn' | 'too-big' | 'closed';
 
-export class MediaError extends Error {
+class MediaError extends Error {
   constructor(
     message: string,
     readonly reason: RunFailure,
@@ -16,13 +16,13 @@ export class MediaError extends Error {
   }
 }
 
-export interface RunOptions {
+interface RunOptions {
   timeoutMs: number;
   /** Kill the process if it writes more than this to stdout (default 512 MiB). */
   maxStdout?: number;
 }
 
-export interface RunResult {
+interface RunResult {
   stdout: Buffer;
   stderr: string;
 }

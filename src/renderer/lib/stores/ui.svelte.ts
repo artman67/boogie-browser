@@ -1,8 +1,8 @@
 // Panels, overlays, viewer and dialogs. One overlay and one dialog at a time.
 import { tabs, type ViewerState } from './tabs.svelte';
 
-export type OverlayKind = 'command' | 'tags' | 'folderPicker' | 'goToFolder' | 'rename';
-export type DialogKind =
+type OverlayKind = 'command' | 'tags' | 'folderPicker' | 'goToFolder' | 'rename';
+type DialogKind =
   | 'libraries' // open / create / switch
   | 'import' // import progress + duplicate prompt
   | 'duplicates' // duplicate finder

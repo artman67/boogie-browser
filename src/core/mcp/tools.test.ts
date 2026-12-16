@@ -16,7 +16,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CoreApi } from '../../shared/api';
 import type { AgentActivity, JobProgress } from '../../shared/types';
 import type { CoreHost } from '../contracts';
-import { sandboxAvailable } from '../service/testSandbox';
 import { McpState, stateFor } from './kit';
 import { type Harness, startHarness } from './testing/harness';
 import { WAIT_MS, waitForJob } from './tools/jobs';
@@ -30,7 +29,7 @@ afterEach(async () => {
 const start = async (opts?: Parameters<typeof startHarness>[0]) => (h = await startHarness(opts));
 const copiesOf = (x: Harness) => x.ids.filter((id) => id.startsWith('MCPCOPY')).sort();
 
-describe.skipIf(!sandboxAvailable)('MCP tools on the real core', () => {
+describe('MCP tools on the real core', () => {
   it('lists every tool with honest hints, and the list stays small', async () => {
     const x = await start();
     const { json } = await x.client.post({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
@@ -97,12 +96,14 @@ describe.skipIf(!sandboxAvailable)('MCP tools on the real core', () => {
         destructiveHint: true,
       });
     expect(byName.get('import_url').annotations.openWorldHint).toBe(true);
+    // Any write can come back as a plan, so every write must take the plan_id that applies it.
+    for (const n of additive)
+      expect(Object.keys(byName.get(n).inputSchema.properties), n).toEqual(
+        expect.arrayContaining(['dry_run', 'plan_id']),
+      );
     for (const n of changing.filter((n) => n !== 'undo'))
       expect(byName.get(n).inputSchema.properties.plan_id, n).toBeDefined();
-    // Every agent session pays for this list: 48 KB before the round-2 trim, 20.9 KB for 34 tools,
-    // 27.5 KB for 42 (round 4: smart folders, tag groups, starred tags, saved filters, copy),
-    // 28.7 KB once every tool took a `library` argument, 29.2 KB with plan_changes, 29.6 KB with
-    // search_items' looks_like (picture search).
+    // Every agent session pays for this list (about 29.6 KB now), so growing it should be a choice.
     expect(Buffer.byteLength(JSON.stringify(json.result))).toBeLessThan(29_750);
   });
 
@@ -440,7 +441,7 @@ describe.skipIf(!sandboxAvailable)('MCP tools on the real core', () => {
     ] as const) {
       const r = await x.client.call(tool, args);
       expect(r.isError, tool).toBe(true);
-      expect(r.text, tool).toMatch(/read-only.*Editing is off/);
+      expect(r.text, tool).toMatch(/read-only.*BOOGIE_WRITABLE_ROOTS/);
     }
     const info = await x.client.call('library_info');
     expect(info.data).toMatchObject({
@@ -697,8 +698,8 @@ describe.skipIf(!sandboxAvailable)('MCP tools on the real core', () => {
       'Atelier / Gerome',
     );
     expect((await ok('list_folders', { parent: 'Atelier', max_depth: 0 })).folders).toHaveLength(1);
-    expect((await ok('list_tags', { query: 'gerome' })).tags[0]).toMatchObject({
-      name: 'Atelier Gerome',
+    expect((await ok('list_tags', { query: 'sam' })).tags[0]).toMatchObject({
+      name: 'Atelier Sam',
     });
     await ok('list_smart_folders');
     expect((await ok('history', { limit: 2 })).entries).toHaveLength(2);
@@ -727,8 +728,8 @@ describe.skipIf(!sandboxAvailable)('MCP tools on the real core', () => {
     await dry('restore_items', { item_ids: [b] });
     await dry('rename_folder', { folder: 'Refs', name: 'References' });
     await dry('rename_item', { id: a, name: 'Renamed' });
-    await dry('delete_tag', { name: 'Atelier Gerome' });
-    await dry('rename_tag', { from: 'Atelier Gerome', to: 'Gerome' });
+    await dry('delete_tag', { name: 'Atelier Sam' });
+    await dry('rename_tag', { from: 'Atelier Sam', to: 'Gerome' });
     await dry('move_folder', { folder: 'Refs', new_parent: 'Atelier', position: 0 });
     const del = await dry('delete_folder', { folder: 'Refs', delete_contents: true });
     const delAll = await x.client.call('delete_folder', { folder: 'Refs', delete_contents: true });
@@ -803,13 +804,16 @@ describe.skipIf(!sandboxAvailable)('MCP tools on the real core', () => {
     };
     const root = () => JSON.parse(readFileSync(join(x.sb.libPath, 'metadata.json'), 'utf8'));
 
-    // update_folder
-    const upd = await ok('update_folder', {
+    // update_folder: a dry run, then the same call plus its plan_id applies it
+    const folderArgs = {
       folder: 'Refs',
       description: 'Reference shots',
       color: 'blue',
       auto_tags: ['ref'],
-    });
+    };
+    const plan = await ok('update_folder', { ...folderArgs, dry_run: true });
+    expect(plan.status).toBe('dry_run');
+    const upd = await ok('update_folder', { ...folderArgs, plan_id: plan.plan_id });
     expect(upd.status).toBe('applied');
     expect(root().folders.find((f: any) => f.name === 'Refs')).toMatchObject({
       description: 'Reference shots',

@@ -1,4 +1,4 @@
-// Boogie's timestamps against Eagle's own rules: its watch callback skips an item edit whose mtime.json value is less than 500 ms
+// Boogie's timestamps against Eagle's rules: a running Eagle skips an item edit whose mtime.json value is less than 500 ms
 // behind its clock, and its UI unfiles an item whose only folder it doesn't know when the item is
 // older than the library's modificationTime.
 import { describe, expect, it } from 'vitest';

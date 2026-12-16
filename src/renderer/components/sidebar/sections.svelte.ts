@@ -6,7 +6,7 @@ const SECTIONS_KEY = 'sidebar.sections';
 export type SectionId = 'quick' | 'smart' | 'tags' | 'folders';
 
 class Sections {
-  // Tags start collapsed (spec); everything else open.
+  // Tags start collapsed (the list can be long); everything else open.
   open = $state<Record<SectionId, boolean>>({
     quick: true,
     smart: true,

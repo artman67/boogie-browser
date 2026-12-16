@@ -199,7 +199,7 @@ export async function upsertTagGroup(
     `Saved tag group ${quoted(name)}`,
     'other',
     async (ctx, t) => {
-      // Eagle's own upsert: it takes null as "clear the color" (helpers.tree's type can't say it).
+      // The adapter's own upsert: it takes null as "clear the color" (helpers.tree's type can't say it).
       if (await writeRoot(s, ctx, t, (root) => void putTagGroup(root, record)))
         t.warning = sharedWarning(s);
     },

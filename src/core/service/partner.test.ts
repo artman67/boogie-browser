@@ -1,6 +1,6 @@
 // Sync safety on the REAL core (adapter, index, journal, watcher) against a sandbox copy, with
-// the partner's running Eagle played by a small model that does what background.js does (read for
-// behavior only): its window shows the records it loaded; a save writes the whole record from
+// the partner's running Eagle played by a small model that behaves as Eagle does: its window
+// shows the records it loaded; a save writes the whole record from
 // memory with lastModified = its Date.now(); ~3 s later it rewrites mtime.json from its memory;
 // its poll re-reads an item only when the mtime.json value went up, and skips one less than
 // 500 ms behind its own clock.
@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { EagleItemRecord, HistoryEntry } from '../../shared/types';
 import { createCoreHost } from './index';
 import { CLOCK_RULES, PARTNER_TIMING } from './partner';
-import { eagleNow, openSandbox, sandboxAvailable, type Sandbox } from './testSandbox';
+import { eagleNow, openSandbox, type Sandbox } from './testSandbox';
 
 let sb: Sandbox | null = null;
 const closers: (() => Promise<void>)[] = [];
@@ -118,7 +118,7 @@ const setRoot = (s: Sandbox, edit: (root: Record<string, any>) => void) => {
   writeFileSync(path, JSON.stringify(root));
 };
 
-describe.skipIf(!sandboxAvailable)("The partner's Eagle writes over a change of yours", () => {
+describe("The partner's Eagle writes over a change of yours", () => {
   it('an old copy with an edit of theirs: logged as "may have written", counted in the status, never repaired by itself', async () => {
     const s = await shared();
     const [a] = s.itemIds;
@@ -309,7 +309,7 @@ describe.skipIf(!sandboxAvailable)("The partner's Eagle writes over a change of 
   });
 });
 
-describe.skipIf(!sandboxAvailable)('re-sending never loses an outside write', () => {
+describe('re-sending never loses an outside write', () => {
   it('their racing old copy, then their rewrite from memory: logged, the UI told, and the button puts it right', async () => {
     const s = await shared();
     const [a] = s.itemIds;
@@ -416,7 +416,7 @@ describe.skipIf(!sandboxAvailable)('re-sending never loses an outside write', ()
   });
 });
 
-describe.skipIf(!sandboxAvailable)('clocks', () => {
+describe('clocks', () => {
   it("our clock 30 s ahead of theirs: their Eagle doesn't skip the edit, and it survives their next save", async () => {
     const s = await shared();
     const [a] = s.itemIds;
@@ -444,57 +444,54 @@ describe.skipIf(!sandboxAvailable)('clocks', () => {
   });
 });
 
-describe.skipIf(!sandboxAvailable)(
-  'another Boogie on the same library (one user on two machines)',
-  () => {
-    it('its touches are not logged, its edits are named as such, and it is not the partner Eagle', async () => {
-      const s = await shared();
-      const home = join(s.dir, 'homeB');
-      mkdirSync(join(home, 'config'), { recursive: true });
-      writeFileSync(join(home, 'config/settings.json'), JSON.stringify({ writableRoots: [s.dir] }));
-      const hostB = await createCoreHost({
-        paths: {
-          config: join(home, 'config'),
-          cache: join(home, 'cache'),
-          data: join(home, 'data'),
-          tmp: join(home, 'cache/tmp'),
-        },
-        deps: {
-          eagleMonitor: { check: async () => ({ running: false, openLibraryPath: null }) },
-          dropbox: { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
-        },
-        discovery: { home: s.dir, settingsFiles: [], dropboxDir: join(s.dir, 'no-dropbox') },
-      });
-      closers.push(() => hostB.close());
-      await hostB.api.addLibrary(s.libPath);
-      await hostB.api.setLibraryOptions(s.libPath, { partnerName: 'Sam', shared: true });
-      await hostB.api.openLibrary(s.libPath);
-      await hostB.api.refresh({ full: true });
-
-      const [x, y] = s.itemIds;
-      await s.host.api.updateItems([x], { addTags: ['fromA'] });
-      await hostB.api.updateItems([y], { addTags: ['fromB'] });
-      const onA = await entry(s, (h) => h.itemIds.includes(y) && h.actor.kind === 'external');
-      expect(onA).toMatchObject({
-        actor: { kind: 'external', name: 'Boogie on another computer' },
-        label: 'Boogie on another computer edited 1 item',
-      });
-      const onB = await until(s, async () =>
-        (await hostB.api.listHistory()).find(
-          (h) => h.itemIds.includes(x) && h.actor.kind === 'external',
-        ),
-      );
-      expect(onB.actor.name).toBe('Boogie on another computer');
-      await sleep(3000);
-      for (const api of [s.host.api, hostB.api]) {
-        expect((await api.getStatus()).partner?.active).toBe(false);
-        expect((await api.listHistory()).filter((h) => h.actor.name === 'Sam')).toEqual([]);
-      }
+describe('another Boogie on the same library (one user on two machines)', () => {
+  it('its touches are not logged, its edits are named as such, and it is not the partner Eagle', async () => {
+    const s = await shared();
+    const home = join(s.dir, 'homeB');
+    mkdirSync(join(home, 'config'), { recursive: true });
+    writeFileSync(join(home, 'config/settings.json'), JSON.stringify({ writableRoots: [s.dir] }));
+    const hostB = await createCoreHost({
+      paths: {
+        config: join(home, 'config'),
+        cache: join(home, 'cache'),
+        data: join(home, 'data'),
+        tmp: join(home, 'cache/tmp'),
+      },
+      deps: {
+        eagleMonitor: { check: async () => ({ running: false, openLibraryPath: null }) },
+        dropbox: { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
+      },
+      discovery: { home: join(s.dir, 'no-home') },
     });
-  },
-);
+    closers.push(() => hostB.close());
+    await hostB.api.addLibrary(s.libPath);
+    await hostB.api.setLibraryOptions(s.libPath, { partnerName: 'Sam', shared: true });
+    await hostB.api.openLibrary(s.libPath);
+    await hostB.api.refresh({ full: true });
 
-describe.skipIf(!sandboxAvailable)('a Boogie on another computer, unmarked', () => {
+    const [x, y] = s.itemIds;
+    await s.host.api.updateItems([x], { addTags: ['fromA'] });
+    await hostB.api.updateItems([y], { addTags: ['fromB'] });
+    const onA = await entry(s, (h) => h.itemIds.includes(y) && h.actor.kind === 'external');
+    expect(onA).toMatchObject({
+      actor: { kind: 'external', name: 'Boogie on another computer' },
+      label: 'Boogie on another computer edited 1 item',
+    });
+    const onB = await until(s, async () =>
+      (await hostB.api.listHistory()).find(
+        (h) => h.itemIds.includes(x) && h.actor.kind === 'external',
+      ),
+    );
+    expect(onB.actor.name).toBe('Boogie on another computer');
+    await sleep(3000);
+    for (const api of [s.host.api, hostB.api]) {
+      expect((await api.getStatus()).partner?.active).toBe(false);
+      expect((await api.listHistory()).filter((h) => h.actor.name === 'Sam')).toEqual([]);
+    }
+  });
+});
+
+describe('a Boogie on another computer, unmarked', () => {
   it("its write right after the partner's folder change is its own: our change stays protected", async () => {
     const s = await shared();
     const home = join(s.dir, 'homeB2');
@@ -511,7 +508,7 @@ describe.skipIf(!sandboxAvailable)('a Boogie on another computer, unmarked', () 
         eagleMonitor: { check: async () => ({ running: false, openLibraryPath: null }) },
         dropbox: { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
       },
-      discovery: { home: s.dir, settingsFiles: [], dropboxDir: join(s.dir, 'no-dropbox') },
+      discovery: { home: join(s.dir, 'no-home') },
     });
     closers.push(() => hostB.close());
     await hostB.api.addLibrary(s.libPath);
@@ -558,7 +555,7 @@ describe.skipIf(!sandboxAvailable)('a Boogie on another computer, unmarked', () 
   });
 });
 
-describe.skipIf(!sandboxAvailable)('resolving, and undo', () => {
+describe('resolving, and undo', () => {
   it('"Keep theirs" works while the library is read-only (it writes nothing there)', async () => {
     let eagleHere = false;
     const s = await shared({
@@ -623,7 +620,7 @@ describe.skipIf(!sandboxAvailable)('resolving, and undo', () => {
   });
 });
 
-describe.skipIf(!sandboxAvailable)('outside folder changes', () => {
+describe('outside folder changes', () => {
   it('are logged in History with a short label, and can be undone', async () => {
     const s = await shared();
     const path = join(s.libPath, 'metadata.json');
@@ -648,7 +645,7 @@ describe.skipIf(!sandboxAvailable)('outside folder changes', () => {
   });
 });
 
-describe.skipIf(!sandboxAvailable)('a shared library without a partner name', () => {
+describe('a shared library without a partner name', () => {
   it('names outside changes neutrally, never "Dropbox"', async () => {
     const s = await shared({ partner: null });
     const [, b] = s.itemIds;
@@ -661,7 +658,7 @@ describe.skipIf(!sandboxAvailable)('a shared library without a partner name', ()
   });
 });
 
-describe.skipIf(!sandboxAvailable)('status', () => {
+describe('status', () => {
   it('a library outside Dropbox says so instead of a Dropbox state, and has no partner', async () => {
     const s = (sb = await openSandbox({ area: 'sync-safety-2' }));
     const st = await s.host.api.getStatus();

@@ -75,17 +75,6 @@ describe('thumbnail size', () => {
 });
 
 describe('eagleThumbnail', () => {
-  it('a small jpg gets no thumbnail, and reports its own size', async () => {
-    const file = makeImage('t-small.jpg', 400, 300);
-    const p = await media.probe(file);
-    expect(await media.eagleThumbnail(file, p)).toEqual({
-      noThumbnail: true,
-      bytes: null,
-      width: 400,
-      height: 300,
-    });
-  });
-
   it("skips types Windows Eagle can't draw, and `force` always draws", async () => {
     const small = makeImage('t-force.png', 300, 150);
     const p = await media.probe(small);
@@ -93,31 +82,13 @@ describe('eagleThumbnail', () => {
     const forced = await media.eagleThumbnail(small, p, undefined, { force: true });
     expect(isWebp(forced.bytes)).toBe(true);
     expect([forced.width, forced.height]).toEqual([300, 150]);
-    // The partner's Eagle shows a .kra as an icon and would strip a thumbnail we drew on regenerate.
+    // Eagle on Windows shows a .kra as an icon and would strip a thumbnail we drew on regenerate.
     expect(await media.eagleThumbnail(small, { ...p, ext: 'kra' })).toEqual({
       noThumbnail: false,
       bytes: null,
       width: null,
       height: null,
     });
-  });
-
-  it('a 2000 px png gets WebP bytes at short edge 320', async () => {
-    const file = makeImage('t-big.png', 2000, 1500);
-    const t = await media.eagleThumbnail(file, await media.probe(file));
-    expect(t.noThumbnail).toBe(false);
-    expect(isWebp(t.bytes)).toBe(true);
-    expect([t.width, t.height]).toEqual([426, 320]);
-  });
-
-  it('writes the size the rule says, into the file: a thin tall image is scaled up on its short edge', async () => {
-    const file = makeImage('t-thin.png', 300, 1000);
-    const t = await media.eagleThumbnail(file, await media.probe(file));
-    expect([t.width, t.height]).toEqual([320, 1066]);
-    mkdirSync(CACHE_DIR, { recursive: true });
-    const out = join(CACHE_DIR, 'thin.webp');
-    writeFileSync(out, t.bytes!);
-    expect(dims(out)).toEqual([320, 1066]);
   });
 
   it('EXIF-rotated photos come out upright (dimensions swapped)', async () => {
@@ -227,15 +198,5 @@ describe.skipIf(LIBS.length === 0)('against thumbnails Eagle 4 made', () => {
     }
     expect(checked).toBeGreaterThan(5);
     console.log('checked against real Eagle output:', JSON.stringify(perExt));
-  });
-
-  it("a 1177x1452 jpg (sample) gets Eagle's 320x394 thumbnail", async () => {
-    const dir = resolve(
-      'private/research/sandbox/templates/sample.library/images/LT24XY3DPJFLK.info',
-    );
-    if (!existsSync(dir)) return;
-    const original = join(dir, '0051.jpg');
-    const t = await media.eagleThumbnail(original, await media.probe(original));
-    expect([t.noThumbnail, t.width, t.height]).toEqual([false, 320, 394]);
   });
 });

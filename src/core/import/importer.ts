@@ -150,7 +150,7 @@ class ImporterImpl implements Importer {
       const pageUrl = opts.url ?? (isData ? '' : url);
       return await this.single(tmp, url, { ...opts, url: pageUrl }, ctx, target, { name });
     } catch (e) {
-      // A page, not a file: saved as a bookmark, like Eagle's "add links", with the page's own
+      // A page, not a file: saved as a bookmark, with the page's own
       // preview picture as its thumbnail when it has one.
       if (e instanceof WebPageLink && !signal?.aborted)
         return this.pageAsBookmark(e, opts, ctx, signal);
@@ -417,7 +417,7 @@ const clip = (t: string, n: number) =>
   [...t].length > n ? `${[...t].slice(0, n - 1).join('')}…` : t;
 
 /** A plain page card for a bookmark without a screenshot: the site's name, the page title, the link. */
-export function bookmarkCard(url: string, title: string): string {
+function bookmarkCard(url: string, title: string): string {
   const host = hostOf(url).replace(/^www\./, '') || 'Web page';
   const name = clip(title.trim(), 60);
   const link = clip(url, 90);

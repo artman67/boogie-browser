@@ -85,8 +85,8 @@ const THUMB_JOURNAL_BUDGET = 64 * 1024 * 1024;
 const SELF_WRITE_MS = 10_000;
 const LOCATE_CACHE_MAX = 50_000;
 
-/** What the contract's `open` takes, plus knobs for tests and diagnostics. */
-export interface EagleOpenOptions {
+/** What `open` takes, plus knobs for tests and diagnostics. */
+interface EagleOpenOptions {
   readOnly: boolean;
   journal: JournalSink;
   nameMaxChars: number;
@@ -131,7 +131,7 @@ async function copyTreeVerified(src: string, dest: string): Promise<void> {
 
 // ───────────────────────── the library ─────────────────────────
 
-/** The contract's EagleLibrary, with every optional member always present. */
+/** EagleLibrary with every optional member always present. */
 export type EagleAdapter = EagleLibrary &
   Required<
     Pick<

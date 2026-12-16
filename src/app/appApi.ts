@@ -14,7 +14,7 @@ import {
 import { existsSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { CoreHost } from '../core/contracts';
 import type { AppMethods } from './dispatch';
@@ -29,7 +29,7 @@ export interface AppCtx {
   sender: WebContents;
 }
 
-export interface AppApiDeps {
+interface AppApiDeps {
   host: CoreHost;
   windows: Windows;
   exports: ExportJobs;
@@ -125,11 +125,12 @@ export function createAppMethods(d: AppApiDeps): AppMethods<AppCtx> {
 
   return {
     async pickLibraryFolder(ctx) {
-      const dropbox = join(homedir(), 'Dropbox');
+      // Start next to the library opened last (usually where the user picked from), else home.
+      const last = (await host.api.listLibraries()).find((k) => k.exists && k.lastOpenedAt);
       const r = await openDialog(ctx, {
         title: 'Open an Eagle library',
         properties: ['openDirectory'],
-        defaultPath: existsSync(dropbox) ? dropbox : homedir(),
+        defaultPath: last ? dirname(last.path) : homedir(),
       });
       const dir = r.canceled ? null : r.filePaths[0];
       if (!dir) return null;

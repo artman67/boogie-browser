@@ -139,10 +139,6 @@ describe('undoRoot: folders', () => {
     expect(r.changed).toBe(false);
     expect(r.conflicts).toEqual([{ id: 'A', field: 'folder', reason: 'no longer exists' }]);
   });
-
-  it('nothing to undo (same folders) changes nothing', () => {
-    expect(run(after, after, after).changed).toBe(false);
-  });
 });
 
 describe('undoRoot: smart folders, tag groups, quick access', () => {

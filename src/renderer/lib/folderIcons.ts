@@ -1,6 +1,6 @@
 // Eagle's built-in folder icons, by the name it writes in a folder's (or smart folder's) `icon`
 // key, drawn with the nearest Lucide icon. Only Eagle's names are ever written back, so a folder
-// iconed here looks right in the partner's Eagle too. Names not in this list keep the plain folder.
+// iconed here looks right in Eagle too. Names not in this list keep the plain folder.
 import type { Component } from 'svelte';
 import Aperture from '@lucide/svelte/icons/aperture';
 import Award from '@lucide/svelte/icons/award';
@@ -62,7 +62,7 @@ import Wrench from '@lucide/svelte/icons/wrench';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Icon = Component<any>;
 
-/** Eagle name -> icon, in the order Eagle's own picker shows them. */
+/** Eagle name -> icon, in the order the icon picker shows them. */
 export const FOLDER_ICONS: [string, Icon][] = [
   ['library', Library],
   ['box', Box],

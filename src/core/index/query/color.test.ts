@@ -2,9 +2,9 @@ import { differenceCiede2000 } from 'culori';
 import { describe, expect, it } from 'vitest';
 import {
   COLOR_TOLERANCE,
-  colorDistance,
-  colorMatchRowids,
   deltaE76,
+  PaletteMemory,
+  type ColorQuery,
   rgbToLab,
   type Lab,
   type RGB,
@@ -23,23 +23,9 @@ function rng(seed: number): () => number {
 }
 
 const de00 = differenceCiede2000();
+const colorMatchRowids = (db: Fixture['db'], q: ColorQuery, only?: number[]) =>
+  PaletteMemory.load(db, only).match(q, only ? new Set(only) : null);
 const lab = (c: Lab) => ({ mode: 'lab65' as const, l: c.l, a: c.a, b: c.b });
-
-describe('colorDistance', () => {
-  it('is CIEDE2000: 0 for equal, small for close shades, large for different hues, symmetric', () => {
-    expect(colorDistance([200, 30, 30], [200, 30, 30])).toBe(0);
-    expect(colorDistance([200, 30, 30], [205, 32, 30])).toBeLessThan(3);
-    expect(colorDistance([220, 20, 20], [20, 30, 200])).toBeGreaterThan(40);
-    expect(colorDistance([10, 200, 90], [250, 200, 10])).toBeCloseTo(
-      colorDistance([250, 200, 10], [10, 200, 90]),
-      6,
-    );
-    // Sharma et al. reference pair (Lab 50, 2.6772, -79.7751 vs 50, 0, -82.7485) is 2.0425
-    expect(
-      de00(lab({ l: 50, a: 2.6772, b: -79.7751 }), lab({ l: 50, a: 0, b: -82.7485 })),
-    ).toBeCloseTo(2.0425, 3);
-  });
-});
 
 describe('colorMatchRowids', () => {
   it('returns exactly the items a brute-force scan finds (random palettes, several targets, both tolerances)', () => {

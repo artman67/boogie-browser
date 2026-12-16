@@ -1,4 +1,4 @@
-// Full scan of a real library (the Art Archive template), read-only, indexed into .tmp/index.
+// Full scan of a real library (the art-archive sample library), read-only, indexed into .tmp/index.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

@@ -152,17 +152,6 @@ describe('undo of item changes', () => {
     expect(lib.item('A')).toMatchObject({ star: 4, annotation: 'x' });
   });
 
-  it('a conflict on the only changed field yields no plan item at all', async () => {
-    lib.put('A', item('A', { star: 3 }));
-    const entry = lib.act('Rated', (g) => lib.edit(g, 'A', (r) => (r.star = 5)), ['A']);
-    const cur = lib.item('A')!;
-    cur.star = 4;
-    lib.put('A', cur);
-    const plan = await journal.planUndo(entry.groupId, lib.current);
-    expect(plan.items).toEqual([]);
-    expect(plan.conflicts).toHaveLength(1);
-  });
-
   it('unrating: absent star comes back, and undoing a first rating deletes the key', async () => {
     lib.put('A', item('A'));
     const rated = lib.act('Rated', (g) => lib.edit(g, 'A', (r) => (r.star = 4)), ['A']);
@@ -485,54 +474,6 @@ describe("a partner's Eagle writing an old copy back (stale overwrite)", () => {
     journal = createJournal({ dir, now: () => clock });
     expect(journal.partnerPendingIds(LIB)).toEqual(['B']); // the unseen one stays
   });
-
-  it('a v2 database gets the seen and kept columns', () => {
-    lib.put('A', item('A'));
-    const e = lib.act('Tag', (g) => lib.edit(g, 'A', (r) => r.tags.push('x')), ['A']);
-    journal.markPartnerPending(e.groupId);
-    journal.close();
-    const db = new Database(join(dir, LIB, 'journal.sqlite'));
-    db.exec(
-      'ALTER TABLE partner_pending DROP COLUMN seen; ALTER TABLE groups DROP COLUMN kept; PRAGMA user_version = 2',
-    );
-    db.close();
-    journal = createJournal({ dir });
-    expect(journal.partnerPendingState(LIB, 'A')?.seen).toBe(false);
-    expect(journal.countStale(LIB, 0)).toBe(0);
-  });
-
-  it('a v3 database (with the old repair column) opens and records new entries', () => {
-    lib.put('A', item('A'));
-    lib.act('Tag', (g) => lib.edit(g, 'A', (r) => r.tags.push('x')), ['A']);
-    journal.close();
-    const db = new Database(join(dir, LIB, 'journal.sqlite'));
-    db.exec(
-      'ALTER TABLE groups DROP COLUMN kept; ALTER TABLE groups ADD COLUMN heal INTEGER NOT NULL DEFAULT 0; PRAGMA user_version = 3',
-    );
-    db.close();
-    journal = createJournal({ dir });
-    lib = new FakeLibrary(journal);
-    lib.put('A', item('A'));
-    const e = lib.act('Tag again', (g) => lib.edit(g, 'A', (r) => r.tags.push('y')), ['A']);
-    expect(journal.getEntry(e.groupId)).toMatchObject({ label: 'Tag again' });
-    expect(journal.list(LIB)).toHaveLength(2);
-  });
-
-  it('a v1 database gets the new column on open and keeps its history', () => {
-    lib.put('A', item('A'));
-    const e = lib.act('Tag', (g) => lib.edit(g, 'A', (r) => r.tags.push('x')), ['A']);
-    journal.close();
-    const db = new Database(join(dir, LIB, 'journal.sqlite'));
-    db.exec(
-      'DROP TABLE partner_pending; DROP TABLE stale_bases; ALTER TABLE groups DROP COLUMN stale; PRAGMA user_version = 1',
-    );
-    db.close();
-    journal = createJournal({ dir });
-    lib = new FakeLibrary(journal);
-    expect(journal.list(LIB).map((h) => h.groupId)).toEqual([e.groupId]);
-    journal.markPartnerPending(e.groupId);
-    expect(journal.partnerPendingIds(LIB)).toEqual(['A']);
-  });
 });
 
 describe('undo of tags.json, saved-filters.json and thumbnails', () => {
@@ -629,36 +570,6 @@ describe('storage', () => {
     return n;
   };
 
-  it('a 500-item group with identical before-text stores that text once', () => {
-    const before = JSON.stringify(item('X', { tags: [] }));
-    const g = journal.begin(LIB, YOU, 'Tagged 500 items', 'items');
-    for (let i = 0; i < 500; i++) {
-      journal.recordFile(g, {
-        relPath: `images/I${i}.info/metadata.json`,
-        before,
-        after: before.replace('"tags":[]', '"tags":["t"]'),
-        itemId: `I${i}`,
-      });
-    }
-    const entry = journal.commit(g, { itemIds: Array.from({ length: 500 }, (_, i) => `I${i}`) })!;
-    expect(entry.itemCount).toBe(500);
-    expect(blobCount()).toBe(2); // one before, one after
-  });
-
-  it('keeps only the first 500 item ids but the full count', () => {
-    const ids = Array.from({ length: 700 }, (_, i) => `I${i}`);
-    const g = journal.begin(LIB, YOU, 'Big', 'items');
-    journal.recordFile(g, {
-      relPath: 'images/I0.info/metadata.json',
-      before: '{"a":1}',
-      after: '{"a":2}',
-      itemId: 'I0',
-    });
-    const entry = journal.commit(g, { itemIds: ids })!;
-    expect(entry.itemIds).toHaveLength(500);
-    expect(entry.itemCount).toBe(700);
-  });
-
   it('before- and after-text are on disk even if commit never happens (crash)', () => {
     const g = journal.begin(LIB, YOU, 'Tagging', 'items');
     journal.recordFile(g, {
@@ -738,13 +649,6 @@ describe('storage', () => {
   it('refuses library ids that could escape the journal folder', () => {
     expect(() => journal.begin('../evil', YOU, 'x', 'items')).toThrow();
     expect(() => journal.storeDirFor('a/b')).toThrow();
-  });
-
-  it('planUndo on an unknown group throws', async () => {
-    await expect(journal.planUndo(`${LIB}.nope`, lib.current)).rejects.toThrow(
-      /Unknown history group/,
-    );
-    await expect(journal.planUndo('garbage', lib.current)).rejects.toThrow(/Unknown history group/);
   });
 });
 

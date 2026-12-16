@@ -1,5 +1,4 @@
-// The sync-safety decisions as pure functions, one case per situation found by running
-// real Eagle and by reviews.
+// The sync-safety decisions as pure functions, one case per situation seen with real Eagle.
 import { afterEach, describe, expect, it } from 'vitest';
 import { CLOCK_RULES, PartnerClock } from './clock';
 import {

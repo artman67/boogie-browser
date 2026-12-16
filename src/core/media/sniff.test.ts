@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sniffExt, sniffHeader } from './sniff';
+import { sniffFile, sniffHeader } from './sniff';
 import { FIXTURE_DIR, makeImage, writeZip } from './testFixtures';
 
 const ascii = (s: string) => Buffer.from(s, 'latin1');
@@ -55,6 +55,8 @@ describe('sniffHeader', () => {
   });
 });
 
+const sniffExt = async (path: string) => (await sniffFile(path)).ext;
+
 describe('sniffExt (files)', () => {
   const dir = join(FIXTURE_DIR, 'sniff');
   mkdirSync(dir, { recursive: true });
@@ -88,7 +90,7 @@ describe('sniffExt (files)', () => {
     expect(await sniffExt(join(dir, 'x.ps'))).toBe('ps');
   });
 
-  // One Art Archive .tif is really a WebP. Read-only.
+  // One .tif in the art-archive sample library is really a WebP. Read-only.
   const AA_TIF = resolve(
     'private/research/sandbox/templates/art-archive.library/images/LPCWF9IUL3E30.info',
   );

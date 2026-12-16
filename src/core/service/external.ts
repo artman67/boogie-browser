@@ -1,4 +1,4 @@
-// Changes that arrive from outside (the partner's Eagle through Dropbox, a Boogie on another
+// Changes that arrive from outside (another person's Eagle in a shared library, a Boogie on another
 // computer, or anything else that edits the library): reflect them in the index, log them in
 // History, and tell the UI. In a shared library, outside writes over changes of ours the partner's
 // Eagle may not have shown are judged by service/partner and logged as "may have written an old
@@ -51,7 +51,7 @@ function joinParts(parts: string[]): string {
  * "Sam added 12 items to Prix de Rome versions", "Sam edited 3 items", ... A library that
  * isn't shared has nobody to name: "Changed outside Boogie: edited 3 items".
  */
-export function externalLabel(s: Session, who: string | null, delta: IndexDelta): string {
+function externalLabel(s: Session, who: string | null, delta: IndexDelta): string {
   const changedText = new Map(delta.changedText.map((c) => [c.id, c]));
   let edited = 0;
   let trashed = 0;

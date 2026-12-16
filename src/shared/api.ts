@@ -1,7 +1,6 @@
 // The one contract between the UI and the app. The renderer calls these through
 // `api` (src/renderer/lib/api.ts); the main process dispatches them to CoreApi
 // (src/core/service) or AppApi (src/app). HTTP compat and MCP call CoreApi directly.
-// Owned by the orchestrator. Agents may propose additions in their report.
 
 import type {
   AppSettings,
@@ -27,7 +26,6 @@ import type {
   OrderBy,
   QueryRequest,
   QueryResult,
-  RootConflictPlan,
   SmartCondition,
   TagInfo,
   UndoResult,
@@ -38,16 +36,18 @@ import type {
 export interface CoreApi {
   // ── Libraries ──
   listLibraries(): Promise<KnownLibrary[]>;
-  /** Open (and make current) a library. Read-only is forced when unsafe; see LibraryState.readOnly. */
+  /** Open (and make current) a library. `readOnly` opens it read-only this once (tests, dev);
+   *  see LibraryState.readOnly for why it may be read-only anyway. */
   openLibrary(path: string, opts?: { readOnly?: boolean }): Promise<LibraryState>;
   /** Create a new empty Eagle library at <parentDir>/<name>.library and open it. */
   createLibrary(parentDir: string, name: string): Promise<LibraryState>;
   /** Add an existing library folder to the known list without opening it. */
   addLibrary(path: string): Promise<KnownLibrary>;
   forgetLibrary(path: string): Promise<void>;
+  /** `readOnly` is the user's remembered read-only tick: only the UI may change it. */
   setLibraryOptions(
     path: string,
-    opts: { partnerName?: string | null; shared?: boolean },
+    opts: { partnerName?: string | null; shared?: boolean; readOnly?: boolean },
   ): Promise<void>;
   getLibraryState(): Promise<LibraryState | null>;
   closeLibrary(): Promise<void>;
@@ -174,10 +174,9 @@ export interface CoreApi {
   getSettings(): Promise<AppSettings>;
   setSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
   /** Check the library for outside changes now. Cheap by default (polls mtime.json, used on window focus);
-   *  `full` re-reads everything (like Eagle's "reload"). */
+   *  `full` re-reads everything. */
   refresh(opts?: { full?: boolean }): Promise<void>;
 
-  // ── Round 4 ──
   /** Star or unstar tags in tags.json (shared library: returns a warning, a running partner Eagle overwrites it). */
   setTagStarred(names: string[], starred: boolean): Promise<MutationResult>;
   /** Saved filters live in saved-filters.json; entries have no ids, so they're addressed by index + name check. */
@@ -198,9 +197,6 @@ export interface CoreApi {
   ): Promise<MutationResult>;
   /** Sort a folder's subfolders (or the top level) A to Z: one root write, one undoable history entry. */
   sortFolders(parentId: string | null): Promise<MutationResult>;
-  /** Dropbox conflicted copy of the root metadata.json: what differs, and apply picked changes (never edits the copy). */
-  planRootConflict(relPath: string): Promise<RootConflictPlan>;
-  applyRootConflict(relPath: string, pickedIds: string[]): Promise<MutationResult>;
   /** Settle a conflicted copy's questions (ConflictFile.questions): take the copy's value for
    *  `takeCopy` (question ids), keep the library's for the rest, then move the copy out of the
    *  library into Boogie's store. One undoable history entry. */

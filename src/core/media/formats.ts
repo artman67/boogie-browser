@@ -3,7 +3,7 @@
 
 import type { ProbeResult } from '../contracts';
 
-export type MediaKind = ProbeResult['kind'];
+type MediaKind = ProbeResult['kind'];
 
 /** Eagle's fixed sizes for types with no pixels of their own. */
 export const AUDIO_SIZE = { width: 280, height: 140 };
@@ -12,7 +12,7 @@ export const FONT_SIZE = { width: 600, height: 600 };
 const set = (s: string) => new Set(s.split(/\s+/).filter(Boolean));
 
 /** Camera raw. Many are TIFF inside, which is why sniff.ts keeps a raw ext instead of calling them tif. */
-export const RAW_EXTS = set(
+const RAW_EXTS = set(
   'cr2 cr3 crw nef nrw arw sr2 srf dng raf orf rw2 pef srw 3fr iiq erf kdc mef mos mrw x3f raw rwl dcr',
 );
 
@@ -58,8 +58,8 @@ const S480 = set(
 const S512 = set('ico icns');
 
 /**
- * What Windows Eagle can draw a thumbnail for (its SUPPORT_FORMATS_WIN).
- * Anything else is an icon-only (`noPreview`) item on the partner's side, and a "regenerate
+ * What Eagle on Windows can draw a thumbnail for.
+ * Anything else is an icon-only (`noPreview`) item there, and a "regenerate
  * thumbnail" there strips the thumbnail, size and palette of any item we had drawn one for. So we
  * do what Eagle does: no thumbnail for these either, even where vips could make one (kra, ai,
  * eps, woff2, keynote...). Our viewer still shows them through `preview()`.

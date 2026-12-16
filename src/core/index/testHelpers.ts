@@ -1,4 +1,4 @@
-// Test-only: read-only stand-ins for EagleLibrary (the real adapter is built by another agent).
+// Test-only: read-only stand-ins for EagleLibrary, so index tests don't need the real adapter.
 // DiskLibrary reads a real .library folder; MemoryLibrary is a synthetic one for big-library timings.
 import { cpSync, constants, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';

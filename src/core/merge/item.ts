@@ -5,9 +5,9 @@
 // its time), each tag, each folder, each manual position, and any other key as a whole value.
 import { isNoise, same, strip } from './normalize';
 import { judge } from './judge';
-import { NONE, quoted, shown, type Diff, type Rec } from './types';
+import { NONE, quoted, shown, type Diff, type Rec, type Topic } from './types';
 
-export interface ItemContext {
+interface ItemContext {
   /** A folder's name, or undefined when the library no longer has it. */
   folderName(id: string): string | undefined;
   /** false: nothing is certain enough to apply (every difference that isn't the library's is a question). */
@@ -45,7 +45,7 @@ export function mergeItem(
   function slot(
     id: string,
     label: string,
-    topic: string,
+    topic: Topic,
     get: (r: Rec) => unknown,
     show: (v: unknown) => string,
     put: (target: Rec) => boolean,
