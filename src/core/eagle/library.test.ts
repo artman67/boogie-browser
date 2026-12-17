@@ -314,7 +314,11 @@ describe('updateItems', () => {
     await lib.close();
   });
 
-  it('a hard failure after some writes throws PartialWriteError with the writes that landed', async () => {
+  it('a hard failure after some writes throws PartialWriteError with the writes that landed', async ({
+    skip,
+  }) => {
+    // Root writes anywhere, so chmod can't make a folder unwritable (containers often run as root).
+    skip(process.getuid?.() === 0, 'running as root, which ignores folder permissions');
     const path = await copyTemplate();
     const { lib } = await openLib(path);
     await chmod(join(path, 'images', `${C}.info`), 0o555); // no temp file can be made in C's folder

@@ -162,17 +162,22 @@ export function writeZip(
   return out;
 }
 
+// One field per run: vips 8.15 (Ubuntu 24.04) prints only the last of several `-f`.
+/** Width and height of a picture file vips reads. */
+export const fileDims = (path: string) =>
+  ['width', 'height'].map((field) =>
+    Number(
+      execFileSync('vipsheader', ['-f', field, path], { env, stdio: ['ignore', 'pipe', 'ignore'] }),
+    ),
+  ) as [number, number];
+
 /** Width and height of image bytes (any format vips reads), via a scratch file. */
 export function bytesDims(bytes: Uint8Array, ext = 'webp'): [number, number] {
   mkdirSync(CACHE_DIR, { recursive: true });
   const tmp = join(CACHE_DIR, `dims-${process.pid}-${Math.random().toString(36).slice(2)}.${ext}`);
   writeFileSync(tmp, bytes);
   try {
-    const out = execFileSync('vipsheader', ['-f', 'width', '-f', 'height', tmp], {
-      env,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    return out.toString().trim().split('\n').map(Number) as [number, number];
+    return fileDims(tmp);
   } finally {
     rmSync(tmp, { force: true });
   }

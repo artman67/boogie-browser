@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { needs } from '../../../test/tools';
 import type { CoreApi } from '../../shared/api';
 import type { AgentActivity, JobProgress } from '../../shared/types';
 import type { CoreHost } from '../service';
@@ -354,7 +355,10 @@ describe('MCP tools on the real core', () => {
     expect(dup.text).toMatch(/more than once/);
   });
 
-  it('find_duplicates finds real copies, and a slow scan hands back a job id for job_status', async () => {
+  it('find_duplicates finds real copies, and a slow scan hands back a job id for job_status', async ({
+    skip,
+  }) => {
+    needs(skip, 'vips');
     const x = await start({ copies: 2 });
     const quick = await x.client.call('find_duplicates', {});
     expect(quick.data, quick.text).toMatchObject({ state: 'done', total_groups: 1 });
@@ -460,7 +464,10 @@ describe('MCP tools on the real core', () => {
     });
   });
 
-  it('import_file refuses library files, secrets and folders, and imports a plain file with its group id', async () => {
+  it('import_file refuses library files, secrets and folders, and imports a plain file with its group id', async ({
+    skip,
+  }) => {
+    needs(skip, 'vips');
     const x = await start();
     const images = join(x.sb.libPath, 'images');
     const infoDir = join(images, readdirSync(images)[0]);
@@ -609,7 +616,10 @@ describe('MCP tools on the real core', () => {
     expect(del.text).toMatch(/password-locked folder/);
   });
 
-  it('import_url takes only http(s) addresses and downloads one into the library', async () => {
+  it('import_url takes only http(s) addresses and downloads one into the library', async ({
+    skip,
+  }) => {
+    needs(skip, 'vips');
     const x = await start();
     expect((await x.client.call('import_url', { url: 'file:///etc/passwd' })).text).toMatch(
       /Only http and https/,
@@ -638,7 +648,10 @@ describe('MCP tools on the real core', () => {
     }
   });
 
-  it('get_thumbnail sends the WebP thumbnail as is, and shrinks a picture over 1 MB to a JPEG', async () => {
+  it('get_thumbnail sends the WebP thumbnail as is, and shrinks a picture over 1 MB to a JPEG', async ({
+    skip,
+  }) => {
+    needs(skip, 'vips');
     const x = await start();
     const first = x.sample[0];
     const small = await x.client.call('get_thumbnail', { id: first });
@@ -661,7 +674,10 @@ describe('MCP tools on the real core', () => {
     expect(data[0]).toBe(0xff);
   });
 
-  it('a record whose ext points outside its folder never leads the agent to a file there', async () => {
+  it('a record whose ext points outside its folder never leads the agent to a file there', async ({
+    skip,
+  }) => {
+    needs(skip, 'vips');
     const x = await start();
     const [a] = x.sample;
     const rec = x.sb.read(a);

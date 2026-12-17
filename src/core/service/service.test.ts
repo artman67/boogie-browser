@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { needs } from '../../../test/tools';
 import type { JobProgress, LibraryState, Scope } from '../../shared/types';
 import { openSandbox, type Sandbox } from './testSandbox';
 
@@ -74,7 +75,8 @@ describe('opening and read-only', () => {
     });
   });
 
-  it('stops a running import between files when Eagle opens the library here', async () => {
+  it('stops a running import between files when Eagle opens the library here', async ({ skip }) => {
+    needs(skip, 'vips');
     const eagle = { running: false, openLibraryPath: null as string | null };
     const s = await open({ eagleMonitor: { check: async () => ({ ...eagle }) } });
     const files = pngs(join(s.dir, 'incoming'), 60);
@@ -126,7 +128,11 @@ describe('editing', () => {
     await expect(s.host.api.getCounts()).rejects.toThrow('Open a library first.');
   });
 
-  it('a disk error part way keeps what landed in the index and History, and it can be undone', async () => {
+  it('a disk error part way keeps what landed in the index and History, and it can be undone', async ({
+    skip,
+  }) => {
+    // Root writes anywhere, so chmod can't make a folder unwritable (containers often run as root).
+    skip(process.getuid?.() === 0, 'running as root, which ignores folder permissions');
     const s = await open();
     const [a, b, c] = s.itemIds;
     const locked = join(s.libPath, 'images', `${c}.info`);
@@ -362,7 +368,10 @@ describe('editing', () => {
     expect(s.read(d).isDeleted).toBe(false);
   });
 
-  it('refreshes thumbnails as a job and serves thumbnails and originals with the right type', async () => {
+  it('refreshes thumbnails as a job and serves thumbnails and originals with the right type', async ({
+    skip,
+  }) => {
+    needs(skip, 'vips');
     const s = await open();
     const lib = (await s.host.api.getLibraryState())!.ref.id;
     const [a, b] = s.itemIds;
@@ -465,7 +474,10 @@ describe('outside changes', () => {
 });
 
 describe('imports and duplicates', () => {
-  it('imports as a job in one history group, into a folder, and the job remembers its options', async () => {
+  it('imports as a job in one history group, into a folder, and the job remembers its options', async ({
+    skip,
+  }) => {
+    needs(skip, 'vips');
     const s = await open();
     const folder = await s.host.api.createFolder('Incoming', null);
     const [source] = pngs(s.dir, 1, 'incoming');
@@ -496,7 +508,8 @@ describe('imports and duplicates', () => {
     expect((await s.host.api.listJobs()).filter((j) => j.kind === 'import')).toHaveLength(2);
   });
 
-  it('imports a folder tree that recreates its folders, usable at once', async () => {
+  it('imports a folder tree that recreates its folders, usable at once', async ({ skip }) => {
+    needs(skip, 'vips');
     const s = await open();
     const top = join(s.dir, 'Reference pack');
     pngs(join(top, 'Hands'), 1, 'a');
@@ -515,7 +528,10 @@ describe('imports and duplicates', () => {
     await s.host.api.updateFolder(hands.id, { name: 'Hands and feet' });
   });
 
-  it('a batch import is ONE job and ONE history entry, with each entry named and its id in order', async () => {
+  it('a batch import is ONE job and ONE history entry, with each entry named and its id in order', async ({
+    skip,
+  }) => {
+    needs(skip, 'vips');
     const s = await open();
     const [p1, p2] = pngs(s.dir, 2, 'batch');
     const png = readFileSync(p1);
@@ -544,7 +560,10 @@ describe('imports and duplicates', () => {
     expect((await s.host.api.listHistory()).filter((h) => h.kind === 'import')).toHaveLength(1);
   });
 
-  it('finds exact duplicates, also inside a smart folder or a folder, never in a locked one', async () => {
+  it('finds exact duplicates, also inside a smart folder or a folder, never in a locked one', async ({
+    skip,
+  }) => {
+    needs(skip, 'vips');
     const s = await open();
     const files = pngs(s.dir, 3, 'twin');
     const imported = await s.job(

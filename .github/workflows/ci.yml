@@ -1,0 +1,26 @@
+# Typecheck and unit tests for every pull request and every push to main. The end-to-end suite
+# needs a virtual display and the Electron binary, so it runs locally with `npm run e2e`.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      # Ubuntu has no ImageMagick 7 (`magick`), so the tests that need it skip and say so.
+      - run: sudo apt-get update && sudo apt-get install -y libvips-tools ffmpeg poppler-utils
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

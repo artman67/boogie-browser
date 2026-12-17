@@ -51,7 +51,7 @@ export async function vipsHeader(ctx: MediaContext, path: string): Promise<Image
 /**
  * Arguments for `vips thumbnail`: rotate upright by EXIF, fit `w` x `h` (`size`: force = exactly
  * that, down = never enlarge, both), and convert to sRGB. The conversion matters for pictures
- * with an embedded profile (Display P3 phone photos, Adobe RGB): without `--output-profile`
+ * with an embedded profile (Display P3 phone photos, Adobe RGB): without `--export-profile`
  * vips passes their values through and they look flat. `out` is a suffix like `.webp[Q=75]`
  * (result on stdout) or `.raw`.
  */
@@ -71,7 +71,7 @@ export function vipsThumbnailArgs(
     String(h),
     '--size',
     size,
-    '--output-profile',
+    '--export-profile',
     'srgb',
   ];
 }
@@ -103,7 +103,7 @@ export async function shrinkImage(
   const out = o.format === 'png' ? '.png' : `.jpg[Q=${o.quality ?? 80}]`;
   const edge = String(o.maxEdge);
   const args = ['thumbnail', src, out, edge, '--height', edge, '--size', 'down'];
-  if (o.srgb) args.push('--output-profile', 'srgb');
+  if (o.srgb) args.push('--export-profile', 'srgb');
   const timeoutMs = Math.max(ctx.imageTimeoutMs, SHRINK_TIMEOUT_MS);
   return (await ctx.runner.run('vips', args, { timeoutMs })).stdout;
 }
