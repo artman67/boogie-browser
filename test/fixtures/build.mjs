@@ -155,7 +155,8 @@ const sample = await build('sample', sampleFiles, [TAG]);
 // Its root and backups as Eagle leaves them (one folder; the backup from before it was made).
 writeFileSync(join(sample, 'metadata.json'), JSON.stringify(SAMPLE_ROOT));
 const backups = join(sample, 'backup');
-for (const f of readdirSync(backups)) rmSync(join(backups, f)); // ours, just made by createLibrary
+mkdirSync(backups, { recursive: true }); // only there if a root write already made a backup
+for (const f of readdirSync(backups)) rmSync(join(backups, f));
 writeFileSync(join(backups, 'backup-2026-01-15 18.08.01.280.json'), JSON.stringify(EMPTY_ROOT));
 writeFileSync(join(backups, 'backup-2026-01-15 19.49.04.483.json'), JSON.stringify(SAMPLE_ROOT));
 const images = join(sample, 'images');
