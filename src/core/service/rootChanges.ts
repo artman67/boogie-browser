@@ -1,6 +1,6 @@
 // What an outside change to the root metadata.json did, in a few words for History
 // ("added folder “Hands”", "renamed folder “A” to “B”", "deleted tag group “Poses”").
-import type { EagleRootRecord } from '../../shared/types';
+import type { LibraryRecord } from '../../shared/types';
 import { quoted } from './labels';
 
 /** Children are their own records; the rest are Eagle's runtime keys, which its first root save drops. */
@@ -57,11 +57,11 @@ function describe(kind: string, before: Map<string, Node>, after: Map<string, No
 
 /** Empty when nothing a person would call a change happened (say only modificationTime moved). */
 export function rootChangeParts(
-  before: EagleRootRecord | null,
-  after: EagleRootRecord | null,
+  before: LibraryRecord | null,
+  after: LibraryRecord | null,
 ): string[] {
-  const b = (before ?? {}) as Partial<EagleRootRecord>;
-  const a = (after ?? {}) as Partial<EagleRootRecord>;
+  const b = (before ?? {}) as Partial<LibraryRecord>;
+  const a = (after ?? {}) as Partial<LibraryRecord>;
   const parts = [
     ...describe('folder', flatten(b.folders), flatten(a.folders)),
     ...describe('smart folder', flatten(b.smartFolders), flatten(a.smartFolders)),

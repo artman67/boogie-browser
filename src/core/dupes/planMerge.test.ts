@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { EagleItemRecord, MergeOptions } from '../../shared/types';
+import type { ItemRecord, MergeOptions } from '../../shared/types';
 import { planMerge } from './planMerge';
 
-function rec(id: string, extra: Partial<EagleItemRecord> = {}): EagleItemRecord {
+function rec(id: string, extra: Partial<ItemRecord> = {}): ItemRecord {
   return {
     id,
     name: id,

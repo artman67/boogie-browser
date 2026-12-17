@@ -7,11 +7,11 @@ import { constants, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } fro
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixtureLibrary } from '../../../test/libraries';
-import type { EagleItemRecord, EagleRootRecord, Palette } from '../../shared/types';
+import type { ItemRecord, LibraryRecord, Palette } from '../../shared/types';
 import type {
   ChangeContext,
   EagleLibrary,
-  EagleThumbResult,
+  ThumbnailResult,
   Importer,
   JournalSink,
   LibraryIndex,
@@ -94,12 +94,12 @@ export class FakeMedia {
   }
 
   /** Eagle's small-image rule, roughly: small jpg/png need no thumbnail file; others get WebP bytes. */
-  async eagleThumbnail(
+  async makeThumbnail(
     src: string,
     probe: ProbeResult,
     _size?: number,
     opts?: { force?: boolean },
-  ): Promise<EagleThumbResult> {
+  ): Promise<ThumbnailResult> {
     this.thumbCalls.push({ src, probe });
     if (this.thumbDelayMs) await new Promise((r) => setTimeout(r, this.thumbDelayMs));
     const small = (probe.width ?? 0) <= 960 && (probe.height ?? 0) <= 960;
@@ -156,7 +156,7 @@ export interface Env {
   readOnlyImporter(): Promise<Importer>;
   /** Folder ids in the test library's root: Refs (auto-tag refs-auto) > Sub (auto-tag sub-auto). */
   folders: { refs: string; sub: string };
-  recordOf(id: string): EagleItemRecord;
+  recordOf(id: string): ItemRecord;
   /** mtime.json as it is on disk once the adapter's queued raises are flushed. */
   mtimeIndex(): Promise<Record<string, number>>;
   cleanup(): Promise<void>;
@@ -218,12 +218,12 @@ async function build(
   setWritableRoots([dir]);
 
   const rootFile = join(libPath, 'metadata.json');
-  const root = JSON.parse(readFileSync(rootFile, 'utf8')) as EagleRootRecord;
+  const root = JSON.parse(readFileSync(rootFile, 'utf8')) as LibraryRecord;
   const folder = (
     id: string,
     name: string,
     tags: string[],
-    children: EagleRootRecord['folders'] = [],
+    children: LibraryRecord['folders'] = [],
   ) => ({
     id,
     name,

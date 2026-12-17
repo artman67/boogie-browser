@@ -2,7 +2,7 @@
 // All decoding happens in vips/ffmpeg subprocesses (see exec.ts); nothing here imports electron.
 
 import { resolve } from 'node:path';
-import type { EagleThumbResult, MediaService, ProbeResult } from '../contracts';
+import type { ThumbnailResult, MediaService, ProbeResult } from '../contracts';
 import type { Palette } from '../../shared/types';
 import type { MediaContext } from './context';
 import { Runner } from './exec';
@@ -12,7 +12,7 @@ import { paletteOf } from './palette';
 import { decodeRgb } from './pixels';
 import { previewOf } from './preview';
 import { probeFile } from './probe';
-import { eagleThumbnail } from './thumbnail';
+import { makeThumbnail } from './thumbnail';
 
 interface MediaServiceOptions {
   cacheDir: string;
@@ -35,7 +35,7 @@ export function createMediaService(opts: MediaServiceOptions): MediaService {
   };
   return {
     probe: (path) => probeFile(ctx, resolve(path)),
-    eagleThumbnail: (src, probe, size, o) => eagleThumbnail(ctx, resolve(src), probe, size, o),
+    makeThumbnail: (src, probe, size, o) => makeThumbnail(ctx, resolve(src), probe, size, o),
     palette: (imagePath, dims): Promise<Palette[] | null> =>
       paletteOf(ctx, resolve(imagePath), dims),
     preview: (src, cacheKey, maxEdge) => previewOf(ctx, resolve(src), cacheKey, maxEdge),
@@ -47,4 +47,4 @@ export function createMediaService(opts: MediaServiceOptions): MediaService {
   };
 }
 
-export type { EagleThumbResult, ProbeResult };
+export type { ThumbnailResult, ProbeResult };

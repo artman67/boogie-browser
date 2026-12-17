@@ -1,6 +1,6 @@
 // "Keep folder structure": mirror dropped directories as Eagle folders. Pure, on the raw root
 // record; the folder records, ids, names and auto-tags come from the Eagle adapter's helpers.
-import type { EagleFolderRecord, EagleRootRecord } from '../../shared/types';
+import type { FolderRecord, LibraryRecord } from '../../shared/types';
 import { addFolder, autoTagsFor, findFolder, sanitizeFolderName } from '../eagle';
 
 export const FOLDER_GONE = 'That folder no longer exists in this library.';
@@ -21,14 +21,14 @@ export interface DirNode {
  * many folders it created. Safe to call again on a fresh copy of the root.
  */
 export function ensureFolders(
-  root: EagleRootRecord,
+  root: LibraryRecord,
   parentId: string | null,
   nodes: DirNode[],
 ): number {
   if (parentId && !findFolder(root, parentId)) throw new Error(FOLDER_GONE);
   let created = 0;
   const place = (parent: string | null, node: DirNode) => {
-    const siblings: EagleFolderRecord[] | undefined = parent
+    const siblings: FolderRecord[] | undefined = parent
       ? findFolder(root, parent)?.children
       : root.folders;
     const name = sanitizeFolderName(node.name);

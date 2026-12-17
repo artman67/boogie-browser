@@ -3,7 +3,7 @@
 // anything odd here is fixed by deleting the .sqlite file. Opening it is in open.ts, filling it
 // from the files in load.ts, its SQL in statements.ts and the sidebar numbers in counts.ts.
 import type Database from 'better-sqlite3';
-import type { Counts, EagleItemRecord, EagleRootRecord, TagInfo } from '../../shared/types';
+import type { Counts, ItemRecord, LibraryRecord, TagInfo } from '../../shared/types';
 import type { EagleLibrary, IndexDelta, LibraryIndex, ScanProgress } from '../contracts';
 import { computeCounts, hasLocked, numberFolders, tagInfos, type FolderNumbers } from './counts';
 import { flattenFolders } from './folders';
@@ -92,23 +92,23 @@ export class SqliteLibraryIndex implements LibraryIndex {
 
   // ───────────────────────── Root ─────────────────────────
 
-  setRoot(root: EagleRootRecord): void {
+  setRoot(root: LibraryRecord): void {
     this.assertOpen();
     this.applyRoot(root, JSON.stringify(root));
   }
 
-  getRoot(): EagleRootRecord | null {
+  getRoot(): LibraryRecord | null {
     const text = this.getMeta('root_text');
     if (!text) return null;
     try {
-      return JSON.parse(text) as EagleRootRecord;
+      return JSON.parse(text) as LibraryRecord;
     } catch {
       return null;
     }
   }
 
   /** Returns false when this exact root text is already indexed. */
-  private applyRoot(root: EagleRootRecord, text: string): boolean {
+  private applyRoot(root: LibraryRecord, text: string): boolean {
     const prev = this.getMeta('root_text');
     if (prev === text) return false;
     if (prev !== null && sameRecord(prev, text)) {
@@ -197,7 +197,7 @@ export class SqliteLibraryIndex implements LibraryIndex {
 
   // ───────────────────────── Writing item rows ─────────────────────────
 
-  upsertRecords(records: EagleItemRecord[]): void {
+  upsertRecords(records: ItemRecord[]): void {
     this.assertOpen();
     this.tx(() => {
       // meta_file_mtime 0: we didn't read the file, so the verify pass looks at it once and fixes the number.
@@ -233,7 +233,7 @@ export class SqliteLibraryIndex implements LibraryIndex {
   }
 
   /** Insert or update one item. Must run inside a transaction. */
-  private applyOne(rec: EagleItemRecord, text: string, metaMtime: number): Outcome {
+  private applyOne(rec: ItemRecord, text: string, metaMtime: number): Outcome {
     const row = this.st.byId.get(rec.id) as
       { rowid: number; record_json: string; meta_file_mtime: number } | undefined;
     if (row && (row.record_json === text || sameRecord(row.record_json, text))) {
@@ -304,11 +304,11 @@ export class SqliteLibraryIndex implements LibraryIndex {
 
   // ───────────────────────── Reading ─────────────────────────
 
-  getRecord(id: string): EagleItemRecord | null {
+  getRecord(id: string): ItemRecord | null {
     const text = this.st.record.get(id) as string | undefined;
     if (text === undefined) return null;
     try {
-      return JSON.parse(text) as EagleItemRecord;
+      return JSON.parse(text) as ItemRecord;
     } catch {
       return null;
     }

@@ -4,10 +4,10 @@ import Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
-  EagleFolderRecord,
-  EagleItemRecord,
-  EagleRootRecord,
-  EagleSmartFolderRecord,
+  FolderRecord,
+  ItemRecord,
+  LibraryRecord,
+  SmartFolderRecord,
 } from '../../../shared/types';
 import type { LibraryIndex, QueryEngine, UrlBuilder } from '../../contracts';
 import { SqliteLibraryIndex } from '../libraryIndex';
@@ -24,9 +24,9 @@ export const urls: UrlBuilder = {
 export const folder = (
   id: string,
   name: string,
-  children: EagleFolderRecord[] = [],
-  extra: Partial<EagleFolderRecord> = {},
-): EagleFolderRecord => ({
+  children: FolderRecord[] = [],
+  extra: Partial<FolderRecord> = {},
+): FolderRecord => ({
   id,
   name,
   description: '',
@@ -39,10 +39,10 @@ export const folder = (
 });
 
 export const makeRoot = (
-  folders: EagleFolderRecord[] = [],
-  smartFolders: EagleSmartFolderRecord[] = [],
-  extra: Partial<EagleRootRecord> = {},
-): EagleRootRecord => ({
+  folders: FolderRecord[] = [],
+  smartFolders: SmartFolderRecord[] = [],
+  extra: Partial<LibraryRecord> = {},
+): LibraryRecord => ({
   folders,
   smartFolders,
   quickAccess: [],
@@ -56,7 +56,7 @@ export class Fixture {
   readonly ix: SqliteLibraryIndex;
   private seq = 0;
 
-  constructor(root: EagleRootRecord = makeRoot()) {
+  constructor(root: LibraryRecord = makeRoot()) {
     const db = new Database(':memory:');
     db.exec(schema);
     this.ix = new SqliteLibraryIndex(db, 'test');
@@ -67,20 +67,20 @@ export class Fixture {
     return this.ix.db;
   }
 
-  get root(): EagleRootRecord {
+  get root(): LibraryRecord {
     return this.ix.getRoot()!;
   }
 
   /** Call before adding items (folder names go into each item's FTS row). */
-  setRoot(root: EagleRootRecord): void {
+  setRoot(root: LibraryRecord): void {
     this.ix.setRoot(root);
   }
 
   /** Fill in a plausible record around `partial` and index it. Returns the full record. */
-  add(partial: Partial<EagleItemRecord> & { name: string }): EagleItemRecord {
+  add(partial: Partial<ItemRecord> & { name: string }): ItemRecord {
     this.seq++;
     const t = 1_700_000_000_000 + this.seq * 1000;
-    const rec: EagleItemRecord = {
+    const rec: ItemRecord = {
       id: partial.id ?? `ITEM${String(this.seq).padStart(9, '0')}`,
       size: 1000,
       btime: 0,
@@ -94,7 +94,7 @@ export class Fixture {
       modificationTime: t,
       lastModified: t,
       ...partial,
-    } as EagleItemRecord;
+    } as ItemRecord;
     this.ix.upsertRecords([rec]);
     return rec;
   }

@@ -4,7 +4,7 @@ import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { EagleFolderRecord } from '../../shared/types';
+import type { FolderRecord } from '../../shared/types';
 import { downloadUrl, isLocalUrl, isPrivateAddress } from './download';
 import { ctx, makeEnv, makeImage, type Env } from './testkit';
 
@@ -321,9 +321,9 @@ describe('folder structure', () => {
 
     const root = (await env.lib.readRoot()).value;
     const refs = root.folders[0];
-    const treeFolder = refs.children.find((f: EagleFolderRecord) => f.name === 'tree')!;
-    expect(refs.children.map((f: EagleFolderRecord) => f.name).sort()).toEqual(['Sub', 'tree']);
-    expect(treeFolder.children.map((f: EagleFolderRecord) => f.name)).toEqual(['Sub1']); // Sub2 is empty: not created
+    const treeFolder = refs.children.find((f: FolderRecord) => f.name === 'tree')!;
+    expect(refs.children.map((f: FolderRecord) => f.name).sort()).toEqual(['Sub', 'tree']);
+    expect(treeFolder.children.map((f: FolderRecord) => f.name)).toEqual(['Sub1']); // Sub2 is empty: not created
     const sub1 = treeFolder.children[0];
     const deep = sub1.children[0];
     expect(deep.name).toBe('Deep');

@@ -1,5 +1,5 @@
 // A flat, searchable view of the folder tree so tools can accept names, paths or ids.
-import type { EagleRootRecord, FolderNode } from '../../shared/types';
+import type { LibraryRecord, FolderNode } from '../../shared/types';
 import { autoTagsFor } from '../eagle/root';
 import { UserError } from './errors';
 
@@ -38,10 +38,10 @@ export class FolderIndex {
   readonly list: FolderEntry[] = [];
   private byId = new Map<string, FolderEntry>();
   /** The tree in the root record's shape, for the app's own folder rules. */
-  private readonly root: EagleRootRecord;
+  private readonly root: LibraryRecord;
 
   constructor(tree: FolderNode[]) {
-    this.root = { folders: tree } as unknown as EagleRootRecord;
+    this.root = { folders: tree } as unknown as LibraryRecord;
     const walk = (nodes: FolderNode[], parent: FolderEntry | null) => {
       for (const node of nodes) {
         const entry: FolderEntry = {

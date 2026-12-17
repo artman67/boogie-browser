@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { EagleThumbResult, ProbeResult } from '../contracts';
+import type { ThumbnailResult, ProbeResult } from '../contracts';
 import type { MediaContext } from './context';
 import { AUDIO_SIZE, FONT_SIZE, eagleCanPreview, thumbnailSizeFor } from './formats';
 import { vipsThumbnailArgs } from './vips';
@@ -15,7 +15,7 @@ const SMALL_FILE_BYTES = 15_000_000;
 const PNG_ALWAYS_OVER = 1_048_576; // 1 MiB
 const SVG_SMALL_BYTES = 100_000;
 const WEBP_MAX_SIDE = 16383;
-const NO_THUMB_FAIL: EagleThumbResult = {
+const NO_THUMB_FAIL: ThumbnailResult = {
   noThumbnail: false,
   bytes: null,
   width: null,
@@ -26,7 +26,7 @@ const NO_THUMB_FAIL: EagleThumbResult = {
 export function decideNoThumbnail(
   probe: ProbeResult,
   bytes: number,
-): Pick<EagleThumbResult, 'noThumbnail' | 'removeThumbnail' | 'forceThumbnail'> {
+): Pick<ThumbnailResult, 'noThumbnail' | 'removeThumbnail' | 'forceThumbnail'> {
   const { ext, width, height } = probe;
   const small = width !== null && height !== null && width <= SMALL_SIDE && height <= SMALL_SIDE;
   switch (ext) {
@@ -171,13 +171,13 @@ function baseSize(probe: ProbeResult): { width: number; height: number } | null 
  * `force` skips Eagle's "show the original instead" rules and the Windows format list: the
  * caller wants a real thumbnail file (a bookmark's screenshot).
  */
-export async function eagleThumbnail(
+export async function makeThumbnail(
   ctx: MediaContext,
   src: string,
   probe: ProbeResult,
   size?: number,
   opts: { force?: boolean } = {},
-): Promise<EagleThumbResult> {
+): Promise<ThumbnailResult> {
   const { ext, kind } = probe;
   if (!opts.force && !eagleCanPreview(ext)) return NO_THUMB_FAIL;
   const decision = opts.force

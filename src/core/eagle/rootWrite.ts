@@ -3,8 +3,8 @@
 // file we couldn't parse, journal before/after, atomic write with the folder fsynced.
 import { mkdir, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { EagleFolderRecord, EagleRootRecord } from '../../shared/types';
-import type { ChangeContext, EagleSavedFilter, EagleTagsFile, JournalSink } from '../contracts';
+import type { FolderRecord, LibraryRecord } from '../../shared/types';
+import type { ChangeContext, SavedFilterEntry, TagsFile, JournalSink } from '../contracts';
 import { assertWritable } from '../safety/writeGuard';
 import { unlinkGuarded, writeFileAtomic } from './atomic';
 import { LibraryUnreadableError, UnsupportedVersionError } from './errors';
@@ -38,7 +38,7 @@ export function checkedMutation(result: unknown): boolean {
 /** Fresh read → version guard → mutate → modificationTime bump → journal → atomic write → backup. */
 export async function writeRoot(
   d: RootWriteDeps,
-  mutate: (root: EagleRootRecord) => boolean | void,
+  mutate: (root: LibraryRecord) => boolean | void,
   ctx: ChangeContext,
 ): Promise<{ before: string; after: string } | null> {
   const path = join(d.root, ROOT_METADATA);
@@ -108,7 +108,7 @@ interface SmallJsonKind<T> {
   normalize?: (v: T) => void;
 }
 
-export const TAGS_KIND: SmallJsonKind<EagleTagsFile> = {
+export const TAGS_KIND: SmallJsonKind<TagsFile> = {
   file: TAGS_FILE,
   shape: isPlainObject,
   empty: () => ({ historyTags: [], starredTags: [] }),
@@ -118,7 +118,7 @@ export const TAGS_KIND: SmallJsonKind<EagleTagsFile> = {
   },
 };
 
-export const SAVED_FILTERS_KIND: SmallJsonKind<EagleSavedFilter[]> = {
+export const SAVED_FILTERS_KIND: SmallJsonKind<SavedFilterEntry[]> = {
   file: SAVED_FILTERS_FILE,
   shape: Array.isArray,
   empty: () => [],
@@ -168,7 +168,7 @@ function backupStamp(d: Date): string {
 }
 
 /** Folder fields without the subtree, to tell which folder records a mutation really changed. */
-const ownJson = (f: EagleFolderRecord) =>
+const ownJson = (f: FolderRecord) =>
   JSON.stringify(f, (k, v) => (k === 'children' ? undefined : v));
 
 function folderOwnSnapshot(
@@ -176,7 +176,7 @@ function folderOwnSnapshot(
   into = new Map<string, string>(),
 ): Map<string, string> {
   if (!Array.isArray(folders)) return into;
-  for (const f of folders as EagleFolderRecord[]) {
+  for (const f of folders as FolderRecord[]) {
     if (!isPlainObject(f)) continue;
     into.set(String(f.id), ownJson(f));
     folderOwnSnapshot(f.children, into);
@@ -187,7 +187,7 @@ function folderOwnSnapshot(
 /** Eagle never writes these three; drop them from the records we changed (and only those). */
 function stripRuntimeFolderKeys(folders: unknown, before: Map<string, string>): void {
   if (!Array.isArray(folders)) return;
-  for (const f of folders as EagleFolderRecord[]) {
+  for (const f of folders as FolderRecord[]) {
     if (!isPlainObject(f)) continue;
     if (before.get(String(f.id)) !== ownJson(f)) {
       delete f.extendTags;

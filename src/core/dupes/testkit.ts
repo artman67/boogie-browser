@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { EagleItemRecord, LibraryRef } from '../../shared/types';
+import type { ItemRecord, LibraryRef } from '../../shared/types';
 import type { DupeSource, EagleLibrary, LibraryIndex, MediaService } from '../contracts';
 
 const SCHEMA = readFileSync(resolve('src/core/index/schema.sql'), 'utf8');
@@ -13,7 +13,7 @@ const SCHEMA = readFileSync(resolve('src/core/index/schema.sql'), 'utf8');
 interface FakeSource extends DupeSource {
   db: Database.Database;
   /** Put a file in the library and index its record. Returns the record. */
-  add(spec: ItemSpec): EagleItemRecord;
+  add(spec: ItemSpec): ItemRecord;
   /** Remove nothing: mark an item trashed in the index. */
   trash(id: string): void;
 }
@@ -56,7 +56,7 @@ export function makeSource(dir: string, name: string, root?: string): FakeSource
     getRecord: (id: string) => {
       const row = db.prepare('SELECT record_json FROM items WHERE id = ?').get(id) as
         { record_json: string } | undefined;
-      return row ? (JSON.parse(row.record_json) as EagleItemRecord) : null;
+      return row ? (JSON.parse(row.record_json) as ItemRecord) : null;
     },
     getHashes: (ids?: string[]) => {
       const rows = db
@@ -76,11 +76,11 @@ export function makeSource(dir: string, name: string, root?: string): FakeSource
     root: root ?? libDir,
     readOnly: true,
     itemDir,
-    locateOriginal: async (id: string, rec: EagleItemRecord) => {
+    locateOriginal: async (id: string, rec: ItemRecord) => {
       const p = join(itemDir(id), `${rec.name}.${rec.ext}`);
       return existsSync(p) ? p : null;
     },
-    locateThumbnail: async (id: string, rec: EagleItemRecord) => {
+    locateThumbnail: async (id: string, rec: ItemRecord) => {
       const p = join(itemDir(id), `${rec.name}_thumbnail.png`);
       return existsSync(p) ? p : null;
     },
@@ -106,7 +106,7 @@ export function makeSource(dir: string, name: string, root?: string): FakeSource
         copyFileSync(spec.thumbFrom, join(itemDir(spec.id), `${spec.name}_thumbnail.png`));
       const size = readFileSync(file).length;
       const added = spec.added ?? 1_700_000_000_000;
-      const rec: EagleItemRecord = {
+      const rec: ItemRecord = {
         id: spec.id,
         name: spec.name,
         size,

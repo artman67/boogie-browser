@@ -32,7 +32,7 @@
 // - RE-CHECKS. Items we wrote are read again a few seconds later and after a minute, so a save of
 //   theirs that raced ours without raising mtime.json is seen.
 import { who, whose } from '../../../shared/sharing';
-import type { Actor, AppStatus, EagleItemRecord, HistoryEntry } from '../../../shared/types';
+import type { Actor, AppStatus, ItemRecord, HistoryEntry } from '../../../shared/types';
 import type { IndexDelta } from '../../contracts';
 import { ItemNotFoundError, isSkippableItemError } from '../../eagle';
 import { pathExists } from '../../libraries/fsutil';
@@ -389,7 +389,7 @@ export class EagleProtection {
     const now = Date.now();
     const done: string[] = [];
     const gone: string[] = [];
-    const records: EagleItemRecord[] = [];
+    const records: ItemRecord[] = [];
     try {
       await mapLimit(batch, 8, async ({ id, urgent }) => {
         // Still waiting? An outside save just read (above) may have settled it.
@@ -430,7 +430,7 @@ export class EagleProtection {
           } else {
             const w = await s.lib.touchItem?.(id, { ifText: doc.text });
             if (!w?.after) return;
-            records.push(JSON.parse(w.after) as EagleItemRecord);
+            records.push(JSON.parse(w.after) as ItemRecord);
             this.sent.set(id, { at: Date.now(), value: w.lastModified });
             done.push(id);
           }

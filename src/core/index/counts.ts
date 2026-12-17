@@ -1,6 +1,6 @@
 // Sidebar numbers from the index: the totals, every folder's own and deep count, and the tag list
 // with counts. Items in password-locked folders are left out of the totals, like Eagle.
-import type { Counts, EagleRootRecord, TagInfo } from '../../shared/types';
+import type { Counts, LibraryRecord, TagInfo } from '../../shared/types';
 import type { FolderText } from './project';
 import type { Statements } from './statements';
 
@@ -101,7 +101,7 @@ export function computeCounts(st: Statements, folderNumbers: FolderNumbers): Cou
 }
 
 /** Live tag counts, plus tags that only live in a tag group (count 0), sorted by name. */
-export function tagInfos(st: Statements, root: EagleRootRecord | null): TagInfo[] {
+export function tagInfos(st: Statements, root: LibraryRecord | null): TagInfo[] {
   const counts = new Map(st.tagCounts.all() as [string, number][]);
   for (const [tag, n] of st.trashedTagCounts.all() as [string, number][])
     counts.set(tag, (counts.get(tag) ?? 0) - n);

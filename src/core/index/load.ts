@@ -5,7 +5,7 @@ import type Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import { open, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { EagleItemRecord, EagleRootRecord } from '../../shared/types';
+import type { ItemRecord, LibraryRecord } from '../../shared/types';
 import type { EagleLibrary, IndexDelta, ScanProgress } from '../contracts';
 import type { Statements } from './statements';
 
@@ -94,7 +94,7 @@ async function fsyncFile(path: string): Promise<void> {
 }
 
 interface Loaded {
-  rec: EagleItemRecord;
+  rec: ItemRecord;
   text: string;
   mt: number;
 }
@@ -137,9 +137,9 @@ interface LoadHost {
   meta(key: string): string | null;
   tx<T>(fn: () => T): T;
   /** Returns false when this exact root text is already indexed. */
-  applyRoot(root: EagleRootRecord, text: string): boolean;
+  applyRoot(root: LibraryRecord, text: string): boolean;
   /** Insert or update one item. Runs inside tx. */
-  applyOne(rec: EagleItemRecord, text: string, metaMtime: number): Outcome;
+  applyOne(rec: ItemRecord, text: string, metaMtime: number): Outcome;
   /** Delete items; optionally add their old text to `delta`. */
   remove(ids: string[], trackText: boolean, delta: IndexDelta): void;
 }

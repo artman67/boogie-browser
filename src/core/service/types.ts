@@ -5,7 +5,7 @@ import type { Sharing } from '../../shared/sharing';
 import type {
   AppSettings,
   ConflictFile,
-  EagleRootRecord,
+  LibraryRecord,
   HistoryEntry,
   LibraryRef,
   LibraryState,
@@ -14,7 +14,7 @@ import type {
 import type {
   AppPaths,
   EagleLibrary,
-  EagleSavedFilter,
+  SavedFilterEntry,
   Importer,
   Journal,
   LibraryIndex,
@@ -69,7 +69,7 @@ export interface Session {
   watcher: LibraryWatcher;
   urls: UrlBuilder;
   /** The root metadata.json as last written or read. Folder names for labels, auto-tags, etc. */
-  root: EagleRootRecord;
+  root: LibraryRecord;
 
   /** What the service enforces. */
   readOnly: boolean;
@@ -109,7 +109,7 @@ export interface Session {
   /** tags.json as last read or written (undefined until the first read, null when it has none). */
   tagsFile?: { starred: string[]; recent: string[] } | null;
   /** saved-filters.json entries as last read or written (same). Converted for the UI on each state build. */
-  savedFilterEntries?: EagleSavedFilter[] | null;
+  savedFilterEntries?: SavedFilterEntry[] | null;
 }
 
 /** What one mutation touched. Filled in by the operation, read by runGroup. */

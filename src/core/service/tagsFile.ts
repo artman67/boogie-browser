@@ -3,7 +3,7 @@
 // (a write per action means sync churn, and a running Eagle rewrites the file from memory anyway).
 import { tagsFileWarning } from '../../shared/sharing';
 import type { Actor, MutationResult } from '../../shared/types';
-import type { ChangeContext, EagleTagsFile } from '../contracts';
+import type { ChangeContext, TagsFile } from '../contracts';
 import { normalizeTags } from '../eagle';
 import { stringList } from '../index/project';
 import { ensureWritable, runGroup, settleSharedFile, toResult } from './group';
@@ -17,7 +17,7 @@ function remember(s: Session, text: string | null): void {
     return;
   }
   try {
-    const v = JSON.parse(text) as Partial<EagleTagsFile>;
+    const v = JSON.parse(text) as Partial<TagsFile>;
     s.tagsFile = { starred: stringList(v.starredTags), recent: stringList(v.historyTags) };
   } catch {
     /* we just wrote it, so it parses; if not, the next read sorts it out */
@@ -46,7 +46,7 @@ export async function writeTagsFile(
   s: Session,
   ctx: ChangeContext,
   t: Touch,
-  mutate: (file: EagleTagsFile) => boolean | void,
+  mutate: (file: TagsFile) => boolean | void,
 ): Promise<boolean> {
   if (!s.lib.updateTagsFile) return false;
   await settleSharedFile(s, 'tags.json');

@@ -4,10 +4,10 @@
 // `lib.updateRoot((root) => addFolder(root, {...}), ctx)`. Writing (version guard, backup, ...)
 // is the adapter's job; this file never touches the disk.
 import type {
-  EagleFolderRecord,
-  EagleRootRecord,
-  EagleSmartFolderRecord,
-  EagleTagGroupRecord,
+  FolderRecord,
+  LibraryRecord,
+  SmartFolderRecord,
+  TagGroupRecord,
   FolderColor,
   FolderPatch,
   OrderBy,
@@ -135,7 +135,7 @@ function collectIds(node: TreeNode, includeSelf: boolean): string[] {
   return out;
 }
 
-function allIds(root: EagleRootRecord): Set<string> {
+function allIds(root: LibraryRecord): Set<string> {
   const ids = new Set<string>();
   for (const f of root.folders ?? []) for (const id of collectIds(f, true)) ids.add(id);
   for (const f of root.smartFolders ?? []) for (const id of collectIds(f, true)) ids.add(id);
@@ -143,7 +143,7 @@ function allIds(root: EagleRootRecord): Set<string> {
   return ids;
 }
 
-function freshId(root: EagleRootRecord, now: number): string {
+function freshId(root: LibraryRecord, now: number): string {
   const used = allIds(root);
   let id = guid(now);
   while (used.has(id)) id = guid(now);
@@ -183,12 +183,12 @@ function cleanLabel(name: string): string {
   );
 }
 
-function ensureArray<K extends keyof EagleRootRecord>(
-  root: EagleRootRecord,
+function ensureArray<K extends keyof LibraryRecord>(
+  root: LibraryRecord,
   key: K,
-): NonNullable<EagleRootRecord[K]> {
+): NonNullable<LibraryRecord[K]> {
   if (!Array.isArray(root[key])) (root as Bag)[key as string] = [];
-  return root[key] as NonNullable<EagleRootRecord[K]>;
+  return root[key] as NonNullable<LibraryRecord[K]>;
 }
 
 function checkColor(c: string): FolderColor {
@@ -198,17 +198,17 @@ function checkColor(c: string): FolderColor {
 
 // ───────────────────────── folders: reading ─────────────────────────
 
-export function locateFolder(root: EagleRootRecord, id: string): Located<EagleFolderRecord> | null {
+export function locateFolder(root: LibraryRecord, id: string): Located<FolderRecord> | null {
   return locate(root.folders ?? [], id);
 }
 
-export function findFolder(root: EagleRootRecord, id: string): EagleFolderRecord | null {
+export function findFolder(root: LibraryRecord, id: string): FolderRecord | null {
   return locateFolder(root, id)?.node ?? null;
 }
 
 /** Top-most ancestor first, ending with the folder itself. Empty if the folder doesn't exist. */
-export function folderPath(root: EagleRootRecord, id: string): EagleFolderRecord[] {
-  const path: EagleFolderRecord[] = [];
+export function folderPath(root: LibraryRecord, id: string): FolderRecord[] {
+  const path: FolderRecord[] = [];
   let loc = locateFolder(root, id);
   while (loc) {
     path.unshift(loc.node);
@@ -218,18 +218,18 @@ export function folderPath(root: EagleRootRecord, id: string): EagleFolderRecord
 }
 
 /** Ancestors of the folder, top-most first, NOT including the folder. */
-export function ancestors(root: EagleRootRecord, id: string): EagleFolderRecord[] {
+export function ancestors(root: LibraryRecord, id: string): FolderRecord[] {
   return folderPath(root, id).slice(0, -1);
 }
 
 /** Ids below the folder (not the folder itself unless `includeSelf`). */
-export function descendantIds(root: EagleRootRecord, id: string, includeSelf = false): string[] {
+export function descendantIds(root: LibraryRecord, id: string, includeSelf = false): string[] {
   const f = findFolder(root, id);
   return f ? collectIds(f, includeSelf) : [];
 }
 
 /** The tags an item gets when it is put in the folder: the folder's own plus every ancestor's. */
-export function autoTagsFor(root: EagleRootRecord, folderId: string): string[] {
+export function autoTagsFor(root: LibraryRecord, folderId: string): string[] {
   const own: string[] = [];
   const path = folderPath(root, folderId);
   for (let i = path.length - 1; i >= 0; i--) for (const t of path[i].tags ?? []) own.push(t);
@@ -240,7 +240,7 @@ export function autoTagsFor(root: EagleRootRecord, folderId: string): string[] {
 
 /** Add a folder (top level, or under `parentId`) and return its id. Record keys follow Eagle's order. */
 export function addFolder(
-  root: EagleRootRecord,
+  root: LibraryRecord,
   opts: { name: string; parentId?: string | null; iconColor?: FolderColor | null; now?: number },
 ): string {
   const now = opts.now ?? Date.now();
@@ -252,7 +252,7 @@ export function addFolder(
     siblings = parent.children = Array.isArray(parent.children) ? parent.children : [];
   }
   const id = freshId(root, now);
-  const rec: EagleFolderRecord = {
+  const rec: FolderRecord = {
     id,
     name: sanitizeFolderName(opts.name),
     description: '',
@@ -267,7 +267,7 @@ export function addFolder(
   return id;
 }
 
-export function renameFolder(root: EagleRootRecord, id: string, name: string): boolean {
+export function renameFolder(root: LibraryRecord, id: string, name: string): boolean {
   return updateFolder(root, id, { name });
 }
 
@@ -276,7 +276,7 @@ export function renameFolder(root: EagleRootRecord, id: string, name: string): b
  * `orderBy` and `sortIncrease` are always written together, `sortIncrease` defaulting to true when
  * a folder gets its first `orderBy`. Like Eagle, the folder's own modificationTime is left alone.
  */
-export function updateFolder(root: EagleRootRecord, id: string, patch: FolderPatch): boolean {
+export function updateFolder(root: LibraryRecord, id: string, patch: FolderPatch): boolean {
   const f = findFolder(root, id);
   if (!f) throw new Error(`Folder not found: ${id}`);
   let changed = false;
@@ -321,7 +321,7 @@ export function updateFolder(root: EagleRootRecord, id: string, patch: FolderPat
  * siblings once the folder has been taken out. Refuses to move a folder into its own subtree.
  */
 export function moveFolder(
-  root: EagleRootRecord,
+  root: LibraryRecord,
   id: string,
   parentId: string | null,
   index: number,
@@ -330,7 +330,7 @@ export function moveFolder(
 }
 
 /** Remove a folder and its subfolders (and their quick-access entries). Returns every removed id, folder first. */
-export function removeFolder(root: EagleRootRecord, id: string): string[] {
+export function removeFolder(root: LibraryRecord, id: string): string[] {
   const loc = locateFolder(root, id);
   if (!loc) return [];
   const ids = collectIds(loc.node, true);
@@ -342,18 +342,18 @@ export function removeFolder(root: EagleRootRecord, id: string): string[] {
 // ───────────────────────── smart folders ─────────────────────────
 
 export function locateSmartFolder(
-  root: EagleRootRecord,
+  root: LibraryRecord,
   id: string,
-): Located<EagleSmartFolderRecord> | null {
+): Located<SmartFolderRecord> | null {
   return locate(root.smartFolders ?? [], id);
 }
 
-export function findSmartFolder(root: EagleRootRecord, id: string): EagleSmartFolderRecord | null {
+export function findSmartFolder(root: LibraryRecord, id: string): SmartFolderRecord | null {
   return locateSmartFolder(root, id)?.node ?? null;
 }
 
 export function addSmartFolder(
-  root: EagleRootRecord,
+  root: LibraryRecord,
   opts: {
     name: string;
     conditions: SmartCondition[];
@@ -383,14 +383,14 @@ export function addSmartFolder(
     modificationTime: now,
     conditions: opts.conditions,
     children: [],
-  } as EagleSmartFolderRecord;
+  } as SmartFolderRecord;
   siblings.push(rec);
   return id;
 }
 
 /** Editing the rules counts as "Save Changes" in Eagle and refreshes modificationTime; renames and colors don't. */
 export function updateSmartFolder(
-  root: EagleRootRecord,
+  root: LibraryRecord,
   id: string,
   patch: {
     name?: string;
@@ -444,7 +444,7 @@ export function updateSmartFolder(
 }
 
 export function moveSmartFolder(
-  root: EagleRootRecord,
+  root: LibraryRecord,
   id: string,
   parentId: string | null,
   index: number,
@@ -453,7 +453,7 @@ export function moveSmartFolder(
 }
 
 /** Remove a smart folder and its nested ones (and their quick-access entries). Returns every removed id. */
-export function removeSmartFolder(root: EagleRootRecord, id: string): string[] {
+export function removeSmartFolder(root: LibraryRecord, id: string): string[] {
   const loc = locateSmartFolder(root, id);
   if (!loc) return [];
   const ids = collectIds(loc.node, true);
@@ -464,7 +464,7 @@ export function removeSmartFolder(root: EagleRootRecord, id: string): string[] {
 
 // ───────────────────────── quick access ─────────────────────────
 
-function dropQuickAccess(root: EagleRootRecord, ids: string[]): void {
+function dropQuickAccess(root: LibraryRecord, ids: string[]): void {
   if (!Array.isArray(root.quickAccess)) return;
   const gone = new Set(ids);
   const kept = root.quickAccess.filter((e) => !gone.has(e?.id));
@@ -472,10 +472,7 @@ function dropQuickAccess(root: EagleRootRecord, ids: string[]): void {
 }
 
 /** Replace the quick-access list. Entries are cut down to `{type, id}` like Eagle saves them, first mention of an id wins. */
-export function setQuickAccess(
-  root: EagleRootRecord,
-  entries: readonly QuickAccessEntry[],
-): boolean {
+export function setQuickAccess(root: LibraryRecord, entries: readonly QuickAccessEntry[]): boolean {
   const seen = new Set<string>();
   const next: QuickAccessEntry[] = [];
   for (const e of entries) {
@@ -512,14 +509,10 @@ const cleanGroupTags = (tags: readonly string[]) =>
  * Create a tag group, or update the one with the same id. `index` (optional) is its position in the
  * sidebar order. Returns the id. Array order is the sidebar order.
  */
-export function upsertTagGroup(
-  root: EagleRootRecord,
-  input: TagGroupInput,
-  index?: number,
-): string {
+export function upsertTagGroup(root: LibraryRecord, input: TagGroupInput, index?: number): string {
   const groups = ensureArray(root, 'tagsGroups');
   const existing = input.id ? groups.find((g) => g.id === input.id) : undefined;
-  const g: EagleTagGroupRecord = existing ?? {
+  const g: TagGroupRecord = existing ?? {
     id: input.id ?? freshId(root, input.now ?? Date.now()),
     name: '',
     tags: [],
@@ -539,7 +532,7 @@ export function upsertTagGroup(
   return g.id;
 }
 
-export function removeTagGroup(root: EagleRootRecord, id: string): boolean {
+export function removeTagGroup(root: LibraryRecord, id: string): boolean {
   const groups = root.tagsGroups;
   if (!Array.isArray(groups)) return false;
   const i = groups.findIndex((g) => g.id === id);
@@ -549,7 +542,7 @@ export function removeTagGroup(root: EagleRootRecord, id: string): boolean {
 }
 
 /** Replace `from` with `to` in every group that lists it (no duplicates). Used when a tag is renamed. */
-export function renameTagInGroups(root: EagleRootRecord, from: string, to: string): boolean {
+export function renameTagInGroups(root: LibraryRecord, from: string, to: string): boolean {
   let changed = false;
   for (const g of root.tagsGroups ?? []) {
     if (!Array.isArray(g.tags) || !g.tags.includes(from)) continue;
@@ -560,7 +553,7 @@ export function renameTagInGroups(root: EagleRootRecord, from: string, to: strin
 }
 
 /** Take a tag out of every group (used when a tag is deleted). */
-export function removeTagFromGroups(root: EagleRootRecord, tag: string): boolean {
+export function removeTagFromGroups(root: LibraryRecord, tag: string): boolean {
   let changed = false;
   for (const g of root.tagsGroups ?? []) {
     if (!Array.isArray(g.tags) || !g.tags.includes(tag)) continue;

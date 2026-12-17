@@ -14,10 +14,10 @@ import type {
   QueryEngineFactory,
 } from '../contracts';
 import type {
-  EagleFolderRecord,
-  EagleItemRecord,
-  EagleRootRecord,
-  EagleTagGroupRecord,
+  FolderRecord,
+  ItemRecord,
+  LibraryRecord,
+  TagGroupRecord,
   FolderColor,
   FolderPatch,
   OrderBy,
@@ -30,41 +30,41 @@ import type {
  * the service wants. All of them edit the object they are given, in place.
  */
 interface RecordEdits {
-  setStar(rec: EagleItemRecord, stars: number): void; // 0 deletes the key
-  trash(rec: EagleItemRecord, now: number): void;
-  restore(rec: EagleItemRecord): void;
-  addTags(rec: EagleItemRecord, tags: string[]): void;
-  removeTags(rec: EagleItemRecord, tags: string[]): void;
-  setTags(rec: EagleItemRecord, tags: string[]): void;
-  addFolders(rec: EagleItemRecord, ids: string[], autoTags: string[]): void;
-  removeFolders(rec: EagleItemRecord, ids: string[]): void;
-  setFolders(rec: EagleItemRecord, ids: string[]): void;
-  setAnnotation(rec: EagleItemRecord, text: string): void;
-  setUrl(rec: EagleItemRecord, url: string): void;
+  setStar(rec: ItemRecord, stars: number): void; // 0 deletes the key
+  trash(rec: ItemRecord, now: number): void;
+  restore(rec: ItemRecord): void;
+  addTags(rec: ItemRecord, tags: string[]): void;
+  removeTags(rec: ItemRecord, tags: string[]): void;
+  setTags(rec: ItemRecord, tags: string[]): void;
+  addFolders(rec: ItemRecord, ids: string[], autoTags: string[]): void;
+  removeFolders(rec: ItemRecord, ids: string[]): void;
+  setFolders(rec: ItemRecord, ids: string[]): void;
+  setAnnotation(rec: ItemRecord, text: string): void;
+  setUrl(rec: ItemRecord, url: string): void;
   /** The item's manual position in one folder (`order[folderId]`). */
-  setOrder(rec: EagleItemRecord, folderId: string, key: string): void;
+  setOrder(rec: ItemRecord, folderId: string, key: string): void;
 }
 
 interface TreeEdits {
-  findFolder(root: EagleRootRecord, id: string): EagleFolderRecord | null;
+  findFolder(root: LibraryRecord, id: string): FolderRecord | null;
   /** The folder's own auto-tags plus every ancestor's. */
-  autoTagsFor(root: EagleRootRecord, id: string): string[];
+  autoTagsFor(root: LibraryRecord, id: string): string[];
   /** The folder's id plus all descendant ids. */
-  descendantIds(root: EagleRootRecord, id: string): string[];
+  descendantIds(root: LibraryRecord, id: string): string[];
   addFolder(
-    root: EagleRootRecord,
+    root: LibraryRecord,
     init: { name: string; parentId: string | null; iconColor?: FolderColor },
   ): string;
-  updateFolder(root: EagleRootRecord, id: string, patch: FolderPatch): void;
-  moveFolder(root: EagleRootRecord, id: string, parentId: string | null, index: number): void;
+  updateFolder(root: LibraryRecord, id: string, patch: FolderPatch): void;
+  moveFolder(root: LibraryRecord, id: string, parentId: string | null, index: number): void;
   /** Returns the removed ids (the folder and its descendants). */
-  removeFolder(root: EagleRootRecord, id: string): string[];
+  removeFolder(root: LibraryRecord, id: string): string[];
   addSmartFolder(
-    root: EagleRootRecord,
+    root: LibraryRecord,
     init: { name: string; conditions: SmartCondition[]; parentId: string | null },
   ): string;
   updateSmartFolder(
-    root: EagleRootRecord,
+    root: LibraryRecord,
     id: string,
     patch: {
       name?: string;
@@ -73,20 +73,20 @@ interface TreeEdits {
       orderBy?: OrderBy | null;
     },
   ): void;
-  removeSmartFolder(root: EagleRootRecord, id: string): void;
-  setQuickAccess(root: EagleRootRecord, entries: QuickAccessEntry[]): void;
+  removeSmartFolder(root: LibraryRecord, id: string): void;
+  setQuickAccess(root: LibraryRecord, entries: QuickAccessEntry[]): void;
   upsertTagGroup(
-    root: EagleRootRecord,
-    group: Partial<EagleTagGroupRecord> & { name: string; tags: string[] },
+    root: LibraryRecord,
+    group: Partial<TagGroupRecord> & { name: string; tags: string[] },
   ): string;
-  removeTagGroup(root: EagleRootRecord, id: string): void;
-  renameTagInGroups(root: EagleRootRecord, from: string, to: string): void;
-  removeTagFromGroups(root: EagleRootRecord, tag: string): void;
+  removeTagGroup(root: LibraryRecord, id: string): void;
+  renameTagInGroups(root: LibraryRecord, from: string, to: string): void;
+  removeTagFromGroups(root: LibraryRecord, tag: string): void;
 }
 
 interface OrderEdits {
   /** The item's manual-order key in a folder (its own entry, else String(modificationTime)). */
-  orderKey(rec: EagleItemRecord, folderId: string): string;
+  orderKey(rec: ItemRecord, folderId: string): string;
   /** String comparison, as Eagle does it. */
   compareOrder(a: string, b: string): number;
   /**

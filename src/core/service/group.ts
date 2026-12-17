@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import type {
   Actor,
   Counts,
-  EagleItemRecord,
-  EagleRootRecord,
+  ItemRecord,
+  LibraryRecord,
   HistoryEntry,
   MutationResult,
 } from '../../shared/types';
@@ -145,11 +145,11 @@ export function toResult(entry: HistoryEntry | null, t: Touch): MutationResult {
 
 /** Give the index the records the adapter just wrote (parsed from the new file text). */
 export function applyWrites(s: Session, t: Touch, writes: readonly (ItemWrite | null)[]): number {
-  const records: EagleItemRecord[] = [];
+  const records: ItemRecord[] = [];
   for (const w of writes) {
     if (!w || w.after === null) continue;
     try {
-      records.push(JSON.parse(w.after) as EagleItemRecord);
+      records.push(JSON.parse(w.after) as ItemRecord);
       t.changed.add(w.id);
     } catch {
       /* the adapter wrote it, so it parses; if not, the next refresh will sort it out */
@@ -168,7 +168,7 @@ export async function editItems(
   ctx: ChangeContext,
   t: Touch,
   ids: readonly string[],
-  mutate: (rec: EagleItemRecord) => boolean | void,
+  mutate: (rec: ItemRecord) => boolean | void,
 ): Promise<number> {
   let written = 0;
   for (const part of chunks(ids, CHUNK)) {
@@ -237,12 +237,12 @@ export async function writeRoot(
   s: Session,
   ctx: ChangeContext,
   t: Touch,
-  mutate: (root: EagleRootRecord) => boolean | void,
+  mutate: (root: LibraryRecord) => boolean | void,
 ): Promise<boolean> {
   await settleSharedFile(s, 'metadata.json');
   const done = await s.lib.updateRoot(mutate, ctx);
   if (!done) return false;
-  s.root = JSON.parse(done.after) as EagleRootRecord;
+  s.root = JSON.parse(done.after) as LibraryRecord;
   s.index.setRoot(s.root);
   t.root = true;
   return true;

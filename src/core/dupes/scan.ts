@@ -9,7 +9,7 @@ import type {
   DupeScanStats,
   DuplicateGroup,
   DuplicateMember,
-  EagleItemRecord,
+  ItemRecord,
 } from '../../shared/types';
 import type { DupeSource, MediaService, ScanProgress } from '../contracts';
 import { clusterHashesInSlices, hamming, isDhash, MAX_THRESHOLD } from './cluster';
@@ -77,7 +77,7 @@ interface Cand {
 
 interface Loaded {
   c: Cand;
-  rec: EagleItemRecord;
+  rec: ItemRecord;
 }
 
 interface Ctx {

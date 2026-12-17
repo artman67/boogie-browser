@@ -3,7 +3,7 @@
 // while it was closed (someone else's edits, an old copy written back), so the index
 // would match the files and opening the library later would log nothing. Those outside changes go
 // in that library's History here instead, the way opening it would have logged them.
-import type { EagleRootRecord, LibraryRef } from '../../shared/types';
+import type { LibraryRecord, LibraryRef } from '../../shared/types';
 import type { EagleLibrary, IndexDelta, LibraryIndex, ScanProgress } from '../contracts';
 import { itemsText } from './labels';
 import { rootChangeParts } from './rootChanges';
@@ -44,8 +44,8 @@ function logItems(s: Session, ref: LibraryRef, index: LibraryIndex, delta: Index
 function logRoot(
   s: Session,
   ref: LibraryRef,
-  before: EagleRootRecord | null,
-  after: EagleRootRecord | null,
+  before: LibraryRecord | null,
+  after: LibraryRecord | null,
 ): void {
   if (!before || !after) return;
   const parts = rootChangeParts(before, after);

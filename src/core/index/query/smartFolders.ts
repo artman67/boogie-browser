@@ -10,8 +10,8 @@
 //    agree on the same rules and items.
 import { differenceCiede2000 } from 'culori';
 import type {
-  EagleItemRecord,
-  EagleSmartFolderRecord,
+  ItemRecord,
+  SmartFolderRecord,
   SmartCondition,
   SmartRule,
 } from '../../../shared/types';
@@ -50,13 +50,13 @@ export interface EvalContext {
  * top-level records (before Eagle 1.9.2: `set` + `rules`) become one condition, like Eagle does
  * on load. Unknown keys are ignored here and never written back by this module.
  */
-export function normalizeSmartFolders(list: unknown, topLevel = true): EagleSmartFolderRecord[] {
+export function normalizeSmartFolders(list: unknown, topLevel = true): SmartFolderRecord[] {
   if (!Array.isArray(list)) return [];
-  const out: EagleSmartFolderRecord[] = [];
+  const out: SmartFolderRecord[] = [];
   for (const raw of list) {
     if (!raw || typeof raw !== 'object' || typeof (raw as { id?: unknown }).id !== 'string')
       continue;
-    const node = raw as EagleSmartFolderRecord & { set?: unknown; rules?: unknown };
+    const node = raw as SmartFolderRecord & { set?: unknown; rules?: unknown };
     let conditions: SmartCondition[] = Array.isArray(node.conditions) ? node.conditions : [];
     if (topLevel && !Array.isArray(node.conditions) && Array.isArray(node.rules)) {
       conditions = [
@@ -69,18 +69,18 @@ export function normalizeSmartFolders(list: unknown, topLevel = true): EagleSmar
 }
 
 export interface SmartFolderEntry {
-  node: EagleSmartFolderRecord;
-  ancestors: EagleSmartFolderRecord[];
+  node: SmartFolderRecord;
+  ancestors: SmartFolderRecord[];
   /** "Parent / Child" */
   path: string;
 }
 
 /** Every smart folder in tree order, with its ancestors and display path. */
-export function flattenSmartFolders(tree: EagleSmartFolderRecord[]): SmartFolderEntry[] {
+export function flattenSmartFolders(tree: SmartFolderRecord[]): SmartFolderEntry[] {
   const out: SmartFolderEntry[] = [];
   const walk = (
-    nodes: EagleSmartFolderRecord[],
-    ancestors: EagleSmartFolderRecord[],
+    nodes: SmartFolderRecord[],
+    ancestors: SmartFolderRecord[],
     prefix: string,
   ): void => {
     for (const node of nodes) {
@@ -93,10 +93,7 @@ export function flattenSmartFolders(tree: EagleSmartFolderRecord[]): SmartFolder
   return out;
 }
 
-export function findSmartFolder(
-  tree: EagleSmartFolderRecord[],
-  id: string,
-): SmartFolderEntry | null {
+export function findSmartFolder(tree: SmartFolderRecord[], id: string): SmartFolderEntry | null {
   return flattenSmartFolders(tree).find((e) => e.node.id === id) ?? null;
 }
 
@@ -109,9 +106,9 @@ export function findSmartFolder(
  * property, a startWith value that is not a valid regex) makes the folder empty, like Eagle.
  */
 export function evaluateSmartFolder(
-  folder: EagleSmartFolderRecord,
-  ancestors: EagleSmartFolderRecord[],
-  rec: EagleItemRecord,
+  folder: SmartFolderRecord,
+  ancestors: SmartFolderRecord[],
+  rec: ItemRecord,
   ctx: EvalContext = {},
 ): boolean {
   if (rec.isDeleted) return false;
@@ -127,9 +124,9 @@ export function evaluateSmartFolder(
 
 /** This folder's conditions, then every ancestor's. A throwing rule = not in the folder. */
 function passes(
-  node: EagleSmartFolderRecord,
-  ancestors: EagleSmartFolderRecord[],
-  rec: EagleItemRecord,
+  node: SmartFolderRecord,
+  ancestors: SmartFolderRecord[],
+  rec: ItemRecord,
   ctx: EvalContext,
 ): boolean {
   try {
@@ -145,13 +142,13 @@ function passes(
 /** All conditions of one folder, joined by AND. */
 function matchesConditions(
   conditions: SmartCondition[],
-  rec: EagleItemRecord,
+  rec: ItemRecord,
   ctx: EvalContext = {},
 ): boolean {
   return conditions.every((c) => conditionMatches(c, rec, ctx));
 }
 
-function conditionMatches(c: SmartCondition, rec: EagleItemRecord, ctx: EvalContext): boolean {
+function conditionMatches(c: SmartCondition, rec: ItemRecord, ctx: EvalContext): boolean {
   const rules = Array.isArray(c.rules) ? c.rules : [];
   let ok: boolean;
   if (rules.length === 0) ok = true;
@@ -165,7 +162,7 @@ function conditionMatches(c: SmartCondition, rec: EagleItemRecord, ctx: EvalCont
 
 type Rec = Record<string, unknown>;
 
-function ruleMatches(rule: SmartRule, rec: EagleItemRecord, ctx: EvalContext): boolean {
+function ruleMatches(rule: SmartRule, rec: ItemRecord, ctx: EvalContext): boolean {
   const r = rec as Rec;
   switch (rule.property) {
     case 'name':
@@ -751,8 +748,8 @@ interface CompiledSmartFolder extends SqlFrag {
  * NOT filter trashed items; the caller adds `i.is_deleted = 0`.
  */
 export function compileSmartFolder(
-  folder: EagleSmartFolderRecord,
-  ancestors: EagleSmartFolderRecord[],
+  folder: SmartFolderRecord,
+  ancestors: SmartFolderRecord[],
   now: number = Date.now(),
 ): CompiledSmartFolder {
   if ((folder.conditions ?? []).length === 0) {
@@ -767,8 +764,8 @@ export function compileSmartFolder(
 
 /** The folder's own conditions plus every ancestor's (mirrors `passes`; no group handling). */
 function compilePassing(
-  node: EagleSmartFolderRecord,
-  ancestors: EagleSmartFolderRecord[],
+  node: SmartFolderRecord,
+  ancestors: SmartFolderRecord[],
   now: number,
 ): CompiledSmartFolder {
   const all = [...ancestors.flatMap((a) => a.conditions ?? []), ...(node.conditions ?? [])];

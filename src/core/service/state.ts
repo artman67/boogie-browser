@@ -1,7 +1,7 @@
 // Turns the raw root metadata.json into the LibraryState the UI shows.
 import type {
-  EagleFolderRecord,
-  EagleSmartFolderRecord,
+  FolderRecord,
+  SmartFolderRecord,
   FolderNode,
   LibraryState,
   SmartFolderNode,
@@ -11,7 +11,7 @@ import { loadSavedFilters, savedFilterInfos } from './savedFilters';
 import { loadTagsFile } from './tagsFile';
 import type { Session } from './types';
 
-export function folderNode(f: EagleFolderRecord): FolderNode {
+export function folderNode(f: FolderRecord): FolderNode {
   return {
     id: f.id,
     name: f.name,
@@ -28,7 +28,7 @@ export function folderNode(f: EagleFolderRecord): FolderNode {
   };
 }
 
-function smartNode(f: EagleSmartFolderRecord): SmartFolderNode {
+function smartNode(f: SmartFolderRecord): SmartFolderNode {
   return {
     id: f.id,
     name: f.name,

@@ -17,7 +17,7 @@ import type {
   Actor,
   ConflictFile,
   ConflictQuestion,
-  EagleRootRecord,
+  LibraryRecord,
   MutationResult,
 } from '../../shared/types';
 import type { ChangeContext } from '../contracts';
@@ -399,15 +399,14 @@ async function load(s: Session, relPath: string, auto: boolean): Promise<Loading
       s,
       where.liveRel,
       finite(copy.modificationTime) ?? fileTime,
-    ) as unknown as EagleRootRecord[];
-    const copyRoot = copy as unknown as EagleRootRecord;
+    ) as unknown as LibraryRecord[];
+    const copyRoot = copy as unknown as LibraryRecord;
     // Only asked for two folders with one name. (A folder only the copy has isn't counted by the
     // index: its items are looked up.)
     let counts: Record<string, { deep: number }> | undefined;
     const itemCount = (fid: string) =>
       (counts ??= s.index.counts().folders)[fid]?.deep ?? itemIdsInFolders(s.index, [fid]).length;
-    const compute = (root: EagleRootRecord) =>
-      mergeRoot(root, copyRoot, bases, { auto, itemCount });
+    const compute = (root: LibraryRecord) => mergeRoot(root, copyRoot, bases, { auto, itemCount });
     return {
       subject: 'the folder list',
       diffs: compute(live),

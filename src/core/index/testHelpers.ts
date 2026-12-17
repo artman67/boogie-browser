@@ -2,7 +2,7 @@
 // DiskLibrary reads a real .library folder; MemoryLibrary is a synthetic one for big-library timings.
 import { cpSync, constants, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import type { EagleItemRecord, EagleRootRecord, LibraryRef } from '../../shared/types';
+import type { ItemRecord, LibraryRecord, LibraryRef } from '../../shared/types';
 import type { ChangeContext, Doc, EagleLibrary, NewItemInit } from '../contracts';
 import type { IndexFs } from './load';
 
@@ -19,9 +19,9 @@ abstract class ReadOnlyLibrary implements EagleLibrary {
   /** Every id passed to readItem, in order: the "how much did sync read" spy. */
   readIds: string[] = [];
 
-  abstract readRoot(): Promise<Doc<EagleRootRecord>>;
+  abstract readRoot(): Promise<Doc<LibraryRecord>>;
   abstract listItemIds(): Promise<string[]>;
-  abstract readItem(id: string): Promise<Doc<EagleItemRecord> | null>;
+  abstract readItem(id: string): Promise<Doc<ItemRecord> | null>;
   abstract readMtimeIndex(): Promise<Record<string, number>>;
   abstract itemDir(id: string): string;
 
@@ -48,7 +48,7 @@ export class DiskLibrary extends ReadOnlyLibrary {
   constructor(readonly root: string) {
     super();
   }
-  async readRoot(): Promise<Doc<EagleRootRecord>> {
+  async readRoot(): Promise<Doc<LibraryRecord>> {
     const text = readFileSync(join(this.root, 'metadata.json'), 'utf8');
     return { value: JSON.parse(text), text };
   }
@@ -58,7 +58,7 @@ export class DiskLibrary extends ReadOnlyLibrary {
       .map((n) => n.slice(0, -5))
       .filter((id) => id.length === 13 || id.length === 36);
   }
-  async readItem(id: string): Promise<Doc<EagleItemRecord> | null> {
+  async readItem(id: string): Promise<Doc<ItemRecord> | null> {
     this.readIds.push(id);
     try {
       const text = readFileSync(join(this.itemDir(id), 'metadata.json'), 'utf8');
@@ -81,10 +81,10 @@ export class DiskLibrary extends ReadOnlyLibrary {
 
 export class MemoryLibrary extends ReadOnlyLibrary {
   readonly root = '/memory/test.library';
-  rootRecord: EagleRootRecord;
-  records = new Map<string, EagleItemRecord>();
+  rootRecord: LibraryRecord;
+  records = new Map<string, ItemRecord>();
   mtimeIndex: Record<string, number> = {};
-  constructor(rootRecord?: Partial<EagleRootRecord>) {
+  constructor(rootRecord?: Partial<LibraryRecord>) {
     super();
     this.rootRecord = {
       folders: [],
@@ -96,7 +96,7 @@ export class MemoryLibrary extends ReadOnlyLibrary {
       ...rootRecord,
     };
   }
-  async readRoot(): Promise<Doc<EagleRootRecord>> {
+  async readRoot(): Promise<Doc<LibraryRecord>> {
     const text = JSON.stringify(this.rootRecord);
     return { value: JSON.parse(text), text };
   }
@@ -105,7 +105,7 @@ export class MemoryLibrary extends ReadOnlyLibrary {
   }
   /** Let each read go through the event loop, like a real file read (timing tests). */
   yieldOnRead = false;
-  async readItem(id: string): Promise<Doc<EagleItemRecord> | null> {
+  async readItem(id: string): Promise<Doc<ItemRecord> | null> {
     this.readIds.push(id);
     if (this.yieldOnRead) await new Promise((r) => setImmediate(r));
     const value = this.records.get(id);
@@ -147,7 +147,7 @@ export function testRef(id = 'testlib', path = '/memory/test.library'): LibraryR
   return { id, path, name: 'test' };
 }
 
-export function makeItem(id: string, over: Partial<EagleItemRecord> = {}): EagleItemRecord {
+export function makeItem(id: string, over: Partial<ItemRecord> = {}): ItemRecord {
   return {
     id,
     name: `Item ${id}`,
@@ -169,7 +169,7 @@ export function makeItem(id: string, over: Partial<EagleItemRecord> = {}): Eagle
 }
 
 /** Independent brute-force version of counts(), written the plain way over parsed records. */
-export function bruteCounts(records: EagleItemRecord[], root: EagleRootRecord) {
+export function bruteCounts(records: ItemRecord[], root: LibraryRecord) {
   const parent = new Map<string, string | null>();
   const walk = (nodes: { id: string; children?: unknown[] }[], p: string | null) => {
     for (const n of nodes) {

@@ -7,7 +7,7 @@
 import { copyFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { EagleItemRecord, HistoryEntry } from '../../shared/types';
+import type { ItemRecord, HistoryEntry } from '../../shared/types';
 import { CLOCK_RULES, PROTECTION_TIMING } from './protection';
 import { openSandbox, type Sandbox } from './testSandbox';
 
@@ -93,8 +93,8 @@ class TheirEagle {
     return out;
   }
   /** They edit an item in their window. */
-  save(id: string, edit: (rec: EagleItemRecord) => void): void {
-    const rec = JSON.parse(this.shown.get(id)!) as EagleItemRecord;
+  save(id: string, edit: (rec: ItemRecord) => void): void {
+    const rec = JSON.parse(this.shown.get(id)!) as ItemRecord;
     edit(rec);
     rec.lastModified = this.now();
     const text = JSON.stringify(rec);

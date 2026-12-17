@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { EagleItemRecord, EagleRootRecord } from '../../shared/types';
+import type { ItemRecord, LibraryRecord } from '../../shared/types';
 import type { Doc, JournalGroup, UndoPlan } from '../contracts';
 import { createJournal, type JournalStore } from './index';
 
@@ -56,11 +56,11 @@ class FakeLibrary {
   }
 
   current = {
-    readItem: async (id: string): Promise<Doc<EagleItemRecord> | null> => {
+    readItem: async (id: string): Promise<Doc<ItemRecord> | null> => {
       const text = this.files.get(this.path(id));
       return text === undefined ? null : { value: JSON.parse(text), text };
     },
-    readRoot: async (): Promise<Doc<EagleRootRecord>> => {
+    readRoot: async (): Promise<Doc<LibraryRecord>> => {
       const text = this.files.get('metadata.json')!;
       return { value: JSON.parse(text), text };
     },
@@ -71,11 +71,11 @@ class FakeLibrary {
     const g = this.journal.begin(LIB, YOU, plan.label, 'undo');
     for (const it of plan.items) {
       this.edit(g, it.id, (r) => {
-        it.apply(r as EagleItemRecord);
+        it.apply(r as ItemRecord);
       });
       if (it.renameTo !== undefined) this.renames.push({ id: it.id, to: it.renameTo });
     }
-    if (plan.root) this.editRoot(g, (r) => void plan.root!(r as EagleRootRecord));
+    if (plan.root) this.editRoot(g, (r) => void plan.root!(r as LibraryRecord));
     this.journal.markUndone(plan.groupId, g.id); // lands at commit, dropped if nothing changed
     return this.journal.commit(g, { itemIds: plan.items.map((i) => i.id) });
   }
@@ -188,7 +188,7 @@ describe('undo of item changes', () => {
     const plan = await journal.planUndo(entry.groupId, lib.current);
     expect(plan.items).toHaveLength(1);
     expect(plan.items[0].renameTo).toBe('P1060228');
-    const rec = lib.item('A') as EagleItemRecord;
+    const rec = lib.item('A') as ItemRecord;
     expect(plan.items[0].apply(rec)).toBe(false);
     expect(rec.name).toBe('Dehaisne 1876');
 
@@ -278,7 +278,7 @@ describe('undo of item changes', () => {
     // Linking after the undo group committed works too.
     const first = await journal.planUndo(entry.groupId, lib.current);
     const u = journal.begin(LIB, YOU, first.label, 'undo');
-    for (const it of first.items) lib.edit(u, it.id, (r) => void it.apply(r as EagleItemRecord));
+    for (const it of first.items) lib.edit(u, it.id, (r) => void it.apply(r as ItemRecord));
     const undoEntry = journal.commit(u, { itemIds: ['A'] })!;
     journal.markUndone(entry.groupId, undoEntry.groupId);
     expect(journal.getEntry(undoEntry.groupId)!.undoOf).toBe(entry.groupId);

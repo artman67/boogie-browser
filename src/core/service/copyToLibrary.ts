@@ -6,8 +6,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
   Actor,
-  EagleItemRecord,
-  EagleRootRecord,
+  ItemRecord,
+  LibraryRecord,
   FolderNode,
   ImportResult,
   LibraryRef,
@@ -200,7 +200,7 @@ async function copyItems(
   h: JobHandle,
   ids: string[],
   into: { ref: LibraryRef; lib: EagleLibrary; index: LibraryIndex },
-  targetRoot: EagleRootRecord,
+  targetRoot: LibraryRecord,
   folderId: string | null,
   ctx: ChangeContext,
   result: CopyResult,
@@ -292,7 +292,7 @@ async function md5Of(
 async function newItemFrom(
   s: Session,
   id: string,
-  rec: EagleItemRecord,
+  rec: ItemRecord,
   original: string,
   st: { size: number; mtimeMs: number; birthtimeMs: number },
   where: { folders: string[]; autoTags: string[]; modificationTime: number },

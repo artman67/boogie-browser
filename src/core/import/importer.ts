@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import type { EagleRootRecord, ImportOptions, ImportResult } from '../../shared/types';
+import type { LibraryRecord, ImportOptions, ImportResult } from '../../shared/types';
 import type {
   ChangeContext,
   ImportDeps,
@@ -306,7 +306,7 @@ class ImporterImpl implements Importer {
   }
 
   /** Current root: the index's copy, or straight from disk if the index has none yet. */
-  private async currentRoot(fresh = false): Promise<EagleRootRecord> {
+  private async currentRoot(fresh = false): Promise<LibraryRecord> {
     const cached = fresh ? null : this.deps.index.getRoot();
     return cached ?? (await this.deps.lib.readRoot()).value;
   }
@@ -342,7 +342,7 @@ class ImporterImpl implements Importer {
     // The index needs the new tree before items that point at these folders are added to it.
     if (written) {
       try {
-        this.deps.index.setRoot(JSON.parse(written.after) as EagleRootRecord);
+        this.deps.index.setRoot(JSON.parse(written.after) as LibraryRecord);
       } catch {
         /* the index is disposable; the next refresh reads the root again */
       }

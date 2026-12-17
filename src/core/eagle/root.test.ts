@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EagleItemRecord, EagleRootRecord } from '../../shared/types';
+import type { ItemRecord, LibraryRecord } from '../../shared/types';
 import {
   addFolders,
   addTags,
@@ -34,7 +34,7 @@ import {
   upsertTagGroup,
 } from './root';
 
-function tree(): EagleRootRecord {
+function tree(): LibraryRecord {
   const f = (id: string, name: string, tags: string[], children: any[] = []) => ({
     id,
     name,
@@ -60,7 +60,7 @@ function tree(): EagleRootRecord {
     quickAccess: [{ type: 'folder', id: 'A1', extra: 'junk' } as any, { type: 'folder', id: 'B' }],
     tagsGroups: [],
     modificationTime: 5,
-  } as EagleRootRecord;
+  } as LibraryRecord;
 }
 
 describe('folder tree helpers', () => {
@@ -270,7 +270,7 @@ describe('smart folders, quick access, tag groups', () => {
 });
 
 describe('item edit helpers', () => {
-  const rec = (over: Partial<EagleItemRecord> = {}): EagleItemRecord =>
+  const rec = (over: Partial<ItemRecord> = {}): ItemRecord =>
     ({
       id: 'X',
       name: 'n',
@@ -285,7 +285,7 @@ describe('item edit helpers', () => {
       annotation: '',
       modificationTime: 1,
       ...over,
-    }) as EagleItemRecord;
+    }) as ItemRecord;
 
   it('tags: trim, cap at 1024, de-dup, append at the end, keep the existing order', () => {
     const r = rec();

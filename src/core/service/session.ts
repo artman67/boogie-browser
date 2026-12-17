@@ -5,7 +5,7 @@ import { access, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileUrl, previewUrl, thumbUrl } from '../../shared/api';
 import { sharingOf } from '../../shared/sharing';
-import type { EagleItemRecord, KnownLibrary, LibraryRef } from '../../shared/types';
+import type { ItemRecord, KnownLibrary, LibraryRef } from '../../shared/types';
 import type { EagleLibrary, LibraryIndex, ScanProgress, UrlBuilder } from '../contracts';
 import { childPath } from '../eagle';
 import { pathExists } from '../libraries/fsutil';
@@ -97,7 +97,7 @@ export function makeUrls(env: Env, libraryId: string, index?: LibraryIndex): Url
  * library (someone else's, a downloaded one), so a name or ext that would leave the folder
  * (`jpg/../../x`) gives the folder itself instead.
  */
-export function filePathOf(dir: string, rec: Pick<EagleItemRecord, 'name' | 'ext'> | null): string {
+export function filePathOf(dir: string, rec: Pick<ItemRecord, 'name' | 'ext'> | null): string {
   if (!rec) return dir;
   try {
     return childPath(dir, `${rec.name}.${rec.ext}`);

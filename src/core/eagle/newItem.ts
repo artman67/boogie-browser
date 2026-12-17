@@ -1,6 +1,6 @@
 // The record for a brand-new item, with keys in the order Eagle writes them.
 // Pure: no I/O.
-import type { EagleItemRecord } from '../../shared/types';
+import type { ItemRecord } from '../../shared/types';
 import type { NewItemInit } from '../contracts';
 import { normalizeTags } from './edits';
 
@@ -57,7 +57,7 @@ export function buildItemRecord(
   ext: string,
   init: NewItemInit,
   now = Date.now(),
-): EagleItemRecord {
+): ItemRecord {
   const rec: Record<string, unknown> = {
     id,
     name,
@@ -106,5 +106,5 @@ export function buildItemRecord(
   if (!hasPalette && !init.noPreview && analyzable) rec.processingPalette = true;
   rec.lastModified = now;
   if (hasPalette) rec.palettes = init.palettes;
-  return rec as EagleItemRecord;
+  return rec as ItemRecord;
 }

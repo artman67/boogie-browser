@@ -11,7 +11,7 @@ import {
 } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { EagleItemRecord } from '../../shared/types';
+import type { ItemRecord } from '../../shared/types';
 import type { NewItemInit } from '../contracts';
 import { WriteBlockedError, setWritableRoots } from '../safety/writeGuard';
 import { tempNameFor } from './atomic';
@@ -103,11 +103,11 @@ describe('editing an item', () => {
 
   it('appends lastModified when the record had none, and never lets it go backwards', async () => {
     const path = await copyTemplate();
-    const rec = await readJson<EagleItemRecord>(metaPath(path, B));
+    const rec = await readJson<ItemRecord>(metaPath(path, B));
     delete rec.lastModified;
     await writeText(metaPath(path, B), JSON.stringify(rec));
     const future = Date.now() + 3_600_000; // this machine's clock is behind whoever wrote it
-    const recC = await readJson<EagleItemRecord>(metaPath(path, C));
+    const recC = await readJson<ItemRecord>(metaPath(path, C));
     recC.lastModified = future;
     await writeText(metaPath(path, C), JSON.stringify(recC));
     const { lib } = await openLib(path);
@@ -1115,7 +1115,7 @@ describe('moving an item folder out and back in', () => {
       const mtime = await readJson(join(path, 'mtime.json'));
       expect(mtime.all).toBe(3);
       // Back with a fresh stamp of ours above its own old value, file and mtime.json alike.
-      const back = await readJson<EagleItemRecord>(metaPath(path, B));
+      const back = await readJson<ItemRecord>(metaPath(path, B));
       expect(back.lastModified).toBeGreaterThan(1768535175732);
       expect(mtime[B]).toBe(back.lastModified);
       expect(journal.files.at(-1)?.after).toBe(JSON.stringify(back));

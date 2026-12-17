@@ -3,11 +3,7 @@
 //
 // `mergeRoot` decides per part of a folder (its place, its name, its colour ...), so some parts can
 // be taken at once while the rest stay questions.
-import type {
-  EagleFolderRecord,
-  EagleRootRecord,
-  EagleSmartFolderRecord,
-} from '../../shared/types';
+import type { FolderRecord, LibraryRecord, SmartFolderRecord } from '../../shared/types';
 import {
   locateFolder,
   locateSmartFolder,
@@ -21,7 +17,7 @@ import { canon, same, strip } from './normalize';
 import { NONE, quoted, shown, type Diff, type Rec, type Topic, type Verdict } from './types';
 
 export type Kind = 'folder' | 'smartFolder';
-type Folder = EagleFolderRecord | EagleSmartFolderRecord;
+type Folder = FolderRecord | SmartFolderRecord;
 /** One folder that differs, by id. */
 export interface Change {
   id: string;
@@ -126,11 +122,11 @@ function diffKind(kind: Kind, a: Map<string, Node>, b: Map<string, Node>): Found
   return changes;
 }
 
-const treesOf = (root: EagleRootRecord, kind: Kind) =>
+const treesOf = (root: LibraryRecord, kind: Kind) =>
   flatten(root[kind === 'folder' ? 'folders' : 'smartFolders']);
 
 /** Folder and smart folder differences between the library's root and a copy of it. */
-export function diffRoot(live: EagleRootRecord, copy: EagleRootRecord): Found[] {
+export function diffRoot(live: LibraryRecord, copy: LibraryRecord): Found[] {
   return (['folder', 'smartFolder'] as const).flatMap((kind) =>
     diffKind(kind, treesOf(live, kind), treesOf(copy, kind)),
   );
@@ -155,7 +151,7 @@ function cloneWithout(rec: Folder, taken: Set<string>): Folder {
  * other person moved them out before deleting it, say) are lifted out to where it was first, with what
  * they hold.
  */
-function removeKeepingCopy(root: EagleRootRecord, kind: Kind, id: string, inCopy: Set<string>) {
+function removeKeepingCopy(root: LibraryRecord, kind: Kind, id: string, inCopy: Set<string>) {
   const locate = kind === 'folder' ? locateFolder : locateSmartFolder;
   const move = kind === 'folder' ? moveFolder : moveSmartFolder;
   const at = locate(root, id);
@@ -177,8 +173,8 @@ function removeKeepingCopy(root: EagleRootRecord, kind: Kind, id: string, inCopy
  * field names); without it, all of them. A folder that exists on one side only is added or removed whole.
  */
 function applyChange(
-  root: EagleRootRecord,
-  copy: EagleRootRecord,
+  root: LibraryRecord,
+  copy: LibraryRecord,
   c: Change,
   only?: ReadonlySet<string>,
 ): boolean {
@@ -230,8 +226,8 @@ function applyChange(
  * descendants the copy doesn't have. They have to come off their items first.
  */
 export function foldersLeaving(
-  live: EagleRootRecord,
-  copy: EagleRootRecord,
+  live: LibraryRecord,
+  copy: LibraryRecord,
   ids: readonly string[],
 ): string[] {
   const inCopy = flatten(copy.folders);
@@ -278,16 +274,16 @@ function aspectText(kind: Kind, nodes: Map<string, Node>, id: string, aspect: st
 
 function folderDiffs(
   kind: Kind,
-  live: EagleRootRecord,
-  copy: EagleRootRecord,
-  bases: readonly EagleRootRecord[],
+  live: LibraryRecord,
+  copy: LibraryRecord,
+  bases: readonly LibraryRecord[],
   opts: MergeRootOptions,
-): Diff<EagleRootRecord>[] {
+): Diff<LibraryRecord>[] {
   const { auto } = opts;
   const L = treesOf(live, kind);
   const C = treesOf(copy, kind);
   const B = bases.map((b) => treesOf(b, kind));
-  const out: Diff<EagleRootRecord>[] = [];
+  const out: Diff<LibraryRecord>[] = [];
 
   // Two folders can share a name (two "Hands"). Then the label says how many items each holds,
   // so a person can tell which one a question is about.
@@ -393,12 +389,12 @@ const QUICK_ACCESS: UnitKind = {
 /** Tag groups and quick access entries: each is one unit, added, removed or replaced whole. */
 function unitDiffs(
   what: UnitKind,
-  live: EagleRootRecord,
-  copy: EagleRootRecord,
-  bases: readonly EagleRootRecord[],
+  live: LibraryRecord,
+  copy: LibraryRecord,
+  bases: readonly LibraryRecord[],
   auto: boolean,
-): Diff<EagleRootRecord>[] {
-  const mapOf = (root: EagleRootRecord) => {
+): Diff<LibraryRecord>[] {
+  const mapOf = (root: LibraryRecord) => {
     const list = Array.isArray(root[what.list]) ? (root[what.list] as unknown as Rec[]) : [];
     return new Map(list.filter((r) => r && typeof r === 'object').map((r) => [what.key(r), r]));
   };
@@ -409,7 +405,7 @@ function unitDiffs(
   for (const root of [copy, live])
     for (const kind of ['folder', 'smartFolder'] as const)
       for (const [id, n] of treesOf(root, kind)) names.set(id, n.rec.name);
-  const out: Diff<EagleRootRecord>[] = [];
+  const out: Diff<LibraryRecord>[] = [];
   const value = (m: Map<string, Rec>, key: string) => (m.has(key) ? strip(m.get(key)) : MISSING);
 
   for (const key of new Set([...L.keys(), ...C.keys()])) {
@@ -469,11 +465,11 @@ interface MergeRootOptions {
 
 /** Every difference between the library's root and a copy of it, with what the bases say about each. */
 export function mergeRoot(
-  live: EagleRootRecord,
-  copy: EagleRootRecord,
-  bases: readonly EagleRootRecord[],
+  live: LibraryRecord,
+  copy: LibraryRecord,
+  bases: readonly LibraryRecord[],
   opts: MergeRootOptions,
-): Diff<EagleRootRecord>[] {
+): Diff<LibraryRecord>[] {
   return [
     ...folderDiffs('folder', live, copy, bases, opts),
     ...folderDiffs('smartFolder', live, copy, bases, opts),

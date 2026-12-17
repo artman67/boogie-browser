@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type {
-  EagleItemRecord,
-  EagleSmartFolderRecord,
+  ItemRecord,
+  SmartFolderRecord,
   SmartCondition,
   SmartRule,
 } from '../../../shared/types';
@@ -28,9 +28,9 @@ const cond = (
 const sf = (
   id: string,
   conditions: SmartCondition[],
-  children: EagleSmartFolderRecord[] = [],
-  extra: Partial<EagleSmartFolderRecord> = {},
-): EagleSmartFolderRecord => ({
+  children: SmartFolderRecord[] = [],
+  extra: Partial<SmartFolderRecord> = {},
+): SmartFolderRecord => ({
   id,
   name: id,
   modificationTime: 1,
@@ -38,7 +38,7 @@ const sf = (
   children,
   ...extra,
 });
-const rec = (p: Partial<EagleItemRecord> = {}): EagleItemRecord =>
+const rec = (p: Partial<ItemRecord> = {}): ItemRecord =>
   ({
     id: 'X',
     name: 'Item',
@@ -53,10 +53,10 @@ const rec = (p: Partial<EagleItemRecord> = {}): EagleItemRecord =>
     annotation: '',
     modificationTime: 1_700_000_000_000,
     ...p,
-  }) as EagleItemRecord;
+  }) as ItemRecord;
 
 /** Does one item satisfy a single rule (as a folder with one condition)? */
-const one = (r: SmartRule, item: Partial<EagleItemRecord> = {}, ctx = {}): boolean =>
+const one = (r: SmartRule, item: Partial<ItemRecord> = {}, ctx = {}): boolean =>
   evaluateSmartFolder(sf('S', [cond([r])]), [], rec(item), ctx);
 
 describe('string rules', () => {
@@ -242,7 +242,7 @@ describe('tags and folders (exact, case-sensitive, direct membership)', () => {
   });
 
   it('a record without the field fails every method, empty included', () => {
-    const noTags = { tags: undefined } as unknown as Partial<EagleItemRecord>;
+    const noTags = { tags: undefined } as unknown as Partial<ItemRecord>;
     expect(one(rule('tags', 'empty', []), noTags)).toBe(false);
     expect(one(rule('tags', 'identity', ['x']), noTags)).toBe(false);
   });
@@ -489,7 +489,7 @@ describe('compiled SQL agrees with the evaluator', () => {
   const FA = 'FA0000000001';
   const FB = 'FB0000000001';
 
-  const items: (Partial<EagleItemRecord> & { name: string })[] = [
+  const items: (Partial<ItemRecord> & { name: string })[] = [
     {
       name: 'Oil Sketch 2',
       ext: 'jpg',
@@ -567,7 +567,7 @@ describe('compiled SQL agrees with the evaluator', () => {
       ext: 'url',
       medium: 'youtube',
       url: 'https://youtube.com/watch',
-    } as Partial<EagleItemRecord> & { name: string },
+    } as Partial<ItemRecord> & { name: string },
     { name: 'Bookmark2', ext: 'url' },
     {
       name: 'RAW photo',
@@ -582,7 +582,7 @@ describe('compiled SQL agrees with the evaluator', () => {
         shutter: '1/200',
         timestamp: String(T0),
       },
-    } as Partial<EagleItemRecord> & { name: string },
+    } as Partial<ItemRecord> & { name: string },
     {
       name: 'RAW photo 2',
       ext: 'nef',
@@ -596,7 +596,7 @@ describe('compiled SQL agrees with the evaluator', () => {
         shutter: '2',
         timestamp: String(T0 + 30 * 24 * H),
       },
-    } as Partial<EagleItemRecord> & { name: string },
+    } as Partial<ItemRecord> & { name: string },
     { name: 'Trashed', tags: ['oil'], isDeleted: true, width: 900, height: 900 },
     { name: 'UPPER NAME', tags: ['Oil'] },
     { name: 'No dims', ext: 'pdf', size: 0 },
@@ -689,7 +689,7 @@ describe('compiled SQL agrees with the evaluator', () => {
   ];
 
   // Combinations: OR, a negated condition, several conditions, nested child + parent.
-  const combos: [string, EagleSmartFolderRecord][] = [
+  const combos: [string, SmartFolderRecord][] = [
     [
       'OR of two rules',
       sf('C1', [cond([rule('name', 'contain', 'oil'), rule('tags', 'union', ['video'])], 'OR')]),
@@ -743,7 +743,7 @@ describe('compiled SQL agrees with the evaluator', () => {
     ],
   ];
 
-  const nodes: EagleSmartFolderRecord[] = [
+  const nodes: SmartFolderRecord[] = [
     ...rules.map(([label], i) => sf(`R${i}`, [cond([rules[i][1]])], [], { name: label })),
     ...combos.map(([, node]) => node),
   ];
@@ -757,7 +757,7 @@ describe('compiled SQL agrees with the evaluator', () => {
   ]);
   const ctx = { folderName: (id: string) => names.get(id) };
 
-  const expectedFor = (node: EagleSmartFolderRecord, ancestors: EagleSmartFolderRecord[] = []) =>
+  const expectedFor = (node: SmartFolderRecord, ancestors: SmartFolderRecord[] = []) =>
     records
       .filter((r) => evaluateSmartFolder(node, ancestors, r, { ...ctx, now: Date.now() }))
       .map((r) => r.id)

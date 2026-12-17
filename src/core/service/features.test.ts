@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { EagleRootRecord, ImportResult } from '../../shared/types';
+import type { LibraryRecord, ImportResult } from '../../shared/types';
 import { writeZip } from '../media/testFixtures';
 import { openSandbox, type Sandbox } from './testSandbox';
 
@@ -77,7 +77,7 @@ describe('tags.json: starred and recent tags', () => {
     const entries = (await api.listHistory()).length;
 
     await api.renameTag(tag, 'Portraits');
-    const root = json(join(s.libPath, 'metadata.json')) as EagleRootRecord;
+    const root = json(join(s.libPath, 'metadata.json')) as LibraryRecord;
     expect(root.folders.find((f) => f.id === folder)?.tags).toEqual(['Portraits', 'class']);
     expect(root.smartFolders.find((f) => f.id === smart.id)?.conditions[0].rules[0].value).toEqual([
       'Portraits',
@@ -98,7 +98,7 @@ describe('tags.json: starred and recent tags', () => {
     expect(s.read(b).tags).not.toContain(tag);
 
     await api.deleteTag('Portraits');
-    const after = json(join(s.libPath, 'metadata.json')) as EagleRootRecord;
+    const after = json(join(s.libPath, 'metadata.json')) as LibraryRecord;
     expect(after.folders.find((f) => f.id === folder)?.tags).toEqual(['class']);
     expect(json(join(s.libPath, 'tags.json')).starredTags).toEqual([]);
     expect((await state(s)).starredTags).toEqual([]);
@@ -258,7 +258,7 @@ describe('adding items to another library', () => {
     const rootBefore = readFileSync(join(other, 'metadata.json'), 'utf8');
     const tree = await api.listLibraryFolders!(other);
     expect(tree.map((f) => f.id)).toEqual(
-      (JSON.parse(rootBefore) as EagleRootRecord).folders.map((f) => f.id),
+      (JSON.parse(rootBefore) as LibraryRecord).folders.map((f) => f.id),
     );
     expect(readFileSync(join(other, 'metadata.json'), 'utf8')).toBe(rootBefore); // read-only
 

@@ -1,11 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import type {
-  EagleItemRecord,
-  FilterSpec,
-  QueryRequest,
-  Scope,
-  SortSpec,
-} from '../../../shared/types';
+import type { ItemRecord, FilterSpec, QueryRequest, Scope, SortSpec } from '../../../shared/types';
 import { PaletteMemory } from './color';
 import { Fixture, folder, makeRoot, urls } from './testUtil';
 
@@ -38,7 +32,7 @@ beforeAll(() => {
       folder(REF, 'References'),
     ]),
   );
-  const add = (r: Partial<EagleItemRecord> & { name: string }) => fx.add(r).id;
+  const add = (r: Partial<ItemRecord> & { name: string }) => fx.add(r).id;
   ids = {
     mockup: add({
       name: 'Mockup iPhone',
@@ -475,7 +469,7 @@ describe('color filter', () => {
   it('color combines with a scope, skips trashed items and keeps the folder sort', () => {
     const F = 'FCOLOR000001';
     const c = new Fixture(makeRoot([folder(F, 'Posters')]));
-    const red = (name: string, extra: Partial<EagleItemRecord> = {}) =>
+    const red = (name: string, extra: Partial<ItemRecord> = {}) =>
       c.add({ name, palettes: [{ color: [220, 30, 30], ratio: 50 }], ...extra });
     red('in folder b', { folders: [F] });
     red('in folder a', { folders: [F] });
@@ -528,7 +522,7 @@ describe('color filter', () => {
 });
 
 describe('sorts', () => {
-  const build = (items: (Partial<EagleItemRecord> & { name: string })[], root = makeRoot()) => {
+  const build = (items: (Partial<ItemRecord> & { name: string })[], root = makeRoot()) => {
     const s = new Fixture(root);
     for (const it of items) s.add(it);
     return s;
@@ -669,7 +663,7 @@ describe('sorts', () => {
       }),
       s.add({ name: 'other-only', folders: [G], order: { [OTHER]: '9999999999999.9' } }),
     ];
-    const keyOf = (r: EagleItemRecord) => r.order?.[G] || String(r.modificationTime);
+    const keyOf = (r: ItemRecord) => r.order?.[G] || String(r.modificationTime);
     const expected = recs
       .sort((a, b) => (keyOf(a) > keyOf(b) ? -1 : keyOf(a) < keyOf(b) ? 1 : 0))
       .map((r) => r.name);

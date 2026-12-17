@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Actor, EagleItemRecord, ItemPatch, MutationResult, Scope } from '../../shared/types';
+import type { Actor, ItemRecord, ItemPatch, MutationResult, Scope } from '../../shared/types';
 import { applyWrites, editItems, ensureWritable, runGroup, toResult, writeRoot } from './group';
 import { isItemId } from '../eagle/ids';
 import { itemsText, patchLabel, quoted } from './labels';
@@ -40,7 +40,7 @@ export async function updateItems(
     unique(folderIds.flatMap((id) => tree.autoTagsFor(s.root, id)));
   const addAutoTags = autoTags(patch.addFolders ?? []);
 
-  const mutate = (rec: EagleItemRecord) => {
+  const mutate = (rec: ItemRecord) => {
     if (patch.setTags) edits.setTags(rec, patch.setTags);
     if (patch.addTags?.length) edits.addTags(rec, patch.addTags);
     if (patch.removeTags?.length) edits.removeTags(rec, patch.removeTags);
@@ -88,7 +88,7 @@ async function simpleEdit(
   rawIds: string[],
   kind: 'trash' | 'items',
   label: (n: number) => string,
-  mutate: (rec: EagleItemRecord) => boolean | void,
+  mutate: (rec: ItemRecord) => boolean | void,
 ): Promise<MutationResult> {
   ensureWritable(s);
   const { ids, bad } = cleanIds(rawIds);
@@ -291,7 +291,7 @@ export async function renameItems(
   ensureWritable(s);
   if (!template.trim()) throw new Error('Type a name pattern first.');
   const { ids, bad } = cleanIds(rawIds);
-  const found: { id: string; rec: EagleItemRecord }[] = [];
+  const found: { id: string; rec: ItemRecord }[] = [];
   const missing: string[] = [];
   for (const id of ids) {
     const rec = s.index.getRecord(id);
@@ -367,7 +367,7 @@ export function refreshThumbnails(
               t.skipped.push(skip(id, 'The original file is missing.'));
               continue;
             }
-            const thumb = await media.eagleThumbnail(source, await media.probe(source));
+            const thumb = await media.makeThumbnail(source, await media.probe(source));
             if (!thumb.bytes && !thumb.noThumbnail) {
               t.skipped.push(skip(id, 'A thumbnail could not be made for this file.'));
               continue;
@@ -431,7 +431,7 @@ export async function setCustomThumbnail(
     throw new Error('That picture file could not be found.');
   const media = s.env.media();
   const probe = await media.probe(imagePath);
-  const made = await media.eagleThumbnail(imagePath, probe, undefined, { force: true });
+  const made = await media.makeThumbnail(imagePath, probe, undefined, { force: true });
   if (!made.bytes?.length)
     throw new Error('That file has no picture Boogie can use as a thumbnail. Pick an image.');
   const bytes = made.bytes;

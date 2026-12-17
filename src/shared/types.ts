@@ -10,7 +10,7 @@ export interface Palette {
   [key: string]: unknown; // tolerate "$$hashKey"
 }
 
-export interface EagleItemRecord {
+export interface ItemRecord {
   id: string;
   name: string;
   size: number;
@@ -35,11 +35,11 @@ export interface EagleItemRecord {
   processingPalette?: true;
   customThumbnail?: true;
   duration?: number;
-  comments?: EagleComment[];
+  comments?: ItemComment[];
   [key: string]: unknown;
 }
 
-interface EagleComment {
+interface ItemComment {
   id: string;
   annotation: string;
   lastModified: number;
@@ -51,11 +51,11 @@ interface EagleComment {
   [key: string]: unknown;
 }
 
-export interface EagleFolderRecord {
+export interface FolderRecord {
   id: string;
   name: string;
   description: string;
-  children: EagleFolderRecord[];
+  children: FolderRecord[];
   modificationTime: number;
   tags: string[]; // auto-tags
   icon?: string;
@@ -68,7 +68,7 @@ export interface EagleFolderRecord {
   [key: string]: unknown;
 }
 
-export interface EagleSmartFolderRecord {
+export interface SmartFolderRecord {
   id: string;
   name: string;
   description?: string;
@@ -76,7 +76,7 @@ export interface EagleSmartFolderRecord {
   iconColor?: FolderColor;
   modificationTime: number;
   conditions: SmartCondition[];
-  children?: EagleSmartFolderRecord[];
+  children?: SmartFolderRecord[];
   orderBy?: OrderBy;
   sortIncrease?: boolean;
   [key: string]: unknown;
@@ -97,7 +97,7 @@ export interface SmartRule {
   [key: string]: unknown;
 }
 
-export interface EagleTagGroupRecord {
+export interface TagGroupRecord {
   id: string;
   name: string;
   tags: string[];
@@ -112,11 +112,11 @@ export interface QuickAccessEntry {
   [key: string]: unknown;
 }
 
-export interface EagleRootRecord {
-  folders: EagleFolderRecord[];
-  smartFolders: EagleSmartFolderRecord[];
+export interface LibraryRecord {
+  folders: FolderRecord[];
+  smartFolders: SmartFolderRecord[];
   quickAccess: QuickAccessEntry[];
-  tagsGroups: EagleTagGroupRecord[];
+  tagsGroups: TagGroupRecord[];
   modificationTime: number;
   applicationVersion: string;
   [key: string]: unknown;
@@ -309,7 +309,7 @@ export interface Item {
   palettes: { color: [number, number, number]; ratio: number }[];
   noThumbnail: boolean;
   noPreview: boolean;
-  comments: EagleComment[];
+  comments: ItemComment[];
   order: Record<string, string>;
   thumbUrl: string;
   fileUrl: string; // the original file

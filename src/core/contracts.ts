@@ -8,8 +8,8 @@ import type Database from 'better-sqlite3';
 import type {
   Actor,
   Counts,
-  EagleItemRecord,
-  EagleRootRecord,
+  ItemRecord,
+  LibraryRecord,
   FilterSpec,
   HistoryEntry,
   Item,
@@ -53,28 +53,28 @@ export interface EagleLibrary {
   readonly readOnly: boolean;
 
   // ── Reads (tolerant, never repair) ──
-  readRoot(): Promise<Doc<EagleRootRecord>>;
+  readRoot(): Promise<Doc<LibraryRecord>>;
   /** Item ids from `images/` (only `<id>.info` dirs with a 13- or 36-char id). */
   listItemIds(): Promise<string[]>;
   /** null if missing, or unparseable after retries (maybe mid-sync). */
-  readItem(id: string): Promise<Doc<EagleItemRecord> | null>;
+  readItem(id: string): Promise<Doc<ItemRecord> | null>;
   readMtimeIndex(): Promise<Record<string, number>>;
   /** Absolute path of the original file, with the NFC/NFD/leading-space fallback search. */
-  locateOriginal(id: string, rec: EagleItemRecord): Promise<string | null>;
+  locateOriginal(id: string, rec: ItemRecord): Promise<string | null>;
   /** Absolute path of Eagle's `<name>_thumbnail.png` (content may be WebP/JPEG/PNG), or null. */
-  locateThumbnail(id: string, rec: EagleItemRecord): Promise<string | null>;
+  locateThumbnail(id: string, rec: ItemRecord): Promise<string | null>;
   itemDir(id: string): string;
 
   // ── Item writes. Each: fresh read → mutate → lastModified bump → atomic write → journal →
   //    queue mtime.json raise. `mutate` edits the record in place; return false to skip. ──
   updateItem(
     id: string,
-    mutate: (rec: EagleItemRecord) => boolean | void,
+    mutate: (rec: ItemRecord) => boolean | void,
     ctx: ChangeContext,
   ): Promise<ItemWrite | null>;
   updateItems(
     ids: string[],
-    mutate: (rec: EagleItemRecord) => boolean | void,
+    mutate: (rec: ItemRecord) => boolean | void,
     ctx: ChangeContext,
     onSkip?: (id: string, reason: string) => void,
   ): Promise<ItemWrite[]>;
@@ -85,15 +85,12 @@ export interface EagleLibrary {
    * (if given) as <name>_thumbnail.png, then metadata.json LAST, then queues mtime.json.
    * The record fields come from `init` (id/lastModified/modificationTime are filled in if absent).
    */
-  createItem(
-    init: NewItemInit,
-    ctx: ChangeContext,
-  ): Promise<{ id: string; record: EagleItemRecord }>;
+  createItem(init: NewItemInit, ctx: ChangeContext): Promise<{ id: string; record: ItemRecord }>;
   /** Replace the thumbnail file of an existing item (after regenerate / custom thumbnail).
    *  `keepOld`: journal the old picture so undo can put it back (a custom thumbnail). */
   writeThumbnail(
     id: string,
-    rec: EagleItemRecord,
+    rec: ItemRecord,
     bytes: Uint8Array,
     ctx: ChangeContext,
     opts?: { keepOld?: boolean },
@@ -106,7 +103,7 @@ export interface EagleLibrary {
   // ── Root metadata.json. Fresh read → version guard → mutate → modificationTime bump →
   //    atomic write → journal → Eagle-style backup copy. ──
   updateRoot(
-    mutate: (root: EagleRootRecord) => boolean | void,
+    mutate: (root: LibraryRecord) => boolean | void,
     ctx: ChangeContext,
   ): Promise<{ before: string; after: string } | null>;
 
@@ -114,15 +111,15 @@ export interface EagleLibrary {
   //    fresh read → mutate → atomic write → journal. A missing or empty file starts from Eagle's
   //    default; one that won't parse is never written over (LibraryUnreadableError). ──
   /** null when the library has no tags.json. Throws LibraryUnreadableError if it won't parse. */
-  readTagsFile?(): Promise<Doc<EagleTagsFile> | null>;
+  readTagsFile?(): Promise<Doc<TagsFile> | null>;
   updateTagsFile?(
-    mutate: (file: EagleTagsFile) => boolean | void,
+    mutate: (file: TagsFile) => boolean | void,
     ctx: ChangeContext,
   ): Promise<{ before: string | null; after: string } | null>;
   /** null when the library has no saved-filters.json. Throws LibraryUnreadableError if it won't parse. */
-  readSavedFilters?(): Promise<Doc<EagleSavedFilter[]> | null>;
+  readSavedFilters?(): Promise<Doc<SavedFilterEntry[]> | null>;
   updateSavedFilters?(
-    mutate: (list: EagleSavedFilter[]) => boolean | void,
+    mutate: (list: SavedFilterEntry[]) => boolean | void,
     ctx: ChangeContext,
   ): Promise<{ before: string | null; after: string } | null>;
 
@@ -157,7 +154,7 @@ export interface EagleLibrary {
  * tag whenever it is put on an item); `starredTags` = the starred list. Unknown keys are kept.
  * A running Eagle never re-reads this file and rewrites it from memory.
  */
-export interface EagleTagsFile {
+export interface TagsFile {
   historyTags: string[];
   starredTags: string[];
   [key: string]: unknown;
@@ -167,7 +164,7 @@ export interface EagleTagsFile {
  * One entry of `<library>/saved-filters.json`: a name and a snapshot of Eagle's filter bar.
  * Eagle polls this file every 4 s.
  */
-export interface EagleSavedFilter {
+export interface SavedFilterEntry {
   name: string;
   rule: Record<string, unknown>;
   [key: string]: unknown;
@@ -263,8 +260,8 @@ export interface Journal extends JournalSink {
   planUndo(
     groupId: string,
     current: {
-      readItem(id: string): Promise<Doc<EagleItemRecord> | null>;
-      readRoot(): Promise<Doc<EagleRootRecord>>;
+      readItem(id: string): Promise<Doc<ItemRecord> | null>;
+      readRoot(): Promise<Doc<LibraryRecord>>;
     },
   ): Promise<UndoPlan>;
   markUndone(groupId: string, undoGroupId: string): void;
@@ -305,12 +302,12 @@ export interface Journal extends JournalSink {
 export interface UndoPlan {
   groupId: string;
   /** apply edits the fresh record; renameTo (if set) is done by the service via renameItem. */
-  items: { id: string; apply: (rec: EagleItemRecord) => boolean; renameTo?: string }[];
-  root: ((root: EagleRootRecord) => boolean) | null;
+  items: { id: string; apply: (rec: ItemRecord) => boolean; renameTo?: string }[];
+  root: ((root: LibraryRecord) => boolean) | null;
   moveBackIn: { itemId: string; storedAt: string }[]; // undo of permanent delete
   /** tags.json / saved-filters.json: edits for the fresh file. They add their own conflicts. */
-  tagsFile?: ((file: EagleTagsFile) => boolean) | null;
-  savedFilters?: ((list: EagleSavedFilter[]) => boolean) | null;
+  tagsFile?: ((file: TagsFile) => boolean) | null;
+  savedFilters?: ((list: SavedFilterEntry[]) => boolean) | null;
   /** Thumbnails to put back (a custom thumbnail): the picture before and after the group. */
   thumbnails?: { id: string; before: Uint8Array | null; after: Uint8Array | null }[];
   conflicts: { id: string; field: string; reason: string }[];
@@ -339,11 +336,11 @@ export interface LibraryIndex {
     hint: { ids?: string[]; root?: boolean; listDir?: boolean },
   ): Promise<IndexDelta>;
   /** Apply records we just wrote ourselves (no disk read needed). */
-  upsertRecords(records: EagleItemRecord[]): void;
+  upsertRecords(records: ItemRecord[]): void;
   removeItems(ids: string[]): void;
-  setRoot(root: EagleRootRecord): void;
-  getRoot(): EagleRootRecord | null;
-  getRecord(id: string): EagleItemRecord | null; // last indexed record (parsed)
+  setRoot(root: LibraryRecord): void;
+  getRoot(): LibraryRecord | null;
+  getRecord(id: string): ItemRecord | null; // last indexed record (parsed)
   counts(): Counts;
   tags(): TagInfo[];
   // content hashes for duplicates
@@ -434,7 +431,7 @@ export interface UrlBuilder {
 }
 
 /** Pure helpers exported by query for reuse (MCP, http, smart folders). */
-export type FilterFn = (rec: EagleItemRecord) => boolean;
+export type FilterFn = (rec: ItemRecord) => boolean;
 export type { FilterSpec };
 
 // ───────────────────────── Media (src/core/media) ─────────────────────────
@@ -448,7 +445,7 @@ export interface ProbeResult {
   kind: 'image' | 'video' | 'audio' | 'font' | 'doc' | '3d' | 'other';
 }
 
-export interface EagleThumbResult {
+export interface ThumbnailResult {
   noThumbnail: boolean; // Eagle's thresholds say "show the original"
   bytes: Uint8Array | null; // WebP bytes for <name>_thumbnail.png
   width: number | null;
@@ -461,12 +458,12 @@ export interface EagleThumbResult {
 export interface MediaService {
   probe(path: string): Promise<ProbeResult>;
   /** Eagle-rule thumbnail: WebP q75, short edge 320 (480 some types). */
-  eagleThumbnail(
+  makeThumbnail(
     srcPath: string,
     probe: ProbeResult,
     size?: number,
     opts?: { force?: boolean }, // force: skip the "show the original" rules (bookmark screenshots)
-  ): Promise<EagleThumbResult>;
+  ): Promise<ThumbnailResult>;
   /**
    * Eagle palette from the thumbnail (or the original when noThumbnail). `dims`: the image's
    * upright size when the caller already knows it (saves a header read).
@@ -593,11 +590,11 @@ export interface DupeFinder {
   ): Promise<import('../shared/types').DuplicateGroup[]>;
   /** Pure: how to merge. Keeper gets the union; others get trashed. */
   planMerge(
-    keeper: EagleItemRecord,
-    others: EagleItemRecord[],
+    keeper: ItemRecord,
+    others: ItemRecord[],
     opts: import('../shared/types').MergeOptions,
     folderAutoTags: (folderId: string) => string[],
-  ): { keeper: (rec: EagleItemRecord) => boolean; trashIds: string[] };
+  ): { keeper: (rec: ItemRecord) => boolean; trashIds: string[] };
 }
 
 // ───────────────────────── Service host (src/core/service) ─────────────────────────

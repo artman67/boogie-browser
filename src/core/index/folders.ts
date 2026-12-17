@@ -1,5 +1,5 @@
 // Flattens the root metadata.json folder tree into the rows of `folders` and `folder_closure`.
-import type { EagleFolderRecord } from '../../shared/types';
+import type { FolderRecord } from '../../shared/types';
 
 interface FolderRow {
   id: string;
@@ -40,7 +40,7 @@ export function flattenFolders(tree: unknown): { folders: FolderRow[]; closure: 
     ancestors: string[],
   ): void => {
     if (!Array.isArray(nodes)) return;
-    for (const node of nodes as EagleFolderRecord[]) {
+    for (const node of nodes as FolderRecord[]) {
       if (!node || typeof node.id !== 'string' || seen.has(node.id)) continue;
       seen.add(node.id);
       const name = typeof node.name === 'string' ? node.name : '';

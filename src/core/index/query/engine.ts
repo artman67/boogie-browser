@@ -2,8 +2,8 @@
 // items, smart folder counts and fuzzy suggestions. Read-only: it never writes to the index.
 import type Database from 'better-sqlite3';
 import type {
-  EagleItemRecord,
-  EagleSmartFolderRecord,
+  ItemRecord,
+  SmartFolderRecord,
   Item,
   ItemBrief,
   QueryRequest,
@@ -55,7 +55,7 @@ type Row = [
   height: number | null,
   key?: string | null,
 ];
-type PostFilter = (rec: EagleItemRecord) => boolean;
+type PostFilter = (rec: ItemRecord) => boolean;
 
 interface ScopePlan {
   where: SqlFrag;
@@ -141,7 +141,7 @@ export class SqlQueryEngine implements QueryEngine {
     return value;
   }
 
-  private smartTree(): EagleSmartFolderRecord[] {
+  private smartTree(): SmartFolderRecord[] {
     return this.cached('smartTree', 'root', () =>
       normalizeSmartFolders(this.index.getRoot()?.smartFolders),
     );
@@ -265,7 +265,7 @@ export class SqlQueryEngine implements QueryEngine {
       true,
     );
     for (const [rowid, json] of stmt.iterate(...where.params) as Iterable<[number, string]>) {
-      let rec: EagleItemRecord;
+      let rec: ItemRecord;
       try {
         rec = JSON.parse(json);
       } catch {
@@ -647,7 +647,7 @@ export class SqlQueryEngine implements QueryEngine {
     for (const id of ids) {
       const r = byId.get(id);
       if (!r) continue;
-      let rec: EagleItemRecord;
+      let rec: ItemRecord;
       try {
         rec = JSON.parse(r.record_json);
       } catch {
@@ -658,7 +658,7 @@ export class SqlQueryEngine implements QueryEngine {
     return out;
   }
 
-  private toItem(id: string, rec: EagleItemRecord, version: number): Item {
+  private toItem(id: string, rec: ItemRecord, version: number): Item {
     const num = (v: unknown): number | null =>
       typeof v === 'number' && Number.isFinite(v) ? v : null;
     return {

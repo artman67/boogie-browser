@@ -1,6 +1,6 @@
 // Serving files to the boogie:// protocol: which file, and what type it is.
 import { open, stat } from 'node:fs/promises';
-import type { EagleItemRecord } from '../../shared/types';
+import type { ItemRecord } from '../../shared/types';
 import type { EagleLibrary, LibraryIndex, MediaService, UrlBuilder } from '../contracts';
 import { HUGE_IMAGE, canRenderLocally, kindOfExt } from '../media/formats';
 import { isItemId } from '../eagle/ids';
@@ -155,7 +155,7 @@ export async function resolveItemFile(
   itemId: string,
 ): Promise<{ path: string; mime: string } | null> {
   if (!isItemId(itemId)) return null;
-  const rec: EagleItemRecord | null =
+  const rec: ItemRecord | null =
     src.index.getRecord(itemId) ?? (await src.lib.readItem(itemId))?.value ?? null;
   if (!rec) return null;
 

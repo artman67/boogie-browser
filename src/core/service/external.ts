@@ -8,8 +8,8 @@ import { OUTSIDE_BOOGIE, SOMEONE_ELSE } from '../../shared/sharing';
 import type {
   Actor,
   ConflictFile,
-  EagleItemRecord,
-  EagleRootRecord,
+  ItemRecord,
+  LibraryRecord,
   HistoryEntry,
 } from '../../shared/types';
 import type { IndexDelta } from '../contracts';
@@ -27,10 +27,10 @@ import type { Session } from './types';
 /** Above this many new ids the UI is better off re-querying than getting a giant id list. */
 const MAX_ADDED_IDS = 5000;
 
-function parse(text: string | null | undefined): Partial<EagleItemRecord> | null {
+function parse(text: string | null | undefined): Partial<ItemRecord> | null {
   if (!text) return null;
   try {
-    return JSON.parse(text) as Partial<EagleItemRecord>;
+    return JSON.parse(text) as Partial<ItemRecord>;
   } catch {
     return null;
   }
@@ -140,8 +140,8 @@ function pick(delta: IndexDelta, ids: ReadonlySet<string>, keep: boolean): Index
 /** Folders, smart folders, tag groups and quick access changed outside: one History entry. */
 function recordRoot(
   s: Session,
-  before: EagleRootRecord | null,
-  after: EagleRootRecord,
+  before: LibraryRecord | null,
+  after: LibraryRecord,
   actor: Actor,
   who: string | null,
 ): HistoryEntry | null {
@@ -170,7 +170,7 @@ function recordRoot(
 function logOutside(
   s: Session,
   delta: IndexDelta,
-  rootBefore: EagleRootRecord | null,
+  rootBefore: LibraryRecord | null,
 ): HistoryEntry[] {
   const entries: HistoryEntry[] = [];
   const actor = actorOf(s);
@@ -201,7 +201,7 @@ function logOutside(
 export async function applyDelta(
   s: Session,
   delta: IndexDelta,
-  opts: { journal: boolean; quiet: boolean; rootBefore?: EagleRootRecord | null },
+  opts: { journal: boolean; quiet: boolean; rootBefore?: LibraryRecord | null },
 ): Promise<void> {
   const total = delta.added.length + delta.changed.length + delta.removed.length;
   if (!total && !delta.rootChanged) return;

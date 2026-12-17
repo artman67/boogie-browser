@@ -3,7 +3,7 @@ import { isUtf8 } from 'node:buffer';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Doc } from '../contracts';
-import type { EagleItemRecord, EagleRootRecord } from '../../shared/types';
+import type { ItemRecord, LibraryRecord } from '../../shared/types';
 import { LibraryUnreadableError } from './errors';
 import { isItemId } from './ids';
 import { isBlankOrNul, isPlainObject, parseJson } from './json';
@@ -49,7 +49,7 @@ export async function readRootDoc(
   root: string,
   delayMs = RETRY_DELAY_MS,
   strict = false,
-): Promise<Doc<EagleRootRecord>> {
+): Promise<Doc<LibraryRecord>> {
   const path = join(root, ROOT_METADATA);
   let reason = 'unknown';
   for (let attempt = 0; attempt < ROOT_TRIES; attempt++) {
@@ -65,7 +65,7 @@ export async function readRootDoc(
     }
     try {
       const value = parseJson<unknown>(text);
-      if (isPlainObject(value)) return { value: value as EagleRootRecord, text };
+      if (isPlainObject(value)) return { value: value as LibraryRecord, text };
       reason = 'not a JSON object';
     } catch (err) {
       reason = isBlankOrNul(text) ? 'empty or zero-filled' : (err as Error).message;
@@ -77,7 +77,7 @@ export async function readRootDoc(
 // ───────────────────────── items ─────────────────────────
 
 type ItemRead =
-  | { status: 'ok'; doc: Doc<EagleItemRecord> }
+  | { status: 'ok'; doc: Doc<ItemRecord> }
   | { status: 'missing' }
   | { status: 'blank' } // empty or all-NUL: real libraries hold hundreds of these
   | { status: 'corrupt'; reason: string };
@@ -104,8 +104,7 @@ export async function readItemFile(
     }
     try {
       const value = parseJson<unknown>(text);
-      if (isPlainObject(value))
-        return { status: 'ok', doc: { value: value as EagleItemRecord, text } };
+      if (isPlainObject(value)) return { status: 'ok', doc: { value: value as ItemRecord, text } };
       reason = 'not a JSON object';
     } catch (err) {
       // Blank and zero-filled files are permanent damage, not a write in progress: don't wait on them.
@@ -273,7 +272,7 @@ async function safeChild(dir: string, fileName: string): Promise<string | null> 
 export async function findOriginal(
   root: string,
   id: string,
-  rec: Pick<EagleItemRecord, 'name' | 'ext'>,
+  rec: Pick<ItemRecord, 'name' | 'ext'>,
 ): Promise<string | null> {
   const dir = itemDir(root, id);
   const exact = await safeChild(dir, `${rec.name}.${rec.ext}`);
@@ -299,7 +298,7 @@ export async function findOriginal(
 export async function findThumbnail(
   root: string,
   id: string,
-  rec: Pick<EagleItemRecord, 'name'>,
+  rec: Pick<ItemRecord, 'name'>,
 ): Promise<string | null> {
   const dir = itemDir(root, id);
   const exact = await safeChild(dir, `${rec.name}_thumbnail.png`);

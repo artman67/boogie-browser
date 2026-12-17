@@ -1,13 +1,8 @@
 // Tags across the library (rename, merge, delete) and tag groups. A tag lives on items, in folder
 // auto-tags, smart-folder rules, tag groups and tags.json: each action reaches all of them as one
 // history group, the root file in one adapter write.
-import type {
-  Actor,
-  EagleFolderRecord,
-  EagleSmartFolderRecord,
-  MutationResult,
-} from '../../shared/types';
-import type { ChangeContext, EagleTagsFile } from '../contracts';
+import type { Actor, FolderRecord, SmartFolderRecord, MutationResult } from '../../shared/types';
+import type { ChangeContext, TagsFile } from '../contracts';
 import { upsertTagGroup as putTagGroup } from '../eagle';
 import { editItems, ensureWritable, runGroup, sharedWarning, toResult, writeRoot } from './group';
 import { quoted } from './labels';
@@ -19,11 +14,7 @@ import type { Session, Touch } from './types';
 const NOTHING: MutationResult = { groupId: null, changed: 0, skipped: [] };
 
 /** A folder's auto-tags: `from` becomes `to` (no repeats). Walks the whole tree. */
-function renameInFolderTags(
-  list: EagleFolderRecord[] | undefined,
-  from: string,
-  to: string,
-): boolean {
+function renameInFolderTags(list: FolderRecord[] | undefined, from: string, to: string): boolean {
   let changed = false;
   for (const f of list ?? []) {
     if (Array.isArray(f.tags) && f.tags.includes(from)) {
@@ -35,7 +26,7 @@ function renameInFolderTags(
   return changed;
 }
 
-function removeFromFolderTags(list: EagleFolderRecord[] | undefined, tag: string): boolean {
+function removeFromFolderTags(list: FolderRecord[] | undefined, tag: string): boolean {
   let changed = false;
   for (const f of list ?? []) {
     if (Array.isArray(f.tags) && f.tags.includes(tag)) {
@@ -49,7 +40,7 @@ function removeFromFolderTags(list: EagleFolderRecord[] | undefined, tag: string
 
 /** Smart-folder "Tags" rules that list `from` now list `to` (no repeats), like Eagle's rename. */
 function renameInSmartRules(
-  list: EagleSmartFolderRecord[] | undefined,
+  list: SmartFolderRecord[] | undefined,
   from: string,
   to: string,
 ): boolean {
@@ -76,7 +67,7 @@ async function tagListsBestEffort(
   s: Session,
   ctx: ChangeContext,
   t: Touch,
-  mutate: (file: EagleTagsFile) => boolean,
+  mutate: (file: TagsFile) => boolean,
 ): Promise<boolean> {
   try {
     return await writeTagsFile(s, ctx, t, mutate);

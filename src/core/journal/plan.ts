@@ -2,8 +2,8 @@
 // Pure with respect to the journal database: the store hands over the group's coalesced
 // changes and this file decides what can still be undone safely.
 import { existsSync } from 'node:fs';
-import type { EagleItemRecord, EagleRootRecord } from '../../shared/types';
-import type { Doc, EagleSavedFilter, EagleTagsFile, UndoPlan } from '../contracts';
+import type { ItemRecord, LibraryRecord } from '../../shared/types';
+import type { Doc, SavedFilterEntry, TagsFile, UndoPlan } from '../contracts';
 import { thumbnailJournalId } from '../eagle/paths';
 import { undoItem, undoSet } from './undoItem';
 import { undoRoot } from './undoRoot';
@@ -25,8 +25,8 @@ interface GroupData {
 }
 
 export interface CurrentState {
-  readItem(id: string): Promise<Doc<EagleItemRecord> | null>;
-  readRoot(): Promise<Doc<EagleRootRecord>>;
+  readItem(id: string): Promise<Doc<ItemRecord> | null>;
+  readRoot(): Promise<Doc<LibraryRecord>>;
 }
 
 const ITEM_FILE = /^images\/([^/]+)\.info\/metadata\.json$/;
@@ -175,7 +175,7 @@ async function planItem(
  * stays; any other key only if it still holds what the group wrote. Conflicts are found against the
  * fresh file at write time, so they land in `conflicts` then.
  */
-function planTagsFile(c: GroupChange, conflicts: Conflict[]): (file: EagleTagsFile) => boolean {
+function planTagsFile(c: GroupChange, conflicts: Conflict[]): (file: TagsFile) => boolean {
   const before = parse(c.before) ?? { historyTags: [], starredTags: [] }; // it didn't exist
   const after = parse(c.after) ?? {};
   return (file) => {
@@ -204,7 +204,7 @@ function planTagsFile(c: GroupChange, conflicts: Conflict[]): (file: EagleTagsFi
 function planSavedFilters(
   c: GroupChange,
   conflicts: Conflict[],
-): (list: EagleSavedFilter[]) => boolean {
+): (list: SavedFilterEntry[]) => boolean {
   const before = parseList(c.before);
   const after = parseList(c.after);
   const key = (e: unknown) => JSON.stringify(e);
@@ -252,10 +252,10 @@ function planSavedFilters(
   };
 }
 
-function parseList(text: string | null): EagleSavedFilter[] {
+function parseList(text: string | null): SavedFilterEntry[] {
   try {
     const v: unknown = text === null ? [] : JSON.parse(text);
-    return Array.isArray(v) ? (v as EagleSavedFilter[]) : [];
+    return Array.isArray(v) ? (v as SavedFilterEntry[]) : [];
   } catch {
     return [];
   }

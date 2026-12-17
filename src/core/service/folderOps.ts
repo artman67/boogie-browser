@@ -2,7 +2,7 @@
 // changes the root metadata.json does it through one adapter root write per action.
 import type {
   Actor,
-  EagleFolderRecord,
+  FolderRecord,
   FolderColor,
   FolderPatch,
   MutationResult,
@@ -128,7 +128,7 @@ export async function sortFolders(
     await writeRoot(s, ctx, t, (root) => {
       const list = parentId ? tree.findFolder(root, parentId)?.children : root.folders;
       if (!Array.isArray(list)) return false;
-      const name = (f: EagleFolderRecord) => String(f?.name ?? '').toLowerCase();
+      const name = (f: FolderRecord) => String(f?.name ?? '').toLowerCase();
       const sorted = [...list].sort((a, b) => byName.compare(name(a), name(b)));
       if (sorted.every((f, i) => f === list[i])) return false;
       list.splice(0, list.length, ...sorted);

@@ -75,16 +75,16 @@ describe('thumbnail size', () => {
   });
 });
 
-describe('eagleThumbnail', () => {
+describe('makeThumbnail', () => {
   it("skips types Windows Eagle can't draw, and `force` always draws", async () => {
     const small = makeImage('t-force.png', 300, 150);
     const p = await media.probe(small);
-    expect((await media.eagleThumbnail(small, p)).noThumbnail).toBe(true);
-    const forced = await media.eagleThumbnail(small, p, undefined, { force: true });
+    expect((await media.makeThumbnail(small, p)).noThumbnail).toBe(true);
+    const forced = await media.makeThumbnail(small, p, undefined, { force: true });
     expect(isWebp(forced.bytes)).toBe(true);
     expect([forced.width, forced.height]).toEqual([300, 150]);
     // Eagle on Windows shows a .kra as an icon and would strip a thumbnail we drew on regenerate.
-    expect(await media.eagleThumbnail(small, { ...p, ext: 'kra' })).toEqual({
+    expect(await media.makeThumbnail(small, { ...p, ext: 'kra' })).toEqual({
       noThumbnail: false,
       bytes: null,
       width: null,
@@ -96,7 +96,7 @@ describe('eagleThumbnail', () => {
     const file = makeJpegWithOrientation('t-exif6.jpg', 2000, 1000, 6);
     const p = await media.probe(file);
     expect([p.width, p.height]).toEqual([1000, 2000]);
-    const t = await media.eagleThumbnail(file, p);
+    const t = await media.makeThumbnail(file, p);
     expect([t.width, t.height]).toEqual([320, 640]);
   });
 
@@ -106,7 +106,7 @@ describe('eagleThumbnail', () => {
     );
     const p = await media.probe(heic);
     expect([p.ext, p.width, p.height]).toEqual(['heic', 200, 400]);
-    const t = await media.eagleThumbnail(heic, p);
+    const t = await media.makeThumbnail(heic, p);
     expect([t.width, t.height]).toEqual([320, 640]);
     expect(bytesDims(t.bytes!)).toEqual([320, 640]);
   });
@@ -130,7 +130,7 @@ describe('eagleThumbnail', () => {
       execFileSync('magick', ['-size', '1200x900', 'xc:rgb(200,60,40)', '-quality', '95', out]),
     );
     const red = async (file: string) => {
-      const t = await media.eagleThumbnail(file, await media.probe(file));
+      const t = await media.makeThumbnail(file, await media.probe(file));
       mkdirSync(CACHE_DIR, { recursive: true });
       const out = join(CACHE_DIR, `red-${Math.random().toString(36).slice(2)}.webp`);
       writeFileSync(out, t.bytes!);
@@ -151,7 +151,7 @@ describe('eagleThumbnail', () => {
     mkdirSync(CACHE_DIR, { recursive: true });
     const broken = join(CACHE_DIR, 'broken.png');
     writeFileSync(broken, Buffer.alloc(200_000));
-    const t = await media.eagleThumbnail(broken, p);
+    const t = await media.makeThumbnail(broken, p);
     expect(t).toEqual({ noThumbnail: false, bytes: null, width: null, height: null });
   });
 });
@@ -193,7 +193,7 @@ describe('against thumbnails Eagle 4 made', () => {
 
         const p = await media.probe(original);
         expect([p.ext, p.width, p.height], dir).toEqual([rec.ext, rec.width, rec.height]);
-        const t = await media.eagleThumbnail(original, p);
+        const t = await media.makeThumbnail(original, p);
         expect(t.noThumbnail, dir).toBe(!!rec.noThumbnail);
         if (!rec.noThumbnail) expect([t.width, t.height], dir).toEqual(dims(thumb));
       }
