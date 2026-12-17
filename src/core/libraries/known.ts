@@ -1,11 +1,17 @@
 // The list of libraries Boogie knows about: <config>/libraries.json.
-import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+import { join } from 'node:path';
 import type { KnownLibrary } from '../../shared/types';
 import { libraryRef } from '../libraryId';
 import { discoverLibraries, type DiscoveryOptions } from './discovery';
 import { pathExists, readJsonFile, writeFileAtomic } from './fsutil';
+
+export interface KnownOptions {
+  shared?: boolean;
+  sharedWith?: string | null;
+  theyUseEagle?: boolean;
+  readOnly?: boolean;
+}
 
 export interface KnownStore {
   /** Sorted: most recently opened first, then by name. `exists` is checked fresh. */
@@ -16,32 +22,15 @@ export interface KnownStore {
   /** Marks a library as just opened (adding it first if needed). */
   touch(path: string, source?: KnownLibrary['source']): Promise<KnownLibrary>;
   forget(path: string): Promise<void>;
-  setOptions(
-    path: string,
-    opts: { partnerName?: string | null; shared?: boolean; readOnly?: boolean },
-  ): Promise<KnownLibrary | undefined>;
+  setOptions(path: string, opts: KnownOptions): Promise<KnownLibrary | undefined>;
+  /** Point the entry at `newPath` in place: new id, path and name; everything else is kept. */
+  relocate(path: string, newPath: string): Promise<KnownLibrary>;
 }
 
 interface KnownStoreOptions {
   configDir: string;
   home?: string;
   discovery?: DiscoveryOptions;
-}
-
-/**
- * Dropbox leaves a small `.dropbox` file in the root of the folder it syncs, so this finds a Dropbox
- * folder wherever it lives. Only a file counts: Dropbox's own settings folder `~/.dropbox` is a
- * directory, and would otherwise mark everything in home as shared.
- */
-function inDropboxFolder(path: string): boolean {
-  for (let dir = dirname(path); ; dir = dirname(dir)) {
-    try {
-      if (statSync(join(dir, '.dropbox')).isFile()) return true;
-    } catch {
-      /* no marker here */
-    }
-    if (dirname(dir) === dir) return false;
-  }
 }
 
 export function createKnownStore(opts: KnownStoreOptions): KnownStore {
@@ -57,30 +46,16 @@ export function createKnownStore(opts: KnownStoreOptions): KnownStore {
     return run;
   };
 
-  const dropboxRoot = (): string => {
-    const d = resolve(home, 'Dropbox');
-    try {
-      return realpathSync(d);
-    } catch {
-      return d;
-    }
-  };
-  const isShared = (path: string): boolean =>
-    path.startsWith(dropboxRoot() + sep) || inDropboxFolder(path);
-
-  const make = (path: string, source: KnownLibrary['source']): KnownLibrary => {
-    const ref = libraryRef(path);
-    const shared = isShared(ref.path);
-    return {
-      ...ref,
-      lastOpenedAt: null,
-      exists: false,
-      source,
-      shared,
-      partnerName: null,
-      readOnly: false,
-    };
-  };
+  const make = (path: string, source: KnownLibrary['source']): KnownLibrary => ({
+    ...libraryRef(path),
+    lastOpenedAt: null,
+    exists: false,
+    source,
+    shared: false,
+    sharedWith: null,
+    theyUseEagle: false,
+    readOnly: false,
+  });
 
   const save = () => writeFileAtomic(file, JSON.stringify(entries, null, 2) + '\n');
 
@@ -88,13 +63,23 @@ export function createKnownStore(opts: KnownStoreOptions): KnownStore {
     if (entries) return entries;
     const raw = await readJsonFile(file);
     entries = [];
+    let migrated = false;
     if (Array.isArray(raw)) {
-      for (const e of raw as Partial<KnownLibrary>[]) {
+      for (const e of raw as (Partial<KnownLibrary> & { partnerName?: string | null })[]) {
         if (!e || typeof e.path !== 'string') continue;
         // id/path/name come from the real path every time: caches are keyed by it.
-        entries.push({ ...make(e.path, e.source ?? 'user'), ...e, ...libraryRef(e.path) });
+        const entry = { ...make(e.path, e.source ?? 'user'), ...e, ...libraryRef(e.path) };
+        // An older list: "shared" meant shared with someone using Eagle, named by partnerName.
+        if ('partnerName' in e || !('theyUseEagle' in e)) {
+          entry.sharedWith = e.sharedWith ?? e.partnerName ?? null;
+          entry.theyUseEagle = !!e.shared;
+          delete (entry as { partnerName?: unknown }).partnerName;
+          migrated = true;
+        }
+        entries.push(entry);
       }
     }
+    if (migrated) await save();
     if (entries.length === 0) {
       for (const d of await discoverLibraries({ home, ...opts.discovery })) {
         const entry = make(d.path, d.source);
@@ -161,9 +146,23 @@ export function createKnownStore(opts: KnownStoreOptions): KnownStore {
       serial(async () => {
         const entry = findIn(await load(), path);
         if (!entry) return undefined;
-        if (o.partnerName !== undefined) entry.partnerName = o.partnerName?.trim() || null;
         if (o.shared !== undefined) entry.shared = o.shared;
+        if (o.sharedWith !== undefined) entry.sharedWith = o.sharedWith?.trim() || null;
+        if (o.theyUseEagle !== undefined) entry.theyUseEagle = o.theyUseEagle;
         if (o.readOnly !== undefined) entry.readOnly = o.readOnly;
+        await save();
+        return entry;
+      }),
+
+    relocate: (path, newPath) =>
+      serial(async () => {
+        const all = await load();
+        const entry = findIn(all, path);
+        if (!entry) throw new Error('That library is not in the list.');
+        const ref = libraryRef(newPath);
+        if (ref.id === entry.id) return entry;
+        if (findIn(all, ref.path)) throw new Error('That library is already in the list.');
+        Object.assign(entry, ref);
         await save();
         return entry;
       }),

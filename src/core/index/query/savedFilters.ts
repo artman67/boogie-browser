@@ -300,8 +300,9 @@ export function eagleRuleToFilter(
 }
 
 const EITHER = {
-  tags: 'Tags: Eagle shows items with an included tag OR without the excluded ones',
-  folders: 'Folders: Eagle shows items in an included folder OR outside the excluded ones',
+  tags: 'Tags: the saved filter shows items with an included tag OR without the excluded ones',
+  folders:
+    'Folders: the saved filter shows items in an included folder OR outside the excluded ones',
 };
 
 const MB = 1_048_576;
@@ -604,9 +605,11 @@ export function eagleCaveats(f: FilterSpec): string[] {
   const out: string[] = [];
   const tagIn = f.tags?.include?.length ?? 0;
   if (f.tags?.mode === 'exact' && tagIn)
-    out.push("Eagle can't match exactly these tags; it shows items with any of them.");
+    out.push(
+      "Saved filters can't match exactly these tags; this one shows items with any of them.",
+    );
   else if (f.tags?.mode === 'all' && tagIn > 1)
-    out.push('Eagle shows items with any of these tags, not all of them.');
+    out.push('The saved filter shows items with any of these tags, not all of them.');
   if (tagIn && f.tags?.exclude?.length) out.push(`${EITHER.tags}.`);
   const folderIn = (f.folders?.include?.length ?? 0) + (f.unfiled ? 1 : 0);
   if (folderIn && f.folders?.exclude?.length) out.push(`${EITHER.folders}.`);
@@ -618,9 +621,13 @@ export function eagleCaveats(f: FilterSpec): string[] {
     if (!within) continue;
     const [, days] = rollingFlag(within);
     if (days !== within)
-      out.push(`${what}: Eagle only has the last 7, 30, 90 or 365 days, so it uses ${days}.`);
+      out.push(
+        `${what}: saved filters only have the last 7, 30, 90 or 365 days, so this one uses ${days}.`,
+      );
     if (hasRange(at))
-      out.push(`${what}: Eagle can't combine a date range with the last days; it keeps the days.`);
+      out.push(
+        `${what}: saved filters can't combine a date range with the last days; this one keeps the days.`,
+      );
   }
   const [imp, mod] = [f.importedAt, f.modifiedAt];
   if (
@@ -630,8 +637,10 @@ export function eagleCaveats(f: FilterSpec): string[] {
     hasRange(mod) &&
     !same(writeRange(imp), writeRange(mod))
   )
-    out.push('Eagle keeps one date range for both dates, so it uses the imported range for both.');
+    out.push(
+      'Saved filters keep one date range for both dates, so this one uses the imported range for both.',
+    );
   if (f.shapes?.length && f.aspect)
-    out.push('Eagle shows items with one of these shapes OR the aspect ratio.');
+    out.push('The saved filter shows items with one of these shapes OR the aspect ratio.');
   return out;
 }

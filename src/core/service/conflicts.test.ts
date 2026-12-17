@@ -59,7 +59,7 @@ async function taggedAndRenamed(s: Sandbox, id: string) {
 
 describe('a conflicted copy of an item', () => {
   it("takes the partner's rename, asks about the tag their copy lacks, and Undo puts the file back", async () => {
-    const s = await open({ shared: true, partner: 'Sam' });
+    const s = await open({ shared: true, sharedWith: 'Sam' });
     const { api } = s.host;
     const [a] = s.itemIds;
     const v1 = await taggedAndRenamed(s, a);
@@ -432,7 +432,7 @@ describe('tidying copies that hold nothing', () => {
     const asked: string[][] = [];
     const s = await open({
       shared: true,
-      partner: 'Sam',
+      sharedWith: 'Sam',
       deps: {
         dropbox: {
           check: async () => ({ state: 'idle', detail: 'Up to date' }),
@@ -539,7 +539,7 @@ describe('a write to the root files of a shared library', () => {
   const shared = () =>
     open({
       shared: true,
-      partner: 'Sam',
+      sharedWith: 'Sam',
       deps: {
         dropbox: {
           check: async () => ({ state: 'idle', detail: 'Up to date' }),

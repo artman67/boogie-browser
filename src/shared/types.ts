@@ -164,8 +164,12 @@ export interface KnownLibrary extends LibraryRef {
   exists: boolean;
   /** Where we found it: added by the user, created in Boogie, or read from Eagle's Settings. */
   source: 'user' | 'created' | 'eagle-settings';
-  shared: boolean; // lives inside ~/Dropbox (or user marked it shared)
-  partnerName: string | null; // e.g. "Sam": who external changes are attributed to
+  /** Other people edit it too. Set by hand, default false (shared/sharing.ts). */
+  shared: boolean;
+  /** Their name, optional (trimmed, never ''): who History names for outside changes. */
+  sharedWith: string | null;
+  /** The other person uses Eagle: the extra checks run. Only acts while shared; default false. */
+  theyUseEagle: boolean;
   /** The user set it read-only (Libraries, the library's menu). Only the UI changes it. */
   readOnly: boolean;
 }
@@ -325,7 +329,7 @@ export type Scope =
   | { kind: 'folder'; id: string; includeSubfolders: boolean }
   | { kind: 'smartFolder'; id: string }
   | { kind: 'tag'; name: string }
-  | { kind: 'ids'; ids: string[] }; // explicit set (e.g. "show the 12 items the partner added")
+  | { kind: 'ids'; ids: string[] }; // explicit set (e.g. "show the 12 items someone else added")
 
 export type Shape =
   'square' | 'portrait' | 'panoramic-portrait' | 'landscape' | 'panoramic-landscape';
@@ -492,9 +496,10 @@ export interface HistoryEntry {
   undoneBy: string | null; // groupId of the undo, if undone
   /** For an undo group: the groupId it reversed (so the UI never parses the label). */
   undoOf?: string | null;
-  /** External group where the partner's Eagle wrote an old copy over your change; undo = "Put my change back". */
+  /** External group where the other person's Eagle may have written an old copy over your change;
+   *  undo = "Put my change back". */
   staleOverwrite?: boolean;
-  /** A stale-overwrite entry resolved by keeping the partner's version (keepTheirs). */
+  /** A stale-overwrite entry resolved by keeping their version (keepTheirs). */
   keptTheirs?: boolean;
 }
 
@@ -622,8 +627,9 @@ export interface MergeOptions {
 
 export interface AppStatus {
   sync: {
-    state: 'idle' | 'syncing' | 'offline' | 'unknown';
-    detail: string; // plain English
+    /** Dropbox's state: only for a shared library inside a Dropbox folder with the tool installed. */
+    state?: 'idle' | 'syncing' | 'offline' | 'unknown';
+    detail?: string; // plain English
     conflicts: ConflictFile[];
   };
   eagle: {
@@ -642,11 +648,12 @@ export interface AppStatus {
   unreadableItems?: number;
   /** System tools that are not installed, and what each costs. Absent when all are there. */
   missingTools?: { name: string; costs: string }[];
-  /** Plain English while Boogie's background writes to the open library keep failing (mtime.json),
-   *  so the partner's Eagle can't see your edits. Show it as a warning banner; absent when fine. */
+  /** Plain English while something keeps other apps from seeing your edits: Boogie's background
+   *  writes to the open library failing (mtime.json), or, with "They use Eagle", their clock far
+   *  behind or changes they keep not picking up. Show it as a warning banner; absent when fine. */
   writeProblem?: string;
-  /** The partner's Eagle (on another computer) as seen through the shared files. */
-  partner?: {
+  /** The other person's Eagle as seen through the shared files ("They use Eagle" only). */
+  protection?: {
     active: boolean; // wrote to the library recently
     lastSeen: number | null; // ms
     pending: number; // your changes it may not have shown yet

@@ -118,11 +118,11 @@ export class Servers {
             ...(this.o.onOpen ? { onOpen: this.o.onOpen } : {}),
           });
         } catch (e) {
-          console.warn('[servers] Eagle API server failed to start:', e);
+          console.warn('[servers] extension API server failed to start:', e);
           this.compat = {
             apiPort: null,
             extPort: null,
-            reason: 'The Eagle-compatible server could not start.',
+            reason: 'The browser extension server could not start.',
             close: async () => {},
           };
         }
@@ -179,7 +179,7 @@ export class Servers {
   private async stopCompat(): Promise<void> {
     const c = this.compat;
     this.compat = null;
-    await c?.close().catch((e) => console.warn('[servers] closing Eagle API server:', e));
+    await c?.close().catch((e) => console.warn('[servers] closing extension API server:', e));
   }
 
   private async stopMcp(): Promise<void> {

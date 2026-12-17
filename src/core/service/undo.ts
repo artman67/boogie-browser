@@ -120,13 +120,33 @@ export function redo(s: Session, actor: Actor): Promise<UndoResult> {
   );
 }
 
+/**
+ * "Keep theirs": the user decided their version of a "may have written an old copy" entry stands.
+ * Nothing on disk changes (their version is what's there); the entry is marked resolved in the
+ * journal, so it survives restarts and stops counting in the status notice. Works in any sharing
+ * mode: old entries stay in History after the Eagle checks are turned off.
+ */
+export function keepTheirs(s: Session, groupId: string): HistoryEntry {
+  if (s.closed) throw new Error('That library was closed.');
+  const entry = s.journal.getEntry(groupId);
+  if (!entry || entry.libraryId !== s.ref.id)
+    throw new Error('That change is not in this library.');
+  if (!entry.staleOverwrite)
+    throw new Error('Only a change that may have been overwritten can be kept that way.');
+  if (entry.undoneBy) throw new Error('Your change was already put back.');
+  const kept = s.journal.markKeptTheirs?.(groupId) ?? entry;
+  s.env.emit('history', kept);
+  s.env.statusChanged();
+  return kept;
+}
+
 /** "Put back your change to “Study”": the undo of a stale-overwrite entry ("Put my change back"). */
 function putBackLabel(s: Session, e: HistoryEntry): string {
   const one = e.itemCount === 1 ? s.index.getRecord(e.itemIds[0] ?? '')?.name : undefined;
   return `Put back ${one !== undefined ? `your change to ${quoted(one)}` : `your changes to ${itemsText(e.itemCount)}`}`;
 }
 
-/** Runs inside the lock (undo/redo hold it). Also puts right old copies (partner/outside.ts). */
+/** Runs inside the lock (undo/redo hold it). Also puts right old copies (protection/outside.ts). */
 async function applyUndo(
   s: Session,
   actor: Actor,

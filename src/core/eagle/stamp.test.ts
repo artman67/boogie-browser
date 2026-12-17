@@ -2,12 +2,12 @@
 // behind its clock, and its UI unfiles an item whose only folder it doesn't know when the item is
 // older than the library's modificationTime.
 import { describe, expect, it } from 'vitest';
-import { SKEW_MARGIN_MS, isBoogieStamp, itemStamp, markStamp, rootStamp } from './stamp';
+import { SKEW_MARGIN_MS, itemStamp, rootStamp } from './stamp';
 
 /** Does a running Eagle skip our edit as its own? (`eagleNow`: its clock when its poll runs.) */
 const eagleSkips = (value: number, eagleNow: number) => eagleNow - value < 500;
 
-describe('item stamps and a partner Eagle with a different clock', () => {
+describe('item stamps and an Eagle elsewhere with a different clock', () => {
   const now = 1_790_000_000_000;
   const delivery = 3_000; // Dropbox plus their 4 s poll
 
@@ -23,11 +23,10 @@ describe('item stamps and a partner Eagle with a different clock', () => {
   });
 
   it('still above the file, mtime.json and the root, so their Eagle sees the value go up', () => {
-    // Near or past now these are written plain: marking would only push them further ahead.
     expect(itemStamp(now, now + 10_000, 0, 0)).toBe(now + 10_001);
     expect(itemStamp(now, 0, now + 20_000, 0)).toBe(now + 20_001);
     expect(itemStamp(now, 0, 0, now - 1_000)).toBe(now - 999); // a root written just now
-    expect(itemStamp(now, 0, 0, now + 2 * 86_400_000)).toBe(markStamp(now - SKEW_MARGIN_MS)); // broken clock
+    expect(itemStamp(now, 0, 0, now + 2 * 86_400_000)).toBe(now - SKEW_MARGIN_MS); // broken clock
   });
 
   it('quick writes never climb into the future', () => {
@@ -51,16 +50,5 @@ describe('item stamps and a partner Eagle with a different clock', () => {
     // Even when the root was pushed up by an earlier save of theirs (prev + 1).
     const pushed = rootStamp(now, now + 5_000);
     expect(itemStamp(now + 1_000, 0, 0, pushed)).toBeGreaterThan(pushed);
-  });
-
-  it('a stamp well in the past is marked, and marking costs under a second', () => {
-    expect(isBoogieStamp(itemStamp(now, 0, 0, 0))).toBe(true);
-    for (const v of [now, now + 373, now + 374, now + 999]) {
-      const m = markStamp(v);
-      expect(isBoogieStamp(m)).toBe(true);
-      expect(m - v).toBeGreaterThanOrEqual(0);
-      expect(m - v).toBeLessThan(1000);
-    }
-    expect(isBoogieStamp(now + 1)).toBe(false);
   });
 });

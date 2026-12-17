@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { discoverLibraries } from './discovery';
-import { winePathToLinux } from './wine';
+import { winePathToLinux } from '../wine';
 import { createKnownStore } from './known';
 import { DEFAULT_SETTINGS, createSettingsStore } from './settings';
 
@@ -117,7 +117,8 @@ describe('discovery and the known list', () => {
     const list = await known.list();
     expect(list).toHaveLength(4);
     const byName = Object.fromEntries(list.map((k) => [k.name, k]));
-    expect(byName['References']).toMatchObject({ shared: true, exists: true });
+    // Nothing is shared until the user says so, Dropbox or not.
+    expect(byName['References']).toMatchObject({ shared: false, exists: true });
     expect(byName['Mine']).toMatchObject({ shared: false, source: 'eagle-settings' });
   });
 
@@ -138,7 +139,7 @@ describe('discovery and the known list', () => {
     await known.touch(b);
     expect((await known.list()).map((k) => k.name)).toEqual(['Bravo', 'Charlie', 'Alpha']);
 
-    await known.setOptions(a, { partnerName: 'Sam', shared: true });
+    await known.setOptions(a, { shared: true, sharedWith: ' Sam ' });
     await known.forget(b);
     // A second store reading the same file sees the saved state.
     const reread = createKnownStore({
@@ -150,26 +151,34 @@ describe('discovery and the known list', () => {
     expect(list.map((k) => k.name)).toEqual(['Charlie', 'Alpha']);
     expect(list.find((k) => k.name === 'Alpha')).toMatchObject({
       shared: true,
-      partnerName: 'Sam',
+      sharedWith: 'Sam',
+      theyUseEagle: false,
     });
   });
 
-  it('marks a library shared when a parent folder has the .dropbox file, wherever Dropbox lives', async () => {
-    const home = join(dir, 'home-d');
-    const dropbox = join(dir, 'elsewhere', 'Work Dropbox');
-    const far = join(dropbox, 'Shared', 'Far.library');
-    const near = join(home, 'Art', 'Near.library');
-    for (const p of [far, near]) fakeLibrary(p);
-    writeFileSync(join(dropbox, '.dropbox'), '{}');
-    // Dropbox's settings folder in home has the same name; it must not make home shared.
-    mkdirSync(join(home, '.dropbox'));
-    const known = createKnownStore({
-      configDir: join(dir, 'cfg-d'),
-      home,
-      discovery: { home: join(home, 'none') },
+  it('a list from an older build: a shared library keeps its name and gets the Eagle checks', async () => {
+    const cfg = join(dir, 'cfg-old');
+    mkdirSync(cfg, { recursive: true });
+    const [a, b] = ['Alpha', 'Bravo'].map((n) => join(dir, 'old', `${n}.library`));
+    writeFileSync(
+      join(cfg, 'libraries.json'),
+      JSON.stringify([
+        { path: a, source: 'user', shared: true, partnerName: 'Sam' },
+        { path: b, source: 'user', shared: false },
+      ]),
+    );
+    const known = createKnownStore({ configDir: cfg, discovery: { home: join(dir, 'none') } });
+    expect(await known.find(a)).toMatchObject({
+      shared: true,
+      sharedWith: 'Sam',
+      theyUseEagle: true,
     });
-    expect(await known.add(far, 'user')).toMatchObject({ shared: true, partnerName: null });
-    expect(await known.add(near, 'user')).toMatchObject({ shared: false, partnerName: null });
+    expect(await known.find(b)).toMatchObject({
+      shared: false,
+      sharedWith: null,
+      theyUseEagle: false,
+    });
+    expect(readFileSync(join(cfg, 'libraries.json'), 'utf8')).not.toContain('partnerName');
   });
 
   it('shows a library whose folder is gone as not existing', async () => {

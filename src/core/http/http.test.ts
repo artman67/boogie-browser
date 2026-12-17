@@ -252,7 +252,7 @@ describe('the Eagle-compatible servers on the real core', () => {
         });
         try {
           expect(srv.apiPort).toBeNull();
-          expect(srv.reason).toBe(`Eagle is using port ${busy}`);
+          expect(srv.reason).toBe(`Another app is using port ${busy}`);
           expect((await call(srv.extPort as number, 'GET', '/')).status).toBe(200);
         } finally {
           await srv.close();
@@ -326,7 +326,7 @@ describe('the Eagle-compatible servers on the real core', () => {
       expect(after).toHaveLength(entries + 1); // no second "Added to" entry for the extra folder
       expect(after[0]).toMatchObject({
         kind: 'import',
-        actor: { kind: 'agent', name: 'Eagle API client' },
+        actor: { kind: 'agent', name: 'API client' },
         itemIds: [r.json.data],
       });
 
@@ -753,7 +753,7 @@ describe('the Eagle-compatible servers on the real core', () => {
       expect(sb.read(b).isDeleted).toBe(true);
       const log = await history(sb);
       expect(log[0].actor).toEqual({ kind: 'user', name: 'Browser extension' });
-      expect(log[1].actor).toEqual({ kind: 'agent', name: 'Eagle API client' });
+      expect(log[1].actor).toEqual({ kind: 'agent', name: 'API client' });
       expect(
         (await call(api, 'POST', '/api/item/moveToTrash', { body: { itemIds: [] } })).status,
       ).toBe(400);
@@ -950,7 +950,7 @@ describe('the Eagle-compatible servers on the real core', () => {
       expect((await post('smartFolder/remove', { id: sf.id })).json.data).toBe(true);
       expect(root().smartFolders).toEqual([]);
       const log = await history(sb);
-      expect(log[0].actor).toEqual({ kind: 'agent', name: 'Eagle API client' });
+      expect(log[0].actor).toEqual({ kind: 'agent', name: 'API client' });
     });
   });
 
@@ -983,7 +983,7 @@ describe('the Eagle-compatible servers on the real core', () => {
       const notLibrary = await sw(sb.dir);
       expect([notLibrary.status, notLibrary.json.message]).toEqual([
         400,
-        expect.stringContaining("doesn't look like an Eagle library"),
+        expect.stringContaining("doesn't look like a library"),
       ]);
       expect((await sw(join(sb.dir, 'nope'))).status).toBe(400);
       expect((await sb.host.api.getLibraryState())?.ref.path).toBe(sb.libPath); // still open

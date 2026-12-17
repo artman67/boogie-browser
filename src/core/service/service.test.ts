@@ -52,7 +52,7 @@ describe('opening and read-only', () => {
     expect(await s.host.api.listHistory()).toEqual([]); // the first scan is not an outside change
 
     await expect(s.host.api.openLibrary(join(s.dir, 'home'))).rejects.toThrow(
-      /doesn't look like an Eagle library/,
+      /doesn't look like a library/,
     );
     expect((await s.host.api.getLibraryState())?.ref.path).toBe(s.libPath);
   });
@@ -121,7 +121,7 @@ describe('editing', () => {
       kind: 'items',
       actor: { name: 'You' },
     });
-    // mtime.json is raised (the partner's Eagle needs it) once the writes are flushed: closing flushes.
+    // mtime.json is raised (a running Eagle needs it) once the writes are flushed: closing flushes.
     await s.host.api.closeLibrary();
     const mtime = JSON.parse(readFileSync(join(s.libPath, 'mtime.json'), 'utf8'));
     expect(mtime[a]).toBe(rec.lastModified);
@@ -171,7 +171,7 @@ describe('editing', () => {
     const s = await open();
     const [a] = s.itemIds;
     const { groupId } = await s.host.api.updateItems([a], { star: 4 });
-    s.writeAsEagle(a, (rec) => (rec.star = 2)); // the partner changed the same field since
+    s.writeAsEagle(a, (rec) => (rec.star = 2)); // someone else changed the same field since
     const before = readFileSync(join(s.libPath, 'images', `${a}.info`, 'metadata.json'), 'utf8');
     const u = await s.host.api.undo();
     expect(u).toMatchObject({ groupId: null, reverted: 0 });
@@ -325,8 +325,8 @@ describe('editing', () => {
     expect(s.read(a).tags).not.toContain('new name');
   });
 
-  it('smart folders, quick access and tag groups warn that a shared library partner may lose them', async () => {
-    const s = await open({ shared: true, partner: 'Sam' });
+  it('smart folders, quick access and tag groups warn that their Eagle may undo them', async () => {
+    const s = await open({ shared: true, sharedWith: 'Sam', theyUseEagle: true });
     const smart = await s.host.api.createSmartFolder('Five stars', [
       { rules: [{ property: 'rating', method: 'equal', value: 5 }], match: 'AND' },
     ]);
@@ -335,11 +335,11 @@ describe('editing', () => {
     expect(node).toMatchObject({ name: 'Best', modificationTime: expect.any(Number) });
     const q = await s.host.api.setQuickAccess([{ type: 'smartFolder', id: smart.id }]);
     expect(q.warning).toBe(
-      "Eagle on Sam's computer won't pick this up until it restarts, and may undo it.",
+      'If Sam has the library open, they won’t see this until they reopen it, and their copy may undo it.',
     );
     expect(
       (await s.host.api.upsertTagGroup({ name: 'Painters', tags: ['a', 'a'] })).warning,
-    ).toMatch(/Sam's computer/);
+    ).toMatch(/If Sam has the library open/);
     await s.host.api.setLibraryOptions(s.libPath, { shared: false });
     expect((await s.host.api.setQuickAccess([])).warning).toBeUndefined();
   });
@@ -386,17 +386,17 @@ describe('editing', () => {
 });
 
 describe('outside changes', () => {
-  it("logs a partner's edit on a full refresh, and names nobody when the library isn't shared", async () => {
-    const s = await open({ shared: true, partner: 'Sam' });
+  it("logs the other person's edit on a full refresh, and names nobody when the library isn't shared", async () => {
+    const s = await open({ shared: true, sharedWith: 'Sam' });
     const [a, b] = s.itemIds;
-    s.writeAsEagle(a, (rec) => rec.tags.push('from partner'));
+    s.writeAsEagle(a, (rec) => rec.tags.push('from Sam'));
     await s.host.api.refresh({ full: true });
     expect((await s.host.api.listHistory())[0]).toMatchObject({
       kind: 'external',
       label: 'Sam edited 1 item',
       actor: { kind: 'external', name: 'Sam' },
     });
-    expect((await s.host.api.getItem(a))?.tags).toContain('from partner');
+    expect((await s.host.api.getItem(a))?.tags).toContain('from Sam');
     expect((await s.host.api.getStatus()).lastExternal?.label).toBe('Sam edited 1 item');
 
     await s.host.api.setLibraryOptions(s.libPath, { shared: false });
@@ -466,15 +466,15 @@ describe('outside changes', () => {
     expect(await s.host.api.listHistory()).toEqual([]);
   });
 
-  it('with the real watcher: our own edits are not logged as outside changes, a partner edit and a new folder are', async () => {
-    const s = await open({ shared: true, partner: 'Sam' });
+  it('with the real watcher: our own edits are not logged as outside changes, their edit and a new folder are', async () => {
+    const s = await open({ shared: true, sharedWith: 'Sam' });
     const [a, b] = s.itemIds;
     await s.host.api.updateItems([a, b], { addTags: ['mine'] });
     // Our mtime.json raise lands about a second later and the watcher polls every 2 s: give both time.
     await new Promise((res) => setTimeout(res, 4500));
     expect((await s.host.api.listHistory()).filter((h) => h.kind === 'external')).toEqual([]);
 
-    s.writeAsEagle(b, (rec) => rec.tags.push('from partner'));
+    s.writeAsEagle(b, (rec) => rec.tags.push('from Sam'));
     await s.waitFor(
       () =>
         s.events.some(
@@ -483,13 +483,13 @@ describe('outside changes', () => {
       10_000,
     );
     expect((await s.host.api.getItem(b))?.tags).toEqual(
-      expect.arrayContaining(['mine', 'from partner']),
+      expect.arrayContaining(['mine', 'from Sam']),
     );
 
     const rootPath = join(s.libPath, 'metadata.json');
     const root = JSON.parse(readFileSync(rootPath, 'utf8'));
     root.folders.push({
-      id: 'PARTNERFLDR01',
+      id: 'SAMFOLDER0001',
       name: 'Sam was here',
       description: '',
       children: [],

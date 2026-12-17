@@ -64,7 +64,7 @@ export async function writeRoot(
     throw new Error('A root change must never touch applicationVersion.');
 
   stripRuntimeFolderKeys(rec.folders, folderBefore);
-  // Backdated and marked like item values, so items written after it stay newer (stamp.ts).
+  // Backdated like item values, so items written after it stay newer (stamp.ts).
   rec.modificationTime = rootStamp(Date.now(), prevModified);
   const after = serialize(rec);
   d.journal.recordFile(ctx.group, {

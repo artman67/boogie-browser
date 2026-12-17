@@ -12,7 +12,7 @@
   // Dropbox's state is only shown for a library that's shared over it.
   const sync = $derived(library.current?.shared ? (library.status?.sync ?? null) : null);
   const syncWord = $derived(
-    sync
+    sync?.state
       ? (
           { idle: 'Synced', syncing: 'Syncing', offline: 'Offline' } as Record<
             string,

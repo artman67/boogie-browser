@@ -1,35 +1,11 @@
-// Clues for sorting an item, read from its note and source link: "Student of: Delaunay",
-// museum-style "Title" / "Flagellants" line pairs, the site it came from. Triage shows them next to
-// the picture and suggests tags and folders whose names they mention.
+// Clues for sorting an item, read from its note and source link: "Label: value" lines such as
+// "Client: Acme" or "Location: Lisbon", and the site it came from. Triage shows them next to the
+// picture and suggests tags and folders whose names they mention.
 
 interface Clue {
   label: string;
   value: string;
 }
-
-/** Labels that museum and auction pages put on a line of their own, with the value below. */
-const BLOCK_LABELS = new Set([
-  'artist',
-  'title',
-  'date',
-  'year',
-  'medium',
-  'technique',
-  'support',
-  'dimensions',
-  'credit line',
-  'teacher',
-  'student of',
-  'source',
-  'location',
-  'museum',
-  'collection',
-  'culture',
-  'period',
-  'subject',
-  'school',
-  'provenance',
-]);
 
 const MAX_CLUES = 8;
 
@@ -46,41 +22,30 @@ export function noteText(note: string): string {
     .replace(/&#39;/g, "'");
 }
 
-// "Student of: Delaunay": a short label of words (no digits, not a web address), a colon, a value.
+// A short label of at most four words (no digits, so not a time or a web address), a colon, a value.
 const LABELLED = /^([A-Za-zÀ-ɏ][A-Za-zÀ-ɏ .'-]{0,23}?)\s*:\s+(\S.*)$/;
 
 /** The labelled facts in a note, in order, without repeats. */
 export function parseNote(note: string): Clue[] {
-  const lines = noteText(note)
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
   const out: Clue[] = [];
-  const add = (label: string, value: string) => {
-    const v = value.trim().replace(/\s+/g, ' ');
-    if (!v || out.some((c) => c.label.toLowerCase() === label.toLowerCase() && c.value === v))
-      return;
-    out.push({ label, value: v });
-  };
-  for (let i = 0; i < lines.length && out.length < MAX_CLUES; i++) {
-    const m = LABELLED.exec(lines[i]);
-    if (m && m[1].trim().split(/\s+/).length <= 4) {
-      add(m[1].trim(), m[2]);
+  for (const line of noteText(note).split(/\r?\n/)) {
+    if (out.length >= MAX_CLUES) break;
+    const m = LABELLED.exec(line.trim());
+    if (!m) continue;
+    const label = m[1].trim();
+    const value = m[2].trim().replace(/\s+/g, ' ');
+    if (label.split(/\s+/).length > 4) continue;
+    if (out.some((c) => c.label.toLowerCase() === label.toLowerCase() && c.value === value))
       continue;
-    }
-    if (BLOCK_LABELS.has(lines[i].toLowerCase()) && i + 1 < lines.length) {
-      const next = lines[i + 1];
-      if (!BLOCK_LABELS.has(next.toLowerCase())) add(lines[i], next);
-      i++;
-    }
+    out.push({ label, value });
   }
   return out;
 }
 
 /**
- * Does this note state the same fact ("Student of: Sam", any case)? The whole value on its own
- * labelled line, never a piece of a longer word or sentence ("The Samuels family", "a dealer who
- * hated Sam" don't count). "Tag all" tags only the notes that pass this.
+ * Does this note state the same fact ("Client: Acme", any case)? The whole value on its own
+ * labelled line, never a piece of a longer word or sentence ("Acme Holdings", "we lost Acme"
+ * don't count). "Tag all" tags only the notes that pass this.
  */
 export function sameClue(note: string, clue: Clue): boolean {
   const label = clue.label.toLowerCase();
@@ -90,7 +55,7 @@ export function sameClue(note: string, clue: Clue): boolean {
   );
 }
 
-/** "catzarts.beauxartsparis.fr" from a source link; '' when there is none. */
+/** "example.com" from a source link; '' when there is none. */
 export function sourceSite(url: string): string {
   try {
     return url ? new URL(url).hostname.replace(/^www\./, '') : '';
@@ -153,8 +118,8 @@ function hasWords(hay: string[], needle: string[]): boolean {
 }
 
 /**
- * Tags and folders the clues mention: a name that contains a clue's value ("Atelier Delaunay" for
- * "Student of: Delaunay"), or a value that contains the name ("Morisset" in "Morisset, François").
+ * Tags and folders the clues mention: a name that contains a clue's value ("Acme projects" for
+ * "Client: Acme"), or a value that contains the name ("Lisbon" in "Lisbon, Portugal").
  * Things already on the item are left out. Best first: exact names, then shorter names.
  */
 export function suggest(

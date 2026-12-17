@@ -124,8 +124,8 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('window-all-closed', () => app.quit());
 
-  // Flush before exiting: the core writes mtime.json a moment after each item write, and the partner's
-  // Eagle ignores changes that are not in it. Capped at 5 s so a stuck close can't hang the quit.
+  // Flush before exiting: the core writes mtime.json a moment after each item write, and another
+  // computer's Eagle ignores changes that are not in it. Capped at 5 s so a stuck close can't hang the quit.
   let shuttingDown = false;
   app.on('before-quit', (e) => {
     if (shuttingDown || !host) return;

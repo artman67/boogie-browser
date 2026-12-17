@@ -23,7 +23,7 @@
   {#if !library.state}
     <HardDrive size={30} />
     <h3>No library open</h3>
-    <p>Open an Eagle library to browse it here.</p>
+    <p>Open a library to browse it here.</p>
     <button class="btn" onclick={() => ui.openDialog('libraries')}>Open a library</button>
   {:else if view.error}
     <CircleAlert size={30} />
@@ -44,8 +44,8 @@
     <p class="soft">Loading…</p>
   {:else if locked}
     <Lock size={30} />
-    <h3>Locked in Eagle</h3>
-    <p>Boogie doesn’t unlock folders. Unlock it in Eagle to see what’s inside.</p>
+    <h3>Locked folder</h3>
+    <p>Boogie doesn’t unlock password-protected folders, so what’s inside stays hidden.</p>
   {:else if view.filtered}
     <SearchX size={30} />
     <h3>No matches</h3>

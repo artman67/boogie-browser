@@ -1,18 +1,17 @@
-// The decisions at the heart of sync safety, as pure functions (tests: rules.test.ts).
+// The decisions at the heart of the Eagle checks, as pure functions (tests: rules.test.ts).
 //
-// The main one: an outside write landed on an item that has a change of ours the partner's Eagle
-// may not have shown, and put (part of) that change back to the old copy. That is what their Eagle
-// writing an old copy looks like, and also what a deliberate edit of theirs looks like (they
+// The main one: an outside write landed on an item that has a change of ours the other person's
+// Eagle may not have shown, and put (part of) that change back to the old copy. That is what their
+// Eagle writing an old copy looks like, and also what a deliberate edit of theirs looks like (they
 // removed the tag, renamed it, moved the item back): the files can't tell them apart. So it is
 // never repaired by itself. It is logged as "may have written an old copy", with "Put my change
 // back" (undo of the entry) and "Keep theirs" one click away. (An automatic repair would override
-// the partner's real edits.)
+// their real edits.)
 //
 // The other decisions keep that from happening in the first place (re-sending while their Eagle
-// runs), and tell their Eagle apart from a Boogie on another computer.
-import { isBoogieWrite } from '../../eagle/stamp';
+// runs).
 import { staleRevert } from '../../journal/stale';
-import { same, type Rec } from '../../journal/util';
+import type { Rec } from '../../journal/util';
 
 /** The numbers behind the rules below. A plain object so a test can change them. */
 export const JUDGE_RULES = {
@@ -63,12 +62,8 @@ export function ranThrough(
 }
 
 /** Our value was far enough in the past (ours, and their clock if known) that it can't be skipped. */
-export function pastForPartner(
-  value: number,
-  writtenAt: number,
-  partnerOffset: number | null,
-): boolean {
-  return value <= writtenAt - JUDGE_RULES.pastByMs + Math.min(0, partnerOffset ?? 0);
+export function pastForThem(value: number, writtenAt: number, theirOffset: number | null): boolean {
+  return value <= writtenAt - JUDGE_RULES.pastByMs + Math.min(0, theirOffset ?? 0);
 }
 
 export interface Sent {
@@ -89,55 +84,18 @@ export function seenByRewrite(
   held: number | undefined,
   rewriteAt: number,
   signals: readonly number[],
-  partnerOffset: number | null,
+  theirOffset: number | null,
   gapMs = JUDGE_RULES.runningGapMs,
 ): boolean {
   return (
     held === sent.value &&
     ranThrough(sent.at, rewriteAt, signals, gapMs) &&
-    pastForPartner(sent.value, sent.at, partnerOffset)
+    pastForThem(sent.value, sent.at, theirOffset)
   );
 }
 
 /**
- * Is `stamp` a Boogie's (on another computer)? Either marked and backdated (eagle/stamp.ts
- * isBoogieWrite; `partnerOffset` corrects the age for a partner clock known to be behind, so their
- * marked saves don't look old enough), or exactly one more than a value that Boogie also knew:
- * Boogie writes a value unmarked only when its floor was `prev + 1` (the item's previous
- * lastModified), `entry + 1` (its mtime.json entry) or `root + 1` (the root's time), and an Eagle
- * Date.now() lands on one of those exact values almost never.
- */
-export function isBoogieValue(
-  stamp: unknown,
-  arrivedAt: number,
-  known: readonly (number | null | undefined)[],
-  partnerOffset: number | null = null,
-): boolean {
-  if (typeof stamp !== 'number') return false;
-  if (isBoogieWrite(stamp, arrivedAt + Math.min(0, partnerOffset ?? 0))) return true;
-  return known.some((k) => typeof k === 'number' && stamp === k + 1);
-}
-
-/** Who wrote a record that arrived at `arrivedAt`: another Boogie, or the partner's Eagle. */
-export function writerOf(
-  rec: Rec | null | undefined,
-  arrivedAt: number,
-  known: readonly (number | null | undefined)[] = [],
-  partnerOffset: number | null = null,
-): 'boogie' | 'partner' {
-  return isBoogieValue(rec?.lastModified, arrivedAt, known, partnerOffset) ? 'boogie' : 'partner';
-}
-
-/** Only lastModified moved: a touch (ours or another Boogie's), or an Eagle save that changed nothing. */
-export function onlyStampChanged(before: Rec | null, after: Rec | null): boolean {
-  if (!before || !after) return false;
-  const { lastModified: _a, ...b } = before;
-  const { lastModified: _b, ...a } = after;
-  return same(a, b);
-}
-
-/**
- * What a partner's rewrite of mtime.json from its memory did with one of our recent raises.
+ * What their Eagle's rewrite of mtime.json from its memory did with one of our recent raises.
  * `now`: the id's value in the file now.
  * - reraise: it put our value back or dropped the id. Their memory holds an older value (or none),
  *   so writing our same value to mtime.json again is enough: their poll sees it go up (or sees a
@@ -161,14 +119,14 @@ export function raiseFate(
 export type TouchChoice = 'touch' | 'notNeeded' | 'changedSince' | 'newerAnnounced' | 'capped';
 
 /**
- * Whether to re-send one item now to the partner's running Eagle (a touch, or a re-raise).
+ * Whether to re-send one item now to their running Eagle (a touch, or a re-raise).
  * - notNeeded: nothing of ours waits for their Eagle (not pending, or seen), and no raise of ours
  *   was undone (`urgent`) while the file is still the version we raised.
  * - changedSince: the file isn't what the index has: an outside write landed, so it is read and
  *   logged first; a touch would re-send it as ours.
  * - newerAnnounced: mtime.json holds a value above the file's own that isn't ours: their newer
- *   version is on its way (Dropbox delivered mtime.json first). Touching now would put ours above
- *   it and their old copy would then land as a plain edit.
+ *   version is on its way (the sync service delivered mtime.json first). Touching now would put
+ *   ours above it and their old copy would then land as a plain edit.
  * - capped: re-sent too often lately; their Eagle isn't re-reading it, so stop answering every save.
  */
 export function touchChoice(t: {

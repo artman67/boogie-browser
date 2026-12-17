@@ -21,7 +21,8 @@ npm run e2e -- --no-build    # reuse the last build
 reaches the desktop or the real clipboard: the launch helper refuses to start Electron unless
 `DISPLAY` is that Xvfb and `WAYLAND_DISPLAY` is unset, and `xclip` runs against the same display.
 
-Everything the app writes lands in `.tmp/electron-qa/`:
+Everything the app writes lands in `.tmp/electron-qa/` (or in `E2E_WORK`, an absolute path under
+`.tmp/`, so two runs can go at once):
 
 - `libs/` fresh reflinked copies of the sample fixture (one per test file) and one shared
   read-only copy of the large private library (`big.library`) when it is there

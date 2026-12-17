@@ -34,9 +34,9 @@
   const ports = $derived(portLines(status?.ports ?? null));
   // Dropbox's state only means something for a library that's shared over it.
   const shared = $derived(!!library.current?.shared);
-  const partnerName = $derived(library.current?.partnerName?.trim() || null);
-  const partner = $derived(partnerText(status?.partner, partnerName));
-  const oldCopies = $derived(oldCopiesText(status?.partner, partnerName));
+  const partnerName = $derived(library.current?.sharedWith?.trim() || null);
+  const partner = $derived(partnerText(status?.protection, partnerName));
+  const oldCopies = $derived(oldCopiesText(status?.protection, partnerName));
 
   // "5 min ago" needs a clock, but not a poll of the app.
   let now = $state(Date.now());
@@ -97,7 +97,9 @@
 
   {#if partner}
     <span class="grp partner" title="Seen through the library’s shared files">
-      <span class="dot" class:on={status?.partner?.active}></span><span class="txt">{partner}</span>
+      <span class="dot" class:on={status?.protection?.active}></span><span class="txt"
+        >{partner}</span
+      >
     </span>
   {/if}
 

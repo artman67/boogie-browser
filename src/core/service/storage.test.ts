@@ -19,7 +19,7 @@ function fakeSession(name: string, over: Partial<Session>): Session {
       setMeta: (key: string, value: string | null) =>
         value === null ? meta.delete(key) : meta.set(key, value),
     },
-    shared: false,
+    sharing: null,
     readOnly: false,
     closed: false,
     ...over,
@@ -32,8 +32,8 @@ const touch = (p: string, secondsAgo: number) => {
 };
 
 describe('the pass after an open, by where the library lives', () => {
-  it('a shared (Dropbox) library gets both passes on every open', async () => {
-    const s = fakeSession('shared', { shared: true, readOnly: true });
+  it('a shared library gets both passes on every open', async () => {
+    const s = fakeSession('shared', { sharing: { with: null, eagle: false }, readOnly: true });
     for (let i = 0; i < 2; i++) {
       const plan = await verifyPlan(s, {});
       expect(plan).toMatchObject({ statPass: true, conflictScan: true });

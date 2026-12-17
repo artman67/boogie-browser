@@ -1,5 +1,5 @@
 // Sync safety on the REAL core (adapter, index, journal, watcher) against a sandbox copy, with
-// the partner's running Eagle played by a small model that behaves as Eagle does: its window
+// the other person's running Eagle played by a small model that behaves as Eagle does: its window
 // shows the records it loaded; a save writes the whole record from
 // memory with lastModified = its Date.now(); ~3 s later it rewrites mtime.json from its memory;
 // its poll re-reads an item only when the mtime.json value went up, and skips one less than
@@ -8,18 +8,15 @@ import { copyFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { EagleItemRecord, HistoryEntry } from '../../shared/types';
-import { createCoreHost } from './index';
-import { CLOCK_RULES, PARTNER_TIMING } from './partner';
-import { eagleNow, openSandbox, type Sandbox } from './testSandbox';
+import { CLOCK_RULES, PROTECTION_TIMING } from './protection';
+import { openSandbox, type Sandbox } from './testSandbox';
 
 let sb: Sandbox | null = null;
-const closers: (() => Promise<void>)[] = [];
-const timing = { ...PARTNER_TIMING, recheckAfterMs: [...PARTNER_TIMING.recheckAfterMs] };
+const timing = { ...PROTECTION_TIMING, recheckAfterMs: [...PROTECTION_TIMING.recheckAfterMs] };
 const clockRules = { ...CLOCK_RULES };
 afterEach(async () => {
-  Object.assign(PARTNER_TIMING, timing, { recheckAfterMs: [...timing.recheckAfterMs] });
+  Object.assign(PROTECTION_TIMING, timing, { recheckAfterMs: [...timing.recheckAfterMs] });
   Object.assign(CLOCK_RULES, clockRules);
-  for (const close of closers.splice(0)) await close();
   await sb?.close();
   sb = null;
 });
@@ -27,7 +24,8 @@ const shared = async (opts: Parameters<typeof openSandbox>[0] = {}) =>
   (sb = await openSandbox({
     area: 'sync-safety-2',
     shared: true,
-    partner: 'Sam',
+    sharedWith: 'Sam',
+    theyUseEagle: true,
     completeMtime: true,
     ...opts,
   }));
@@ -54,8 +52,8 @@ const entry = (s: Sandbox, pred: (h: HistoryEntry) => boolean, ms?: number) =>
   until(s, async () => (await history(s)).find(pred), ms);
 const repairs = async (s: Sandbox) => (await history(s)).filter((h) => h.actor.kind === 'system');
 
-/** The partner's running Eagle (see the top of the file). `skewMs`: its clock minus ours. */
-class PartnersEagle {
+/** Their running Eagle (see the top of the file). `skewMs`: its clock minus ours. */
+class TheirEagle {
   map: Record<string, number> = {};
   shown = new Map<string, string>();
   constructor(
@@ -64,7 +62,7 @@ class PartnersEagle {
   ) {
     this.start();
   }
-  now = () => eagleNow(Date.now() + this.skewMs);
+  now = () => Date.now() + this.skewMs;
   private file = (id: string) => join(this.s.libPath, 'images', `${id}.info`, 'metadata.json');
   /** A (cached) start: its memory from mtime.json, its window from the files as they are now. */
   start(): void {
@@ -94,7 +92,7 @@ class PartnersEagle {
     }
     return out;
   }
-  /** The partner edits an item in their window. */
+  /** They edit an item in their window. */
   save(id: string, edit: (rec: EagleItemRecord) => void): void {
     const rec = JSON.parse(this.shown.get(id)!) as EagleItemRecord;
     edit(rec);
@@ -118,34 +116,32 @@ const setRoot = (s: Sandbox, edit: (root: Record<string, any>) => void) => {
   writeFileSync(path, JSON.stringify(root));
 };
 
-describe("The partner's Eagle writes over a change of yours", () => {
+describe('their Eagle writes over a change of yours', () => {
   it('an old copy with an edit of theirs: logged as "may have written", counted in the status, never repaired by itself', async () => {
     const s = await shared();
     const [a] = s.itemIds;
-    const eagle = new PartnersEagle(s); // its window keeps the old copy
+    const eagle = new TheirEagle(s); // its window keeps the old copy
     await s.host.api.updateItems([a], { addTags: ['mine'] });
-    expect((await s.host.api.getStatus()).partner).toMatchObject({ active: false, pending: 1 });
+    expect((await s.host.api.getStatus()).protection).toMatchObject({ active: false, pending: 1 });
     eagle.save(a, (r) => (r.star = 5));
     eagle.rewriteMtime();
     const name = JSON.parse(eagle.shown.get(a)!).name;
     const stale = await entry(s, (h) => !!h.staleOverwrite);
-    expect(stale.label).toBe(
-      `Sam's Eagle may have written an old copy over your change to “${name}”`,
-    );
+    expect(stale.label).toBe(`Sam may have written an old copy over your change to “${name}”`);
     await sleep(1500);
     expect(await repairs(s)).toEqual([]);
     expect(s.read(a).tags).not.toContain('mine');
-    expect((await s.host.api.getStatus()).partner?.oldCopies).toBe(1);
+    expect((await s.host.api.getStatus()).protection?.oldCopies).toBe(1);
     await s.host.api.undo(stale.groupId); // "Put my change back"
     expect(s.read(a)).toMatchObject({ star: 5, tags: expect.arrayContaining(['mine']) });
     expect((await history(s))[0]!.label).toBe(`Put back your change to “${name}”`);
-    expect((await s.host.api.getStatus()).partner?.oldCopies).toBeUndefined();
+    expect((await s.host.api.getStatus()).protection?.oldCopies).toBeUndefined();
   });
 
   it('"Keep Sam\'s" leaves their version, survives reopening, and clears the notice', async () => {
     const s = await shared();
     const [a] = s.itemIds;
-    const eagle = new PartnersEagle(s);
+    const eagle = new TheirEagle(s);
     await s.host.api.updateItems([a], { addTags: ['mine'] });
     eagle.save(a, (r) => (r.star = 5));
     eagle.rewriteMtime();
@@ -155,11 +151,11 @@ describe("The partner's Eagle writes over a change of yours", () => {
     expect(readFileSync(join(s.libPath, 'images', `${a}.info`, 'metadata.json'), 'utf8')).toBe(
       onDisk,
     );
-    expect((await s.host.api.getStatus()).partner?.oldCopies).toBeUndefined();
+    expect((await s.host.api.getStatus()).protection?.oldCopies).toBeUndefined();
     await s.host.api.openLibrary(s.libPath); // reopening: the choice is in the journal
     const again = (await history(s)).find((h) => h.groupId === stale.groupId);
     expect(again).toMatchObject({ staleOverwrite: true, keptTheirs: true });
-    expect((await s.host.api.getStatus()).partner?.oldCopies).toBeUndefined();
+    expect((await s.host.api.getStatus()).protection?.oldCopies).toBeUndefined();
     const plain = (await history(s)).find((h) => !h.staleOverwrite)!;
     await expect(s.host.api.keepTheirs(plain.groupId)).rejects.toThrow(/may have been overwritten/);
   });
@@ -169,7 +165,7 @@ describe("The partner's Eagle writes over a change of yours", () => {
     const [a, b, c] = s.itemIds;
     const anatomy = (await s.host.api.createFolder('Anatomy', null)).id;
     const figure = (await s.host.api.createFolder('Figure', null)).id;
-    const eagle = new PartnersEagle(s);
+    const eagle = new TheirEagle(s);
     await s.host.api.updateItems([a], { addTags: ['wip'] });
     await s.host.api.updateItems([b], { addFolders: [anatomy] });
     await flushed(s, a);
@@ -188,14 +184,14 @@ describe("The partner's Eagle writes over a change of yours", () => {
     expect(s.read(a).tags).not.toContain('wip');
     expect(s.read(b).folders).not.toContain(anatomy);
     expect((await history(s)).filter((h) => h.staleOverwrite).map((h) => h.label)).toEqual([
-      "Sam's Eagle may have written an old copy over your changes to 2 items",
+      'Sam may have written an old copy over your changes to 2 items',
     ]);
   });
 
   it('a deliberate revert while their Eagle runs is logged with the button, never repaired', async () => {
     const s = await shared();
     const [a, b] = s.itemIds;
-    const eagle = new PartnersEagle(s);
+    const eagle = new TheirEagle(s);
     await s.host.api.updateItems([a], { addTags: ['wip'] });
     await flushed(s, a);
     expect(eagle.poll().reread).toEqual([a]); // their window shows the tag
@@ -203,7 +199,7 @@ describe("The partner's Eagle writes over a change of yours", () => {
     eagle.rewriteMtime();
     const e = await entry(s, (h) => !!h.staleOverwrite);
     const name = JSON.parse(eagle.shown.get(a)!).name;
-    expect(e.label).toBe(`Sam's Eagle may have written an old copy over your change to “${name}”`);
+    expect(e.label).toBe(`Sam may have written an old copy over your change to “${name}”`);
     await sleep(1500);
     expect(s.read(a).tags).not.toContain('wip');
     expect(await repairs(s)).toEqual([]);
@@ -227,13 +223,13 @@ describe("The partner's Eagle writes over a change of yours", () => {
   it('once their Eagle saved the item with your change in it, their later revert is a plain edit', async () => {
     const s = await shared();
     const [a] = s.itemIds;
-    const eagle = new PartnersEagle(s);
+    const eagle = new TheirEagle(s);
     await s.host.api.updateItems([a], { addTags: ['mine'] });
     await flushed(s, a);
     eagle.poll();
     eagle.save(a, (r) => (r.star = 1)); // keeps your tag: their Eagle has your version
     eagle.rewriteMtime();
-    await until(s, async () => (await s.host.api.getStatus()).partner?.pending === 0);
+    await until(s, async () => (await s.host.api.getStatus()).protection?.pending === 0);
     eagle.save(a, (r) => (r.tags = r.tags.filter((t) => t !== 'mine')));
     eagle.rewriteMtime();
     await entry(s, (h) => h.label === 'Sam edited 1 item' && (h.at ?? 0) > 0, 10_000);
@@ -245,16 +241,16 @@ describe("The partner's Eagle writes over a change of yours", () => {
   it('seen through their rewrite from memory: no longer waiting, and even a revert with an edit is only offered', async () => {
     const s = await shared();
     const [a, b] = s.itemIds;
-    const eagle = new PartnersEagle(s);
+    const eagle = new TheirEagle(s);
     eagle.save(b, (r) => (r.star = 3)); // they are working
     eagle.rewriteMtime();
-    await until(s, async () => (await s.host.api.getStatus()).partner?.active);
+    await until(s, async () => (await s.host.api.getStatus()).protection?.active);
     await s.host.api.updateItems([a], { addTags: ['mine'] });
     await flushed(s, a);
     expect(eagle.poll().reread).toContain(a);
     eagle.save(b, (r) => (r.star = 4));
     eagle.rewriteMtime(); // holds exactly our value for a
-    await until(s, async () => (await s.host.api.getStatus()).partner?.pending === 0);
+    await until(s, async () => (await s.host.api.getStatus()).protection?.pending === 0);
     // Two saves of theirs that Dropbox delivered as one: the tag removed, a rating set.
     eagle.save(a, (r) => ((r.tags = r.tags.filter((t) => t !== 'mine')), (r.star = 5)));
     eagle.rewriteMtime();
@@ -265,13 +261,13 @@ describe("The partner's Eagle writes over a change of yours", () => {
   });
 
   it('an Eagle that quit is not "seen": the edit still reaches their window at their next start', async () => {
-    PARTNER_TIMING.activeMs = 4000;
+    PROTECTION_TIMING.activeMs = 4000;
     const s = await shared();
     const [a, b, c] = s.itemIds;
-    const eagle = new PartnersEagle(s);
+    const eagle = new TheirEagle(s);
     eagle.save(b, (r) => (r.star = 3)); // their last save, then they quit (mtime.json rewritten)
     eagle.rewriteMtime();
-    await until(s, async () => (await s.host.api.getStatus()).partner?.active);
+    await until(s, async () => (await s.host.api.getStatus()).protection?.active);
     await sleep(1000);
     await s.host.api.updateItems([a], { addTags: ['mine'] }); // just after they quit
     await flushed(s, a);
@@ -280,7 +276,7 @@ describe("The partner's Eagle writes over a change of yours", () => {
     eagle.save(c, (r) => (r.star = 2));
     eagle.rewriteMtime(); // holds our value for a, from memory only
     await sleep(3000);
-    expect((await s.host.api.getStatus()).partner?.pending).toBe(1);
+    expect((await s.host.api.getStatus()).protection?.pending).toBe(1);
     expect(eagle.poll().reread).toContain(a); // re-sent into their window
     eagle.save(a, (r) => (r.star = 4));
     expect(s.read(a).tags).toContain('mine');
@@ -289,10 +285,10 @@ describe("The partner's Eagle writes over a change of yours", () => {
   it('quick folder writes right after theirs never push a stamp into their future', async () => {
     const s = await shared();
     const [a, b] = s.itemIds;
-    const eagle = new PartnersEagle(s);
+    const eagle = new TheirEagle(s);
     eagle.save(b, (r) => (r.star = 3));
     eagle.rewriteMtime();
-    await until(s, async () => (await s.host.api.getStatus()).partner?.active);
+    await until(s, async () => (await s.host.api.getStatus()).protection?.active);
     setRoot(s, (root) => (root.modificationTime = eagle.now())); // they created a folder
     await sleep(2500);
     let last = '';
@@ -319,7 +315,7 @@ describe('re-sending never loses an outside write', () => {
     const mark = s.events.length;
     // Their Eagle saved its old copy with their rating right after us, skipping its mtime.json
     // update; ~3 s later it rewrote mtime.json from memory, a back to its old value.
-    const theirs = { ...base, star: 5, lastModified: eagleNow() };
+    const theirs = { ...base, star: 5, lastModified: Date.now() };
     writeFileSync(join(s.libPath, 'images', `${a}.info`, 'metadata.json'), JSON.stringify(theirs));
     await sleep(2500);
     s.rewriteMtimeAsEagle({ [a]: base.lastModified! });
@@ -341,14 +337,14 @@ describe('re-sending never loses an outside write', () => {
     await s.host.api.updateItems([a], { addTags: ['mine'] });
     await flushed(s, a);
     const ours = s.read(a).lastModified!;
-    const V = eagleNow(Math.max(Date.now(), ours + 1));
+    const V = Math.max(Date.now(), ours + 1);
     s.rewriteMtimeAsEagle({ [a]: V }); // their raise; it also says their Eagle is running
     await sleep(3500);
     expect(s.read(a).lastModified).toBe(ours); // not touched
     const theirs = { ...base, star: 5, lastModified: V };
     writeFileSync(join(s.libPath, 'images', `${a}.info`, 'metadata.json'), JSON.stringify(theirs));
     const stale = await entry(s, (h) => !!h.staleOverwrite);
-    expect(stale.label).toMatch(/^Sam's Eagle may have written an old copy/);
+    expect(stale.label).toMatch(/^Sam may have written an old copy/);
     await s.host.api.undo(stale.groupId);
     expect(s.read(a).tags).toContain('mine');
     expect(s.read(a).star).toBe(5);
@@ -357,7 +353,7 @@ describe('re-sending never loses an outside write', () => {
   it('an Eagle that keeps putting a raise back gets it at most 3 times, then a warning', async () => {
     const s = await shared();
     const [a, b] = s.itemIds;
-    const eagle = new PartnersEagle(s); // never polls: it keeps its old value for a
+    const eagle = new TheirEagle(s); // never polls: it keeps its old value for a
     await s.host.api.updateItems([a], { addTags: ['mine'] });
     await flushed(s, a);
     const ours = s.read(a).lastModified!;
@@ -376,7 +372,7 @@ describe('re-sending never loses an outside write', () => {
     expect(resent).toBe(3);
     expect(s.read(a).lastModified).toBe(ours);
     expect((await s.host.api.getStatus()).writeProblem).toBe(
-      "Sam's Eagle isn't picking up 1 of your changes. Ask Sam to restart Eagle.",
+      'Sam isn’t picking up 1 of your changes. Ask Sam to restart their app.',
     );
   });
 
@@ -393,7 +389,7 @@ describe('re-sending never loses an outside write', () => {
       copyFileSync(f, to);
       return to;
     });
-    const eagle = new PartnersEagle(s);
+    const eagle = new TheirEagle(s);
     const job = await s.job((await s.host.api.importPaths(files.slice(0, 2))).jobId);
     const kept = (job.result as { added: string[] }).added;
     for (const id of kept) await flushed(s, id);
@@ -420,7 +416,7 @@ describe('clocks', () => {
   it("our clock 30 s ahead of theirs: their Eagle doesn't skip the edit, and it survives their next save", async () => {
     const s = await shared();
     const [a] = s.itemIds;
-    const eagle = new PartnersEagle(s, -30_000);
+    const eagle = new TheirEagle(s, -30_000);
     await s.host.api.updateItems([a], { addTags: ['mine'] });
     await flushed(s, a);
     expect(eagle.poll()).toEqual({ reread: [a], skipped: [] });
@@ -432,122 +428,15 @@ describe('clocks', () => {
     CLOCK_RULES.minSpreadMs = 0;
     const s = await shared();
     const [, b] = s.itemIds;
-    const eagle = new PartnersEagle(s, -5 * 60_000);
+    const eagle = new TheirEagle(s, -5 * 60_000);
     for (let i = 1; i <= 3; i++) {
       eagle.save(b, (r) => (r.star = i));
       eagle.rewriteMtime();
       await until(s, async () => (await s.host.api.getItem(b))?.star === i);
     }
     const st = await s.host.api.getStatus();
-    expect(st.partner?.active).toBe(true);
-    expect(st.writeProblem).toMatch(/^Sam's computer clock seems about 5 minutes behind yours/);
-  });
-});
-
-describe('another Boogie on the same library (one user on two machines)', () => {
-  it('its touches are not logged, its edits are named as such, and it is not the partner Eagle', async () => {
-    const s = await shared();
-    const home = join(s.dir, 'homeB');
-    const hostB = await createCoreHost({
-      paths: {
-        config: join(home, 'config'),
-        cache: join(home, 'cache'),
-        data: join(home, 'data'),
-        tmp: join(home, 'cache/tmp'),
-      },
-      deps: {
-        eagleMonitor: { check: async () => ({ running: false, openLibraryPath: null }) },
-        dropbox: { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
-      },
-      discovery: { home: join(s.dir, 'no-home') },
-    });
-    closers.push(() => hostB.close());
-    await hostB.api.addLibrary(s.libPath);
-    await hostB.api.setLibraryOptions(s.libPath, { partnerName: 'Sam', shared: true });
-    await hostB.api.openLibrary(s.libPath);
-    await hostB.api.refresh({ full: true });
-
-    const [x, y] = s.itemIds;
-    await s.host.api.updateItems([x], { addTags: ['fromA'] });
-    await hostB.api.updateItems([y], { addTags: ['fromB'] });
-    const onA = await entry(s, (h) => h.itemIds.includes(y) && h.actor.kind === 'external');
-    expect(onA).toMatchObject({
-      actor: { kind: 'external', name: 'Boogie on another computer' },
-      label: 'Boogie on another computer edited 1 item',
-    });
-    const onB = await until(s, async () =>
-      (await hostB.api.listHistory()).find(
-        (h) => h.itemIds.includes(x) && h.actor.kind === 'external',
-      ),
-    );
-    expect(onB.actor.name).toBe('Boogie on another computer');
-    await sleep(3000);
-    for (const api of [s.host.api, hostB.api]) {
-      expect((await api.getStatus()).partner?.active).toBe(false);
-      expect((await api.listHistory()).filter((h) => h.actor.name === 'Sam')).toEqual([]);
-    }
-  });
-});
-
-describe('a Boogie on another computer, unmarked', () => {
-  it("its write right after the partner's folder change is its own: our change stays protected", async () => {
-    const s = await shared();
-    const home = join(s.dir, 'homeB2');
-    const hostB = await createCoreHost({
-      paths: {
-        config: join(home, 'config'),
-        cache: join(home, 'cache'),
-        data: join(home, 'data'),
-        tmp: join(home, 'cache/tmp'),
-      },
-      deps: {
-        eagleMonitor: { check: async () => ({ running: false, openLibraryPath: null }) },
-        dropbox: { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
-      },
-      discovery: { home: join(s.dir, 'no-home') },
-    });
-    closers.push(() => hostB.close());
-    await hostB.api.addLibrary(s.libPath);
-    await hostB.api.setLibraryOptions(s.libPath, { partnerName: 'Sam', shared: true });
-    await hostB.api.openLibrary(s.libPath);
-    await hostB.api.refresh({ full: true });
-
-    const [x] = s.itemIds;
-    const original = s.read(x); // what the partner's Eagle window still shows (a cached start)
-    await s.host.api.updateItems([x], { addTags: ['fromA'] });
-    await sleep(2500);
-    expect((await s.host.api.getStatus()).partner?.pending).toBe(1);
-    // The partner's Eagle creates a folder (its root save stamps its Date.now()).
-    setRoot(s, (root) => {
-      root.folders.push({
-        id: 'MPARTNERFLDR1',
-        name: 'Sam new',
-        description: '',
-        children: [],
-        modificationTime: Date.now(),
-        tags: [],
-        password: '',
-        passwordTips: '',
-      });
-      root.modificationTime = eagleNow();
-    });
-    await sleep(1500); // both Boogies take the root in
-    // The user on machine B files x into it a moment later: B's stamp is the root time + 1, unmarked.
-    await hostB.api.updateItems([x], { addFolders: ['MPARTNERFLDR1'] });
-    await sleep(6000);
-    const statusA = (await s.host.api.getStatus()).partner;
-    expect(statusA?.pending).toBe(1); // still waiting for the partner's Eagle
-    const onA = (await history(s)).find(
-      (h) => h.itemIds.includes(x) && h.actor.kind === 'external',
-    );
-    expect(onA?.actor.name).toBe('Boogie on another computer');
-    // The partner's Eagle, still on its old copy, rates x: A offers its change back.
-    const theirs = { ...original, star: 5, lastModified: eagleNow() };
-    writeFileSync(join(s.libPath, 'images', `${x}.info`, 'metadata.json'), JSON.stringify(theirs));
-    s.rewriteMtimeAsEagle({ [x]: theirs.lastModified });
-    const stale = await entry(s, (h) => !!h.staleOverwrite && h.itemIds.includes(x));
-    await s.host.api.undo(stale.groupId);
-    expect(s.read(x).tags).toContain('fromA');
+    expect(st.protection?.active).toBe(true);
+    expect(st.writeProblem).toMatch(/^Sam’s computer clock seems about 5 minutes behind yours/);
   });
 });
 
@@ -563,7 +452,7 @@ describe('resolving, and undo', () => {
       },
     });
     const [a] = s.itemIds;
-    const eagle = new PartnersEagle(s);
+    const eagle = new TheirEagle(s);
     await s.host.api.updateItems([a], { addTags: ['mine'] });
     eagleHere = true; // Eagle opened this library on this computer: read-only here
     await s.host.api.refresh();
@@ -622,7 +511,7 @@ describe('outside folder changes', () => {
     const path = join(s.libPath, 'metadata.json');
     const root = JSON.parse(readFileSync(path, 'utf8'));
     root.folders.push({
-      id: 'MPARTNERFLDR1',
+      id: 'MSAMFOLDER001',
       name: 'Hands',
       description: '',
       children: [],
@@ -631,35 +520,37 @@ describe('outside folder changes', () => {
       password: '',
       passwordTips: '',
     });
-    root.modificationTime = eagleNow(Date.now() + 1);
+    root.modificationTime = Date.now() + 1;
     writeFileSync(path, JSON.stringify(root));
     const e = await entry(s, (h) => h.label === 'Sam added folder “Hands”');
     expect(e).toMatchObject({ kind: 'external', undoable: true });
     await s.host.api.undo(e.groupId);
     const after = JSON.parse(readFileSync(path, 'utf8'));
-    expect(after.folders.some((f: { id: string }) => f.id === 'MPARTNERFLDR1')).toBe(false);
+    expect(after.folders.some((f: { id: string }) => f.id === 'MSAMFOLDER001')).toBe(false);
   });
 });
 
-describe('a shared library without a partner name', () => {
-  it('names outside changes neutrally, never "Dropbox"', async () => {
-    const s = await shared({ partner: null });
+describe('without the Eagle checks', () => {
+  it('generic sharing names the other person', async () => {
+    const s = await shared({ sharedWith: null, theyUseEagle: false });
     const [, b] = s.itemIds;
     s.writeAsEagle(b, (r) => (r.star = 2));
     const e = await entry(s, (h) => h.actor.kind === 'external');
     expect(e).toMatchObject({
-      actor: { name: 'Your partner' },
-      label: 'Your partner edited 1 item',
+      actor: { name: 'Someone else' },
+      label: 'Someone else edited 1 item',
     });
+    expect((await s.host.api.getStatus()).protection).toBeUndefined();
   });
-});
 
-describe('status', () => {
-  it('a library outside Dropbox says so instead of a Dropbox state, and has no partner', async () => {
+  it('an unshared library has no sync state and no protection', async () => {
     const s = (sb = await openSandbox({ area: 'sync-safety-2' }));
     const st = await s.host.api.getStatus();
-    expect(st.sync).toMatchObject({ state: 'idle', detail: 'Not in Dropbox' });
-    expect(st.partner).toBeUndefined();
+    expect(st.sync.state).toBeUndefined();
+    expect(st.protection).toBeUndefined();
     expect(st.writeProblem).toBeUndefined();
+    s.writeAsEagle(s.itemIds[0]!, (r) => (r.star = 3));
+    const e = await entry(s, (h) => h.actor.kind === 'external');
+    expect(e.label).toBe('Changed outside Boogie: edited 1 item');
   });
 });

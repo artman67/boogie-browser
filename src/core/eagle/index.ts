@@ -7,4 +7,3 @@ export * from './root';
 export * from './order';
 export { conflictedCopyBase, isConflictedCopy } from './read';
 export { childPath } from './paths';
-export { isBoogieStamp, isBoogieWrite } from './stamp';

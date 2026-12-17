@@ -1,14 +1,15 @@
 // The undo journal: every change to a library (ours, an agent's, or one that arrived from
-// the partner) recorded OUTSIDE the library, grouped per action, with the exact before/after text.
+// outside) recorded OUTSIDE the library, grouped per action, with the exact before/after text.
 // It powers the History tab and undo, and doubles as a backup of anything we overwrite.
 //
 //   <dir>/<libraryId>/journal.sqlite   groups, changes, blobs, moved_out, partner_pending (WAL)
 //   <dir>/<libraryId>/store/           item folders moved out by "delete permanently"
 //
-// It also keeps, for a library shared with a partner, which items Boogie changed that the
-// partner's Eagle may not have shown yet (and the copy it most likely still holds), so a stale
-// overwrite from that Eagle can be recognised (stale.ts, service/partner), and whether each such
-// entry was resolved: undone ("Put my change back") or kept as the partner's ("Keep theirs").
+// It also keeps, for a library shared with someone who uses Eagle, which items Boogie changed
+// that their Eagle may not have shown yet (and the copy it most likely still holds), so a stale
+// overwrite from that Eagle can be recognised (stale.ts, service/protection), and whether each
+// such entry was resolved: undone ("Put my change back") or kept as theirs ("Keep theirs"). The
+// "partner" table and method names predate the sharing modes and stay as stored.
 //
 // The planning rules (what undo may touch) live in plan.ts,
 // undoItem.ts and undoRoot.ts.
@@ -87,7 +88,7 @@ CREATE TABLE IF NOT EXISTS groups (
   undone_by   TEXT,
   undo_of     TEXT,
   stale       INTEGER NOT NULL DEFAULT 0,     -- an external stale overwrite (see stale.ts)
-  kept        INTEGER NOT NULL DEFAULT 0      -- ...resolved by keeping the partner's version
+  kept        INTEGER NOT NULL DEFAULT 0      -- ...resolved by keeping their version
 );
 CREATE INDEX IF NOT EXISTS groups_at ON groups(at);
 CREATE TABLE IF NOT EXISTS changes (
@@ -114,9 +115,9 @@ CREATE TABLE IF NOT EXISTS moved_out (
   at        INTEGER NOT NULL,
   PRIMARY KEY (group_id, item_id)
 ) WITHOUT ROWID;
--- Shared libraries: items Boogie changed that the partner's Eagle may not have shown yet, with the
+-- "They use Eagle": items Boogie changed that their Eagle may not have shown yet, with the
 -- text it most likely still holds (the item before the first such change). NULL: not known.
--- seen = 1: their running Eagle most likely re-read our version (not proof: see service/partner);
+-- seen = 1: their running Eagle most likely re-read our version (not proof: see service/protection);
 -- at is then when it was marked seen, and the row is dropped a day later.
 CREATE TABLE IF NOT EXISTS partner_pending (
   item_id   TEXT PRIMARY KEY,
@@ -124,7 +125,7 @@ CREATE TABLE IF NOT EXISTS partner_pending (
   at        INTEGER NOT NULL,
   seen      INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
--- For a stale-overwrite group: per item, the copy the partner's Eagle held (so undo keeps their new edits).
+-- For a stale-overwrite group: per item, the copy their Eagle held (so undo keeps their new edits).
 CREATE TABLE IF NOT EXISTS stale_bases (
   group_id  TEXT NOT NULL,
   item_id   TEXT NOT NULL,
@@ -302,7 +303,7 @@ class JournalImpl implements JournalStore {
 
   /**
    * `staleBases` marks the group as a stale overwrite (HistoryEntry.staleOverwrite): per item, the
-   * copy the partner's Eagle held. Undoing the group then puts back only what that copy reverted.
+   * copy their Eagle held. Undoing the group then puts back only what that copy reverted.
    */
   recordExternal(
     libraryId: string,
@@ -358,11 +359,11 @@ class JournalImpl implements JournalStore {
     return this.toEntry(libraryId, row);
   }
 
-  // ───────────────────────── partner-pending items ─────────────────────────
+  // ───────────────────────── pending items ("They use Eagle") ─────────────────────────
 
   /**
    * After a Boogie group in a shared library commits: every existing item it changed becomes
-   * pending, keeping the text from before the FIRST pending change (what the partner's Eagle
+   * pending, keeping the text from before the FIRST pending change (what their Eagle
    * still holds). An item their Eagle had most likely picked up (seen) starts over from this change.
    * New items are left out: Eagle always reads an item folder it hasn't seen.
    */
@@ -422,7 +423,7 @@ class JournalImpl implements JournalStore {
       .get() as number;
   }
 
-  /** The copy the partner's Eagle most likely holds; null if unknown, undefined if not pending. */
+  /** The copy their Eagle most likely holds; null if unknown, undefined if not pending. */
   partnerPendingBase(libraryId: string, id: string): string | null | undefined {
     return this.partnerPendingState(libraryId, id)?.base;
   }
@@ -448,7 +449,7 @@ class JournalImpl implements JournalStore {
    * when it first was.
    *
    * What an automatic conflict merge wrote is a version like any other. It has to be: when that
-   * merge is undone and the partner's Eagle (which never showed the undo) saves the same values
+   * merge is undone and their Eagle (which never showed the undo) saves the same values
    * again, this is the version that says they were here before and were taken back, so they become
    * a question instead of being taken a second time.
    */
@@ -507,7 +508,7 @@ class JournalImpl implements JournalStore {
       .get(since) as number;
   }
 
-  /** "Keep theirs": the partner's version stands; nothing on disk changes. The entry, or null. */
+  /** "Keep theirs": their version stands; nothing on disk changes. The entry, or null. */
   markKeptTheirs(groupId: string): HistoryEntry | null {
     try {
       const libraryId = libraryOfGroup(groupId);

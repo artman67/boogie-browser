@@ -10,6 +10,7 @@ import type {
   MutationResult,
 } from '../../shared/types';
 import type { ChangeContext, ItemWrite } from '../contracts';
+import { rootEditWarning } from '../../shared/sharing';
 import { PartialWriteError } from '../eagle';
 import { notFound, skip } from './skips';
 import { buildLibraryState } from './state';
@@ -19,7 +20,7 @@ import { chunks, Mutex, yieldToLoop } from './util';
 /** Big batches are written in slices of this many, yielding to the event loop between them. */
 export const CHUNK = 200;
 
-/** Who Boogie's own safety writes are logged as (putting back a stale overwrite; see partner.ts). */
+/** Who Boogie's own safety writes are logged as (merging a conflicted copy, say). */
 export const BOOGIE: Actor = { kind: 'system', name: 'Boogie' };
 
 const noPause = () => yieldToLoop();
@@ -40,11 +41,9 @@ export function ensureWritable(s: Session): void {
   if (s.readOnly) throw new Error(s.readOnlyReason ?? 'This library is read-only.');
 }
 
-/** Folder and tag-group edits can't reach a running Eagle in a shared library. */
+/** Folder, tag group and quick access edits can't reach their open Eagle ("They use Eagle"). */
 export function sharedWarning(s: Session): string | undefined {
-  if (!s.shared) return undefined;
-  const who = s.partnerName ? `${s.partnerName}'s` : "your partner's";
-  return `Eagle on ${who} computer won't pick this up until it restarts, and may undo it.`;
+  return rootEditWarning(s.sharing);
 }
 
 export function currentCounts(s: Session): Counts {
@@ -102,11 +101,11 @@ export async function runGroup(
       }
     }
     if (s.syncPromise) for (const id of [...t.changed, ...t.added]) s.dirtyDuringSync.add(id);
-    // Shared library: the partner's Eagle may not show these yet (partner.ts).
+    // "They use Eagle": their Eagle may not show these yet (service/protection).
     try {
-      if (entry) s.partner?.afterGroup(entry.groupId, t.changed);
+      if (entry) s.protection?.afterGroup(entry.groupId, t.changed);
     } catch (e) {
-      console.error("[boogie] could not note changes for the partner's Eagle", e);
+      console.error('[boogie] could not note changes for the other Eagle', e);
     }
     announce(s, t, entry);
     if (failed) throw failure;
@@ -214,7 +213,7 @@ const gaveUp = new WeakMap<Session, number>();
  */
 export async function settleSharedFile(s: Session, relPath: string): Promise<void> {
   const dropbox = s.env.deps.dropbox;
-  if (!s.shared || !dropbox.fileStatus) return;
+  if (!s.sharing || !dropbox.fileStatus) return;
   if (s.lib.recentSelfWrites().has(relPath)) return;
   if (Date.now() - (gaveUp.get(s) ?? -Infinity) < SETTLE.restMs) return;
   const file = join(s.lib.root, relPath);
@@ -245,7 +244,6 @@ export async function writeRoot(
   if (!done) return false;
   s.root = JSON.parse(done.after) as EagleRootRecord;
   s.index.setRoot(s.root);
-  s.partner?.noteRoot(s.root.modificationTime); // another Boogie's items may build on it (+1)
   t.root = true;
   return true;
 }

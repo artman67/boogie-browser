@@ -1,4 +1,4 @@
-// Undo: agents can revert the changes agents made, never the user's or the partner's.
+// Undo: agents can revert the changes agents made, never the user's or outside changes.
 import { z } from 'zod';
 import { library } from '../schemas';
 import type { HistoryEntry } from '../../../shared/types';
@@ -11,7 +11,7 @@ export function registerUndoTool(tool: Tool): void {
     {
       title: 'Undo',
       description:
-        "Undo an agent's change by group_id (default: your latest). Fields edited since are left alone and reported as conflicts. The user's and the partner's changes can't be undone here.",
+        "Undo an agent's change by group_id (default: your latest). Fields edited since are left alone and reported as conflicts. The user's changes and outside changes can't be undone here.",
       input: z.strictObject({ library, group_id: z.string().min(1).optional() }),
       // Reverting can remove things again (tags, folders), so it is not a harmless add.
       kind: 'changing',

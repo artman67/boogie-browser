@@ -1,16 +1,8 @@
-// The sync-safety decisions as pure functions, one case per situation seen with real Eagle.
+// The Eagle-check decisions as pure functions, one case per situation seen with real Eagle.
 import { afterEach, describe, expect, it } from 'vitest';
-import { CLOCK_RULES, PartnerClock } from './clock';
-import {
-  isBoogieValue,
-  judgeOutsideWrite,
-  onlyStampChanged,
-  raiseFate,
-  ranThrough,
-  seenByRewrite,
-  touchChoice,
-  writerOf,
-} from './judge';
+import { onlyStampChanged } from '../external';
+import { CLOCK_RULES, TheirClock } from './clock';
+import { judgeOutsideWrite, raiseFate, ranThrough, seenByRewrite, touchChoice } from './judge';
 
 const base = {
   id: 'A',
@@ -54,29 +46,6 @@ describe('an outside write over a change of ours their Eagle may not have shown'
   it('touch-only changes are recognised', () => {
     expect(onlyStampChanged(ours, { ...ours, lastModified: 9 })).toBe(true);
     expect(onlyStampChanged(ours, { ...ours, star: 1, lastModified: 9 })).toBe(false);
-  });
-});
-
-describe("who wrote it: another Boogie, or the partner's Eagle", () => {
-  const now = 1_790_000_100_000;
-  it("a marked, backdated stamp is a Boogie's; a fresh marked one is an Eagle batch", () => {
-    expect(writerOf({ lastModified: 1_790_000_000_373 }, now)).toBe('boogie'); // 100 s old
-    expect(writerOf({ lastModified: 1_790_000_098_373 }, now)).toBe('partner'); // 1.6 s old
-    expect(writerOf({ lastModified: 1_790_000_000_372 }, now)).toBe('partner');
-  });
-
-  it("an unmarked stamp exactly one above a value it knew is a Boogie's", () => {
-    const prev = 1_790_000_090_111; // the item's lastModified, its mtime.json entry, or a root time
-    expect(isBoogieValue(prev + 1, now, [prev])).toBe(true);
-    expect(isBoogieValue(prev + 2, now, [prev])).toBe(false); // an Eagle Date.now() lands anywhere
-    expect(isBoogieValue(prev + 1, now, [null, undefined])).toBe(false);
-  });
-
-  it("their clock behind ours doesn't make their marked saves look old enough", () => {
-    const t = now - 42_000;
-    const theirSave = t - (t % 1000) + 373; // marked, about 42 s "old" on arrival
-    expect(isBoogieValue(theirSave, now, [], null)).toBe(true); // clock unknown: taken as a Boogie's
-    expect(isBoogieValue(theirSave, now, [], -40_000)).toBe(false); // 40 s behind: it's fresh
   });
 });
 
@@ -158,13 +127,13 @@ describe('whether to re-send an item now', () => {
   });
 });
 
-describe("the partner's clock", () => {
+describe('their clock', () => {
   const rules = { ...CLOCK_RULES };
   afterEach(() => Object.assign(CLOCK_RULES, rules));
   const MIN = 60_000;
 
   it('behind ours: estimated from their save stamps, warned about, their times put on our clock', () => {
-    const c = new PartnerClock();
+    const c = new TheirClock();
     const t0 = 1_790_000_000_000;
     // Their clock is 5 minutes behind; deliveries take 2-9 s.
     for (const [i, delay] of [9_000, 2_000, 4_000].entries()) {
@@ -174,14 +143,14 @@ describe("the partner's clock", () => {
     const now = t0 + 5 * MIN;
     expect(c.offset(now)).toBe(-5 * MIN - 2_000); // the fastest delivery
     expect(c.problem('Sam', now)).toMatch(
-      /^Sam's computer clock seems about 5 minutes behind yours/,
+      /^Sam’s computer clock seems about 5 minutes behind yours/,
     );
     // A save they stamp now (5 minutes behind on their clock) reads as recent, not old news.
     expect(now - c.toOurs(now - 5 * MIN, now)).toBeLessThan(10_000);
   });
 
   it('ahead of ours: no warning (their stamps are then always in our past from their side)', () => {
-    const c = new PartnerClock();
+    const c = new TheirClock();
     const t0 = 1_790_000_000_000;
     for (let i = 0; i < 3; i++) c.add(t0 + i * 2 * MIN + 30_000, t0 + i * 2 * MIN + 3_000);
     expect(c.offset(t0 + 5 * MIN)).toBe(27_000);
@@ -191,7 +160,7 @@ describe("the partner's clock", () => {
   it('a morning backlog does not hide their real offset once they work live', () => {
     const now0 = 1_790_000_000_000;
     const behind = 3 * MIN;
-    const c = new PartnerClock();
+    const c = new TheirClock();
     for (let i = 0; i < 6; i++) c.add(now0 - 14 * 60 * MIN + i * 10 * MIN - behind, now0 + i * MIN);
     let t = now0 + 60 * MIN;
     for (let i = 0; i < 10; i++, t += 2 * MIN) c.add(t - behind, t + 3_000 + (i % 5) * 1_000);
@@ -201,12 +170,12 @@ describe("the partner's clock", () => {
 
   it('a backlog is not their clock, whether it lands at once or over minutes', () => {
     const now = 1_790_000_000_000;
-    const burst = new PartnerClock();
+    const burst = new TheirClock();
     for (let i = 0; i < 10; i++) burst.add(now - 3 * 60 * MIN + i * MIN, now + i * 50);
     expect(burst.offset(now + 1000)).toBeNull();
     expect(burst.toOurs(now - 60 * MIN, now + 1000)).toBe(now - 60 * MIN); // old news stays old
     // Evening saves (18:00-19:00, their clock right) downloaded over 5 minutes next morning.
-    const slow = new PartnerClock();
+    const slow = new TheirClock();
     for (let i = 0; i < 6; i++) slow.add(now - 14 * 60 * MIN + i * 10 * MIN, now + i * MIN);
     expect(slow.offset(now + 5 * MIN)).toBeNull();
     expect(slow.problem('Sam', now + 5 * MIN)).toBeNull();

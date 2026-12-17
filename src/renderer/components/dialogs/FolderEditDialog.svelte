@@ -176,7 +176,7 @@
             >
           {/each}
           {#if icon && !folderIcon(icon)}
-            <span class="dg-hint">Uses Eagle’s {quoted(icon)} icon, which Boogie can’t draw.</span>
+            <span class="dg-hint">Uses the {quoted(icon)} icon, which Boogie can’t draw.</span>
           {/if}
         </div>
       </div>

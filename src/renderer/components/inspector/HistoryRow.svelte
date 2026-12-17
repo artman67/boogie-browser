@@ -30,7 +30,7 @@
   const waiting = $derived(stale && !undone && !kept);
   const parts = $derived(rowParts(entry, history.entries));
   // A shared library without a partner name gets "Dropbox" as the actor: never call that a person.
-  const partner = $derived(library.current?.partnerName?.trim() || null);
+  const partner = $derived(library.current?.sharedWith?.trim() || null);
   // An outside change nobody is named for ("Outside Boogie", "Dropbox") gets the same people icon
   // as the status strip, not initials that read like a person ("OB").
   const anonymous = $derived(kind === 'external' && entry.actor.name !== partner);

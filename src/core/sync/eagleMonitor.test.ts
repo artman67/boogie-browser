@@ -2,30 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { createEagleMonitor, isEagleCommandLine, wineToPosix } from './eagleMonitor';
+import { createEagleMonitor, isEagleCommandLine } from './eagleMonitor';
 import { SCRATCH } from './testUtil';
-
-describe('wineToPosix', () => {
-  it.each([
-    ['Z:\\home\\user\\Pictures\\Sketch Book.library', '/home/user/Pictures/Sketch Book.library'],
-    ['z:/home/user/x.library', '/home/user/x.library'],
-    [
-      'Z:\\run\\media\\user\\Drive\\Libraries\\Big Library.library',
-      '/run/media/user/Drive/Libraries/Big Library.library',
-    ],
-    ['Z:\\home\\user\\x.library\\', '/home/user/x.library'],
-    ['Z:\\', '/'],
-    ['/home/user/already.library', '/home/user/already.library'],
-    ['C:\\users\\user\\Documents\\x.library', null], // Wine's private C: drive: can't map
-    ['D:\\art\\x.library', null],
-    ['\\\\server\\share\\x.library', null],
-    ['relative\\x.library', null],
-    ['', null],
-    [null, null],
-  ])('%s -> %s', (input, expected) => {
-    expect(wineToPosix(input)).toBe(expected);
-  });
-});
 
 describe('isEagleCommandLine', () => {
   it('matches Eagle itself, however Wine spells the command', () => {
@@ -65,7 +43,7 @@ describe('isEagleCommandLine', () => {
   });
 });
 
-// A fake /proc, a fake Eagle API on port 0, and a fake bottle: nothing here depends on a real Eagle.
+// A fake /proc, a fake Eagle API on port 0, and a fake home: nothing here depends on a real Eagle.
 mkdirSync(SCRATCH, { recursive: true });
 const scratch = mkdtempSync(join(SCRATCH, 'mon-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -87,14 +65,16 @@ function fakeProc(name: string, procs: string[][]): string {
   return dir;
 }
 
-function fakeBottle(name: string, rootDir: string | null): string {
-  const users = join(scratch, name, 'users');
+/** A made-up home with plain Wine, where Eagle's Settings says `rootDir` was opened last. */
+function fakeHome(name: string, rootDir: string | null): string {
+  const home = join(scratch, name, 'home');
+  const users = join(home, '.wine', 'drive_c', 'users');
   const eagle = join(users, 'user', 'AppData', 'Roaming', 'Eagle');
   mkdirSync(eagle, { recursive: true });
   mkdirSync(join(users, 'Public'), { recursive: true }); // a user with no Eagle settings
   if (rootDir !== null)
     writeFileSync(join(eagle, 'Settings'), JSON.stringify({ rootDir, libraryHistory: [] }));
-  return users;
+  return home;
 }
 
 async function fakeApi(
@@ -125,7 +105,7 @@ describe('createEagleMonitor', () => {
     const m = createEagleMonitor({
       procDir,
       apiUrl,
-      usersDir: fakeBottle('none', 'Z:\\home\\user\\y.library'),
+      home: fakeHome('none', 'Z:\\home\\user\\y.library'),
     });
     expect(await m.check()).toEqual({ running: false, openLibraryPath: null });
   });
@@ -146,7 +126,7 @@ describe('createEagleMonitor', () => {
     const m = createEagleMonitor({
       procDir,
       apiUrl,
-      usersDir: fakeBottle('api', 'Z:\\home\\user\\stale.library'),
+      home: fakeHome('api', 'Z:\\home\\user\\stale.library'),
     });
     expect(await m.check()).toEqual({
       running: true,
@@ -156,7 +136,7 @@ describe('createEagleMonitor', () => {
 
   it('falls back to the Settings file when the API is down or slow', async () => {
     const procDir = fakeProc('fallback', [EAGLE]);
-    const users = fakeBottle(
+    const home = fakeHome(
       'fallback',
       'Z:\\run\\media\\user\\Drive\\Libraries\\Big Library.library',
     );
@@ -166,7 +146,7 @@ describe('createEagleMonitor', () => {
     };
     // nothing listening
     expect(
-      await createEagleMonitor({ procDir, apiUrl: 'http://127.0.0.1:9', usersDir: users }).check(),
+      await createEagleMonitor({ procDir, apiUrl: 'http://127.0.0.1:9', home }).check(),
     ).toEqual(want);
     // listening but never answers
     const hang = await fakeApi(() => 'hang');
@@ -176,7 +156,7 @@ describe('createEagleMonitor', () => {
         procDir,
         apiUrl: hang,
         apiTimeoutMs: 200,
-        usersDir: users,
+        home,
       }).check(),
     ).toEqual(want);
     expect(Date.now() - t0).toBeLessThan(1500);
@@ -184,14 +164,14 @@ describe('createEagleMonitor', () => {
 
   it('does not mistake our own Eagle-compatible server for Eagle', async () => {
     const procDir = fakeProc('self', [EAGLE]);
-    const users = fakeBottle('self', 'Z:\\home\\user\\eagles.library');
+    const home = fakeHome('self', 'Z:\\home\\user\\eagles.library');
     const ours = await fakeApi(() => ({
       body: {
         status: 'success',
         data: { boogie: true, library: { path: '/home/user/OURS.library' } },
       },
     }));
-    const marked = await createEagleMonitor({ procDir, apiUrl: ours, usersDir: users }).check();
+    const marked = await createEagleMonitor({ procDir, apiUrl: ours, home }).check();
     expect(marked).toEqual({ running: true, openLibraryPath: '/home/user/eagles.library' });
 
     // and when the app says it owns the port, the API is not even asked
@@ -200,7 +180,7 @@ describe('createEagleMonitor', () => {
       () => (asked++, { body: { data: { library: { path: '/home/user/OURS.library' } } } }),
     );
     const port = Number(new URL(plain).port);
-    const m = createEagleMonitor({ procDir, apiUrl: plain, usersDir: users, selfPort: () => port });
+    const m = createEagleMonitor({ procDir, apiUrl: plain, home, selfPort: () => port });
     expect(await m.check()).toEqual({
       running: true,
       openLibraryPath: '/home/user/eagles.library',
@@ -216,7 +196,7 @@ describe('createEagleMonitor', () => {
     const m = createEagleMonitor({
       procDir,
       apiUrl,
-      usersDir: fakeBottle('cdrive', 'Z:\\home\\user\\other.library'),
+      home: fakeHome('cdrive', 'Z:\\home\\user\\other.library'),
     });
     expect(await m.check()).toEqual({ running: true, openLibraryPath: null });
   });
@@ -231,7 +211,7 @@ describe('createEagleMonitor', () => {
     const m = createEagleMonitor({
       procDir,
       apiUrl,
-      usersDir: fakeBottle('cache', null),
+      home: fakeHome('cache', null),
       now: () => t,
     });
     await Promise.all([m.check(), m.check(), m.check()]);

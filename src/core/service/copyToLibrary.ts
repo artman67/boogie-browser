@@ -67,7 +67,7 @@ interface CopyResult extends ImportResult {
 export async function listLibraryFolders(s: Session, targetPath: string): Promise<FolderNode[]> {
   const ref = libraryRef(targetPath);
   if (!(await pathExists(join(ref.path, 'metadata.json'))))
-    throw new Error(`${quoted(ref.name)} doesn't look like an Eagle library.`);
+    throw new Error(`${quoted(ref.name)} doesn't look like a library.`);
   const lib = await s.env.deps.eagle.open(ref.path, {
     readOnly: true,
     journal: s.journal,
@@ -85,7 +85,7 @@ async function openTarget(s: Session, targetPath: string): Promise<LibraryRef> {
   const ref = libraryRef(targetPath);
   if (ref.id === s.ref.id) throw new Error('Pick a different library to copy into.');
   if (!(await pathExists(join(ref.path, 'metadata.json'))))
-    throw new Error(`${quoted(ref.name)} doesn't look like an Eagle library.`);
+    throw new Error(`${quoted(ref.name)} doesn't look like a library.`);
   const open = s.env.findOpen(ref.id);
   if (open?.readOnly)
     throw new Error(

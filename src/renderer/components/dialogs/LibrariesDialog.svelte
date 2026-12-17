@@ -118,7 +118,7 @@
     const { path, value } = partner;
     partner = null;
     try {
-      await api.setLibraryOptions(path, { partnerName: value.trim() || null });
+      await api.setLibraryOptions(path, { sharedWith: value.trim() || null });
       await refresh();
     } catch (e) {
       errors = { ...errors, [path]: errorText(e) };
@@ -160,7 +160,7 @@
       { separator: true },
       {
         label: 'Partner name…',
-        run: () => void (partner = { path: k.path, value: k.partnerName ?? '' }),
+        run: () => void (partner = { path: k.path, value: k.sharedWith ?? '' }),
       },
       { label: 'Shared over Dropbox', checked: k.shared, run: () => toggleShared(k) },
       { separator: true },
@@ -182,7 +182,7 @@
   }
 
   const shareLabel = (k: KnownLibrary) =>
-    k.partnerName ? `Dropbox · shared with ${k.partnerName}` : 'Dropbox · shared';
+    k.sharedWith ? `Dropbox · shared with ${k.sharedWith}` : 'Dropbox · shared';
 </script>
 
 <Modal

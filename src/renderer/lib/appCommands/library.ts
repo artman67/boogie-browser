@@ -38,7 +38,7 @@ export async function emptyTrash(): Promise<void> {
   // A running Eagle on another computer never notices items leaving.
   const lib = library.current;
   const partner = lib?.shared
-    ? `\n\n${lib.partnerName ? `${lib.partnerName}’s Eagle` : 'Your partner’s Eagle'} will keep showing them until it restarts.`
+    ? `\n\n${lib.sharedWith ? `${lib.sharedWith}’s Eagle` : 'Your partner’s Eagle'} will keep showing them until it restarts.`
     : '';
   const ok = await ui.confirm(
     'Empty the trash?',

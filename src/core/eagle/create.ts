@@ -81,7 +81,7 @@ export async function probeLibrary(root: string): Promise<{
       ok: false,
       applicationVersion: null,
       reason: missing
-        ? 'This folder is not an Eagle library (it has no metadata.json).'
+        ? 'This folder is not a library (it has no metadata.json).'
         : "The library's metadata.json can't be read right now. It may still be syncing.",
     };
   }

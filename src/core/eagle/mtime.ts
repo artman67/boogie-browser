@@ -1,6 +1,6 @@
 // mtime.json batcher.
 //
-// This file is what makes a change show up in the partner's running Eagle (and survive its next save):
+// This file is what makes a change show up in a running Eagle elsewhere (and survive its next save):
 // Eagle notices item edits ONLY through `mtime.json[id]` going up. So every item write, create,
 // rename and move-in queues a raise here, and a flush writes the whole file ~1 s after the last one.
 //
@@ -20,7 +20,7 @@ const REAL_COUNT_EVERY_MS = 60_000;
 const RETRY_AFTER_ERROR_MS = 5_000;
 /** A background flush that keeps failing this long is reported. Shorter failures are usually a sync in progress. */
 const REPORT_AFTER_MS = 60_000;
-/** How long written raises are remembered for `recent()` (a partner Eagle's rewrite lands within seconds). */
+/** How long written raises are remembered for `recent()` (a running Eagle's rewrite lands within seconds). */
 const REMEMBER_WRITTEN_MS = 60_000;
 
 interface MtimeOptions {
@@ -99,7 +99,7 @@ export class MtimeBatcher {
 
   /**
    * What mtime.json holds for `id` right now (0 if nothing). A new lastModified must go above it,
-   * or the raise is a no-op and the partner's Eagle, which only reacts to a value going up, never looks.
+   * or the raise is a no-op and a running Eagle, which only reacts to a value going up, never looks.
    */
   async entryFor(id: string): Promise<number> {
     let sig: string;
@@ -170,7 +170,7 @@ export class MtimeBatcher {
     return this.written.get(id)?.value;
   }
 
-  /** What we wrote for `id` in the last minute (service/partner uses it to judge a foreign rewrite). */
+  /** What we wrote for `id` in the last minute (service/protection uses it to judge a foreign rewrite). */
   infoFor(id: string): RaiseInfo | undefined {
     const w = this.written.get(id);
     return w ? { ...w } : undefined;

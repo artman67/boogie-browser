@@ -1,6 +1,6 @@
 // The EagleLibrary implementation: the only code in the app that reads or writes a library.
 // Every write is: fresh read from disk, apply the change, lastModified bump, journal the before
-// and after text, atomic write, then queue the mtime.json raise that lets the partner's Eagle see it.
+// and after text, atomic write, then queue the mtime.json raise that lets a running Eagle see it.
 import { constants } from 'node:fs';
 import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
@@ -316,7 +316,7 @@ class EagleLibraryImpl implements EagleAdapter {
     if (!checkedMutation(mutate(rec))) return null;
     if (ctx && JSON.stringify(rec) === baseline) return null;
 
-    // Backdated, above mtime.json's entry and the root's time, and marked (stamp.ts): the partner's
+    // Backdated, above mtime.json's entry and the root's time (stamp.ts): a running
     // Eagle only re-reads an item when that value goes up, and skips one less than 500 ms behind
     // its clock.
     const lastModified = itemStamp(
@@ -355,14 +355,14 @@ class EagleLibraryImpl implements EagleAdapter {
   }
 
   /**
-   * Rewrite an item with no field change, so a partner's Eagle that kept an old copy re-reads it.
+   * Rewrite an item with no field change, so an Eagle elsewhere that kept an old copy re-reads it.
    * Its lastModified, and so its mtime.json value, go above both
    * the file's and mtime.json's current values: Eagle re-reads an item only when that value goes
    * up. The value is backdated like every item stamp, so an Eagle whose clock is behind ours
    * doesn't skip it as its own write (stamp.ts). Not journaled: no field a user could undo changed.
    *
    * `ifText`: touch only if the file still is exactly this text (what the caller last read). A file
-   * that changed since (the partner's save landing) is left alone and null returned, so a touch can
+   * that changed since (a save of theirs landing) is left alone and null returned, so a touch can
    * never re-send someone else's write as ours.
    */
   async touchItem(id: string, opts: { ifText?: string } = {}): Promise<ItemWrite | null> {
@@ -395,7 +395,7 @@ class EagleLibraryImpl implements EagleAdapter {
 
   /**
    * Put the item's current lastModified in mtime.json again, without touching the item: after a
-   * partner's rewrite from memory put our value back or dropped the id, their poll then sees the
+   * rewrite from their Eagle's memory put our value back or dropped the id, their poll then sees the
    * value go up (or a new id) and reads the file. Cheaper than a touch: no item write to upload.
    */
   async reannounce(id: string): Promise<number | null> {
@@ -424,12 +424,12 @@ class EagleLibraryImpl implements EagleAdapter {
     }
   }
 
-  /** Plain English when the batched mtime.json write has kept failing, so a partner's Eagle can't see edits. */
+  /** Plain English when the batched mtime.json write has kept failing, so other apps can't see edits. */
   writeProblem(): string | null {
     const err = this.mtime.problem();
     if (!err) return null;
     const why = err instanceof LibraryUnreadableError ? err.reason : (err as Error)?.message;
-    return `Boogie can't update mtime.json in this library (${why ?? 'unknown error'}), so Eagle on another computer won't see your edits until it can.`;
+    return `Boogie can't update mtime.json in this library (${why ?? 'unknown error'}), so other apps may not see your edits until it can.`;
   }
 
   /**
@@ -653,7 +653,7 @@ class EagleLibraryImpl implements EagleAdapter {
   }
 
   /**
-   * The name comes from a fresh read: a caller's record may predate a rename (ours or the partner's).
+   * The name comes from a fresh read: a caller's record may predate a rename (ours or someone else's).
    * The picture it replaces is journaled (base64, under thumbnailJournalRel) so undo can put it
    * back: always with `keepOld` (a custom thumbnail, an undo or redo), within a per-action budget
    * otherwise (a refresh). One that isn't kept is still recorded, as not kept.
@@ -746,8 +746,8 @@ class EagleLibraryImpl implements EagleAdapter {
     if (await pathExists(dest)) throw new Error(`Item ${id} already exists in this library.`);
     await mkdirGuarded(imagesDir(this.root), { recursive: true });
 
-    // Back with a fresh stamp of ours (above its old value), so Eagle and another Boogie see a
-    // Boogie write rather than an old one of the partner's.
+    // Back with a fresh stamp of ours (above its old value and the root's), so a running Eagle
+    // sees a new write rather than an old one.
     let text: string | null = null;
     let restamped: string | null = null;
     let lastModified = Date.now();

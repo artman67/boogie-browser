@@ -9,7 +9,7 @@ import type { CompatPrefs } from './prefs';
 import { eagleTags, indexFolders } from './shapes';
 
 export const EXTENSION_ACTOR: Actor = { kind: 'user', name: 'Browser extension' };
-export const CLIENT_ACTOR: Actor = { kind: 'agent', name: 'Eagle API client' };
+export const CLIENT_ACTOR: Actor = { kind: 'agent', name: 'API client' };
 
 export interface OpenTarget {
   kind: 'item' | 'folder' | 'smart-folder';

@@ -35,7 +35,11 @@ describe('undo, redo, history, status strip', () => {
     const f = makeFixtures();
     lib = freshLibrary('history');
     ctx = await launch({ name: 'history', open: lib });
-    await ctx.call('setLibraryOptions', lib, { partnerName: 'Sam', shared: true });
+    await ctx.call('setLibraryOptions', lib, {
+      shared: true,
+      sharedWith: 'Sam',
+      theyUseEagle: true,
+    });
     ids = await importFiles(ctx, [f('red.png'), f('blue.png')]);
     await waitCount(ctx.win, 5);
   });

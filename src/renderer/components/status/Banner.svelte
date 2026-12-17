@@ -29,7 +29,7 @@
       library.status?.sync ?? null,
       !!library.current?.shared,
       !!st?.readOnly,
-      library.current?.partnerName?.trim() || null,
+      library.current?.sharedWith?.trim() || null,
     ),
   );
   const indexing = $derived(st?.indexing ?? null);

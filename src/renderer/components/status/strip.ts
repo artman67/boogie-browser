@@ -1,7 +1,7 @@
 // Small pure helpers for the status strip (kept out of the component so they can be tested).
 import type { AppStatus, HistoryEntry } from '../../../shared/types';
 
-const SYNC_WORDS: Record<AppStatus['sync']['state'], string> = {
+const SYNC_WORDS: Record<NonNullable<AppStatus['sync']['state']>, string> = {
   idle: 'Synced with Dropbox',
   syncing: 'Syncing…',
   offline: 'Dropbox is offline',
@@ -10,8 +10,8 @@ const SYNC_WORDS: Record<AppStatus['sync']['state'], string> = {
 
 /** The core's plain-English detail wins; the fixed words are the fallback. */
 export function syncText(sync: AppStatus['sync'] | null): string {
-  if (!sync) return 'Dropbox status unknown';
-  return sync.detail.trim() || SYNC_WORDS[sync.state];
+  if (!sync?.state) return 'Dropbox status unknown';
+  return sync.detail?.trim() || SYNC_WORDS[sync.state];
 }
 
 /**
@@ -40,7 +40,7 @@ export function portLines(ports: AppStatus['ports'] | null): string[] {
  * "Sam's Eagle is open · 3 of your changes waiting". Null when there's nothing worth saying
  * (the partner's Eagle isn't open and nothing of yours is waiting for it).
  */
-export function partnerText(p: AppStatus['partner'], name: string | null): string | null {
+export function partnerText(p: AppStatus['protection'], name: string | null): string | null {
   if (!p || (!p.active && !p.pending)) return null;
   const who = name ? `${name}’s Eagle` : 'The other Eagle';
   const parts = [p.active ? `${who} is open` : `${who} isn’t open`];
@@ -53,7 +53,7 @@ export function partnerText(p: AppStatus['partner'], name: string | null): strin
  * counts until you decide it in History ("Put my change back" or "Keep theirs"), or for 7 days.
  * The words are calm: Boogie can't be sure it was an old copy rather than the partner's own edit.
  */
-export function oldCopiesText(p: AppStatus['partner'], name: string | null): string | null {
+export function oldCopiesText(p: AppStatus['protection'], name: string | null): string | null {
   const n = p?.oldCopies ?? 0;
   if (n <= 0) return null;
   const who = name ? `${name}’s Eagle` : 'your partner’s Eagle';

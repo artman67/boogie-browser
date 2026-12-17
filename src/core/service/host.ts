@@ -16,7 +16,8 @@ import type {
   LibraryState,
 } from '../../shared/types';
 import type { AppPaths, MediaService } from '../contracts';
-import type { KnownStore } from '../libraries/known';
+import { sharingOf } from '../../shared/sharing';
+import type { KnownOptions, KnownStore } from '../libraries/known';
 import type { SettingsStore } from '../libraries/settings';
 import { pathExists } from '../libraries/fsutil';
 import { libraryRef } from '../libraryId';
@@ -29,7 +30,14 @@ import { isItemId } from '../eagle/ids';
 import { JobManager } from './jobs';
 import { startVerify } from './external';
 import { AgentPauses } from './agents';
-import { closeSession, decideReadOnly, openSession, startSession, startSync } from './session';
+import {
+  applySharing,
+  closeSession,
+  decideReadOnly,
+  openSession,
+  startSession,
+  startSync,
+} from './session';
 import { buildLibraryState } from './state';
 import type { Env, Session } from './types';
 import { Looks } from '../looks';
@@ -155,11 +163,7 @@ export class CoreService {
   private async openInternal(path: string): Promise<LibraryState> {
     const ref = libraryRef(path);
     // Look before closing the current library, so a wrong folder doesn't close what you have open.
-    if (!(await pathExists(join(ref.path, 'metadata.json')))) {
-      throw new Error(
-        `${quoted(ref.name)} doesn't look like an Eagle library (there is no metadata.json in it).`,
-      );
-    }
+    await this.needLibraryFolder(ref);
     const old = this.session;
     // Agents have it open already: show their session.
     let session = this.background.get(ref.id) ?? null;
@@ -174,10 +178,7 @@ export class CoreService {
         await closeSession(old);
       }
       const entry = (await this.known.find(ref.path)) ?? (await this.known.add(ref.path, 'user'));
-      session = await openSession(this.envFor(ref.id), ref.path, {
-        shared: entry.shared,
-        partnerName: entry.partnerName,
-      });
+      session = await openSession(this.envFor(ref.id), ref.path, entry);
     }
     if (this.session && this.session !== session) {
       const previous = this.session;
@@ -209,13 +210,17 @@ export class CoreService {
     });
   }
 
+  /** A folder without metadata.json is refused before anything else happens. */
+  private async needLibraryFolder(ref: LibraryRef): Promise<void> {
+    if (!(await pathExists(join(ref.path, 'metadata.json'))))
+      throw new Error(
+        `${quoted(ref.name)} doesn't look like a library (there is no metadata.json in it).`,
+      );
+  }
+
   async addLibrary(path: string): Promise<KnownLibrary> {
     const ref = libraryRef(path);
-    if (!(await pathExists(join(ref.path, 'metadata.json')))) {
-      throw new Error(
-        `${quoted(ref.name)} doesn't look like an Eagle library (there is no metadata.json in it).`,
-      );
-    }
+    await this.needLibraryFolder(ref);
     return { ...(await this.known.add(ref.path, 'user')), exists: true };
   }
 
@@ -223,22 +228,16 @@ export class CoreService {
     return this.known.forget(path);
   }
 
-  async setLibraryOptions(
-    path: string,
-    opts: { partnerName?: string | null; shared?: boolean; readOnly?: boolean },
-  ): Promise<void> {
+  async setLibraryOptions(path: string, opts: KnownOptions): Promise<void> {
+    const wasEagle = !!sharingOf(await this.known.find(path))?.eagle;
     const entry = await this.known.setOptions(path, opts);
-    const s = entry ? this.sessionById(entry.id) : null;
+    if (!entry) return;
+    const s = this.sessionById(entry.id);
     if (s && opts.readOnly !== undefined) await this.recheckOne(s);
-    if (entry && s) {
-      // No longer shared: nothing waits for a partner's Eagle, and months-old bases must not be
-      // used if it is shared again later.
-      if (s.shared && !entry.shared) s.partner?.unshared();
-      s.shared = entry.shared;
-      s.partnerName = entry.partnerName;
-      this.statusThrottled();
-    } else if (entry && !entry.shared) {
-      // Not open: the journal keeps its pending list until the next open, so clear it there.
+    if (s && !s.closed) applySharing(s, entry);
+    else if (wasEagle !== !!sharingOf(entry)?.eagle) {
+      // Not open: the Eagle checks turned on or off, so clear the pending list now (as an open
+      // library's applySharing would), or the next open would reuse it.
       const journal = this.deps.createJournal({ dir: join(this.paths.data, 'journal') });
       try {
         journal.clearAllPartnerPending?.(entry.id);
@@ -246,6 +245,23 @@ export class CoreService {
         journal.close();
       }
     }
+  }
+
+  /**
+   * Point a library entry at another folder (the library was moved). Libraries are known to the
+   * index cache and the journal by their path, so it is a new library there: History from before
+   * the move stays with the old folder, untouched.
+   */
+  relocateLibrary(path: string, newPath: string): Promise<KnownLibrary> {
+    // One at a time with opening, so the library can't open half way through.
+    return this.busy.run(async () => {
+      const old = libraryRef(path);
+      const ref = libraryRef(newPath);
+      await this.needLibraryFolder(ref);
+      if (ref.id !== old.id && this.sessionById(old.id))
+        throw new Error('Close the library first.');
+      return { ...(await this.known.relocate(path, ref.path)), exists: true };
+    });
   }
 
   getLibraryState(): LibraryState | null {
@@ -300,10 +316,7 @@ export class CoreService {
       throw new Error(
         `Boogie doesn't know ${quoted(ref.name)}. The user adds libraries in the app.`,
       );
-    const session = await openSession(this.envFor(ref.id), ref.path, {
-      shared: entry.shared,
-      partnerName: entry.partnerName,
-    });
+    const session = await openSession(this.envFor(ref.id), ref.path, entry);
     this.background.set(ref.id, session);
     startSession(session);
     return session;
@@ -390,9 +403,9 @@ export class CoreService {
     s.readOnlyKind = now.kind;
     s.env.emit('library', buildLibraryState(s));
     s.env.statusChanged();
-    // Editable again: re-sends to the partner's Eagle that waited go ahead, and so do conflicted copies.
+    // Editable again: re-sends to their Eagle that waited go ahead, and so do conflicted copies.
     if (!s.readOnly) {
-      s.partner?.resume();
+      s.protection?.resume();
       void runConflictPass(s);
     }
     // Eagle opened it here (or writing was switched off): running imports stop between files.
@@ -403,33 +416,24 @@ export class CoreService {
 
   async getStatus(): Promise<AppStatus> {
     const s = this.session && !this.session.closed ? this.session : null;
-    // Dropbox only matters for a library shared through it; anything else says so plainly.
-    const notShared = { state: 'idle' as const, detail: s ? 'Not in Dropbox' : 'No library open' };
+    // Dropbox's state only for a shared library in a Dropbox folder (the tool says null otherwise).
     const [dropbox, eagle] = await Promise.all([
-      s?.shared
-        ? this.deps.dropbox
-            .check()
-            .catch(() => ({ state: 'unknown' as const, detail: 'Dropbox status unavailable' }))
-        : notShared,
+      s?.sharing ? this.deps.dropbox.check(s.ref.path).catch(() => null) : null,
       this.deps.eagleMonitor.check().catch(() => ({ running: false, openLibraryPath: null })),
     ]);
-    const partner = s?.partner?.status();
-    // Anything that keeps the partner's Eagle from seeing edits: mtime.json writes failing, their
-    // clock far behind ours, or changes their Eagle keeps not picking up.
-    const writeProblem = s?.lib.writeProblem?.() ?? s?.partner?.problem() ?? null;
+    const protection = s?.protection?.status();
+    // Anything that keeps other apps from seeing edits: mtime.json writes failing, or with "They
+    // use Eagle" their clock far behind ours or changes their Eagle keeps not picking up.
+    const writeProblem = s?.lib.writeProblem?.() ?? s?.protection?.problem() ?? null;
     return {
-      sync: {
-        state: dropbox.state,
-        detail: dropbox.detail,
-        conflicts: s ? conflictFiles(s) : [],
-      },
+      sync: { conflicts: s ? conflictFiles(s) : [], ...(dropbox ?? {}) },
       eagle: { running: eagle.running, openLibraryPath: eagle.openLibraryPath },
       ports: { ...this.ports },
       agents: this.agents.map((a) => ({ ...a, paused: this.agentPauses.isPaused(a.name) })),
       lastExternal: this.lastExternal,
       unreadableItems: s?.index.unreadableIds?.().length ?? 0,
       ...(this.missingTools.length ? { missingTools: this.missingTools } : {}),
-      ...(partner ? { partner } : {}),
+      ...(protection ? { protection } : {}),
       ...(writeProblem ? { writeProblem } : {}),
     };
   }

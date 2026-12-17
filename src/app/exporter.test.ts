@@ -119,10 +119,10 @@ describe('ExportJobs', () => {
   it('refuses to export into a library or a missing folder', async () => {
     const { jobs } = setup([], {});
     await expect(jobs.start(['1'], join(dir, 'Art.library'))).rejects.toThrow(
-      /outside any Eagle library/,
+      /outside any library/,
     );
     await expect(jobs.start(['1'], join(dir, 'Art.library', 'images'))).rejects.toThrow(
-      /outside any Eagle library/,
+      /outside any library/,
     );
     await expect(jobs.start(['1'], join(dir, 'nope'))).rejects.toThrow(/does not exist/);
     await expect(jobs.start(['1'], 'relative/dir')).rejects.toThrow(/Pick a folder/);

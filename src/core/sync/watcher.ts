@@ -1,4 +1,4 @@
-// LibraryWatcher: notices changes that arrive from outside (another person's Eagle in a shared
+// LibraryWatcher: notices changes that arrive from outside (another person editing a shared
 // library, Eagle on this machine) and tells the service which items to re-read.
 //
 // Why it looks the way it does:
@@ -13,14 +13,13 @@
 //   `<id>.info` folder before its metadata.json. So an id we report whose file isn't there yet (or
 //   is an older copy) is watched for a while, and reported again when its file arrives.
 // - Our own writes echo back through the same channels; `lib.recentSelfWrites()` lets us skip them.
-// - A partner's Eagle rewrites mtime.json from memory about 3 s after each of its saves, which can
-//   swallow or revert one of our raises. Such a "foreign" rewrite is
-//   reported with the ids we raised lately, so the service can judge which need raising again. It
-//   also tells us that Eagle is running. A Boogie on another computer (raising only its own
-//   marked, backdated values, eagle/stamp.ts) is not that, though it may still undo a raise. Eagle's `backup/backup-*.json` files are no signal:
-//   one comes with each of those rewrites anyway, they keep the root's time, and Boogie writes
-//   them too.
-// - A value that goes DOWN is a rewrite from someone's memory, or a save by a partner whose clock
+// - An Eagle elsewhere rewrites mtime.json from memory about 3 s after each of its saves, which can
+//   swallow or revert one of our raises. Such a "foreign" rewrite is reported with the ids we
+//   raised lately, so the service can judge which need raising again ("They use Eagle" only). It
+//   also tells us that Eagle is running. Any other outside rewrite is reported the same way: the
+//   files can't tell writers apart. Eagle's `backup/backup-*.json` files are no signal: one comes
+//   with each of those rewrites anyway, they keep the root's time, and Boogie writes them too.
+// - A value that goes DOWN is a rewrite from someone's memory, or a save by someone whose clock
 //   is behind ours: either way that item is read again.
 //
 // The watcher only READS the library (stat, readFile). It never writes.
@@ -29,7 +28,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ConflictFile } from '../../shared/types';
 import type { EagleLibrary, LibraryWatcher, WatchEvents } from '../contracts';
-import { isBoogieWrite, isConflictedCopy } from '../eagle';
+import { isConflictedCopy } from '../eagle';
 import { isPlainObject } from '../eagle/json';
 import { rootConflicts } from './conflicts';
 
@@ -44,7 +43,7 @@ export interface WatcherOptions {
   rootDebounceMs?: number;
   /**
    * How long a reported id whose file hasn't arrived yet is watched (checked every poll). Default
-   * 120000: when a partner's Eagle writes a thousand items, Dropbox can take well over 30 s.
+   * 120000: when someone else writes a thousand items, a sync service can take well over 30 s.
    */
   recheckMs?: number;
 }
@@ -479,11 +478,7 @@ class Session {
     const changed: string[] = [];
     let lowered = 0; // we only ever raise: a value going down is someone else's rewrite
     let selfCount = 0;
-    let othersRaised = 0;
     let newestRaised: number | null = null; // the newest save stamp in it (see `at` below)
-    let allBoogie = true; // every value someone else raised is a Boogie's (eagle/stamp.ts)
-    const previous: Record<string, number | null> = {}; // raised by someone else: the value before
-    const arrived = Date.now();
     for (const [id, v] of Object.entries(cur)) {
       const n = id === 'all' ? null : num(v);
       if (n === null) continue;
@@ -496,16 +491,13 @@ class Session {
         continue;
       }
       // Ours only if we wrote this value: the adapter remembers the values it wrote. (Comparing our
-      // write time with the value can't tell: the value is the writer's clock, and a partner's save
+      // write time with the value can't tell: the value is the writer's clock, and someone's save
       // made just before ours can arrive just after it.) Adapters without that: our write time.
       const ours = this.lib.raisedValue ? this.raisedValue(id) : selfIds.get(id);
       if (ours !== undefined && ours >= n) selfCount++;
       else {
         changed.push(id);
-        othersRaised++;
-        previous[id] = seen ?? null;
         newestRaised = Math.max(newestRaised ?? n, n);
-        if (!isBoogieWrite(n, arrived)) allBoogie = false;
       }
     }
     const removed: string[] = [];
@@ -524,14 +516,10 @@ class Session {
     const listDir = allChanged && (changed.length > 0 || removed.length > 0 || selfCount === 0);
     // Not our write: we haven't written mtime.json lately, or the content says so. (The file's
     // time can't tell: Dropbox keeps the writer's time, so a rewrite made just before ours but
-    // delivered after it looks older than ours.) Another Boogie's write raises only its own
-    // (marked, backdated) values; it can still drop or lower ours when its copy of the file was
-    // older, and then ours must be sent again, but it says nothing about the partner's Eagle.
-    const otherBoogie = othersRaised > 0 && allBoogie;
+    // delivered after it looks older than ours.)
     const foreign =
       text !== prevText &&
-      (!paths.has('mtime.json') || changed.length > 0 || lowered > 0 || dropped > 0) &&
-      (!otherBoogie || lowered > 0 || dropped > 0);
+      (!paths.has('mtime.json') || changed.length > 0 || lowered > 0 || dropped > 0);
     if (foreign && this.events.foreignMtime) {
       let raisedByUs: string[] = [];
       try {
@@ -547,9 +535,8 @@ class Session {
       const values: Record<string, number> = {};
       for (const [id, v] of Object.entries(cur))
         if (id !== 'all' && num(v) !== null) values[id] = v as number;
-      const byBoogie = otherBoogie || undefined;
-      // Before the items it announces: the service judges who wrote them by what they replaced.
-      this.emit(() => this.events.foreignMtime!({ at, raisedByUs, values, previous, byBoogie }));
+      // Before the items it announces, so the service's view of their Eagle is current when they arrive.
+      this.emit(() => this.events.foreignMtime!({ at, raisedByUs, values }));
     }
     if (changed.length > 0 || listDir)
       await this.reportItems(

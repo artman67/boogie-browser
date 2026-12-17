@@ -639,8 +639,8 @@
                   >{name.slice(cut)}</span
                 >{:else}{name}{/if}</span
             >
-            {#if node.hasPassword}<span class="lk" title="Locked in Eagle"
-                ><Lock size={11} aria-label="Locked in Eagle" /></span
+            {#if node.hasPassword}<span class="lk" title="Locked with a password"
+                ><Lock size={11} aria-label="Locked with a password" /></span
               >{/if}
             {#if n}<span class="sb-ct">{n.toLocaleString()}</span>{/if}
           {/if}

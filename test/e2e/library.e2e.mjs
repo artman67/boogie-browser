@@ -75,7 +75,7 @@ describe('library management', () => {
     // A folder that isn't a library says so in plain English.
     await stubOpenDialog(app, [WORK]);
     const err = await ctx.callErr('pickLibraryFolder');
-    assert.match(err ?? '', /not an Eagle library/);
+    assert.match(err ?? '', /not a library/);
   });
 
   it('creates a new library through the Libraries dialog and opens it empty', async () => {

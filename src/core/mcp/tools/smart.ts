@@ -188,7 +188,7 @@ export function registerSmartTools(tool: Tool): void {
     {
       title: 'Save filter',
       description:
-        "Save search_items filters under a name (Eagle's saved filters); saving an existing name replaces its filters. search_items saved_filter uses it.",
+        "Save search_items filters under a name (the library's saved filters); saving an existing name replaces its filters. search_items saved_filter uses it.",
       input: z.strictObject({
         library,
         name: z.string().trim().min(1).max(200),

@@ -15,8 +15,8 @@ async function libraryOverview(call: Call, state: LibraryState) {
     path: state.ref.path,
     read_only: state.readOnly,
     read_only_reason: state.readOnlyReason,
-    shared_with_partner: me?.shared ?? false,
-    partner: me?.partnerName ?? null,
+    shared: me?.shared ?? false,
+    shared_with: me?.shared ? me.sharedWith : null,
     application_version: state.applicationVersion,
     indexing: state.indexing,
     ...(state.indexing
@@ -49,7 +49,7 @@ export function registerLibraryTools(tool: Tool): void {
     {
       title: 'Library info',
       description:
-        'A library: whether it is read-only (and why) or shared with a partner on real Eagle, item counts and top-level folders.',
+        'A library: whether it is read-only (and why), whether it is shared (and with whom), item counts and top-level folders.',
       input: z.strictObject({ library }),
       kind: 'read',
     },
@@ -77,7 +77,7 @@ export function registerLibraryTools(tool: Tool): void {
           open_in_app: state?.ref.path === k.path,
           exists: k.exists,
           shared: k.shared,
-          partner: k.partnerName,
+          shared_with: k.shared ? k.sharedWith : null,
           last_opened: iso(k.lastOpenedAt),
         })),
       };
@@ -217,7 +217,7 @@ export function registerLibraryTools(tool: Tool): void {
     {
       title: 'History',
       description:
-        "Recent changes, newest first: yours, the user's, other agents' and the partner's. undo takes a group_id of an agent's change.",
+        "Recent changes, newest first: yours, the user's, other agents' and other people's. undo takes a group_id of an agent's change.",
       input: z.strictObject({
         library,
         limit: z.number().int().min(1).max(100).optional().describe('Default 20.'),

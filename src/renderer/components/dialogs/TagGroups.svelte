@@ -21,7 +21,7 @@
   const readOnly = $derived(library.readOnly);
   const lockTip = $derived(readOnly ? readOnlyTip() : undefined);
   // A running Eagle on another computer never reloads tag groups (and may undo them).
-  const partner = $derived(library.current?.partnerName?.trim() || '');
+  const partner = $derived(library.current?.sharedWith?.trim() || '');
 
   // One thing is edited at a time. `groupName.id` is 'new' for a new group.
   let groupName = $state<{ id: string; value: string } | null>(null);

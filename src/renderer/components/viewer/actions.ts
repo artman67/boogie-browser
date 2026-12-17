@@ -50,7 +50,7 @@ export async function deleteForever(id: string): Promise<void> {
   if (!canEdit()) return;
   const ok = await ui.confirm(
     'Delete this item permanently?',
-    'It leaves the library. Boogie keeps a recoverable copy outside it, but it will not show up in Eagle anymore.',
+    'It leaves the library. Boogie keeps a recoverable copy outside it.',
     'Delete',
     true,
   );

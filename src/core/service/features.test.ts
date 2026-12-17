@@ -32,8 +32,8 @@ function kra(dir: string, name = 'paint.kra'): string {
 }
 
 describe('tags.json: starred and recent tags', () => {
-  it('reads the recent list, stars tags at the front, and warns in a shared library', async () => {
-    const s = await open({ shared: true, partner: 'Sam' });
+  it('reads the recent list, stars tags at the front, and warns when they use Eagle', async () => {
+    const s = await open({ shared: true, sharedWith: 'Sam', theyUseEagle: true });
     const tagsPath = join(s.libPath, 'tags.json');
     await s.waitFor(() =>
       s.events.some((e) => e.name === 'library' && 'recentTags' in (e.payload as object)),
@@ -47,7 +47,9 @@ describe('tags.json: starred and recent tags', () => {
 
     const r = await s.host.api.setTagStarred(['hands', 'feet'], true);
     expect(r.changed).toBe(1);
-    expect(r.warning).toMatch(/Sam's computer/);
+    expect(r.warning).toBe(
+      'If Sam has the library open, they won’t see this until they reopen it, and may put their own list back.',
+    );
     expect(json(tagsPath)).toEqual({
       historyTags: ['Atelier Sam'],
       starredTags: ['hands', 'feet'],
@@ -195,14 +197,14 @@ describe('saved filters', () => {
     await api.saveFilter('Red', { rating: [1] });
     await api.saveFilter('Blue', { rating: [2] });
     const [red5, red1, blue] = (await state(s)).savedFilters!;
-    // The partner's Eagle puts the second "Red" first before you delete it: the other "Red" stays.
+    // Their Eagle puts the second "Red" first before you delete it: the other "Red" stays.
     const list = json(file);
     writeFileSync(file, JSON.stringify([list[1], list[0], list[2]]));
     await api.deleteSavedFilter(red1!.index, red1!.name, red1!.key);
     expect(
       json(file).map((e: { rule: { rating: Record<string, boolean> } }) => e.rule.rating['5']),
     ).toEqual([true, false]);
-    // The partner removed the first one before you drag "Blue" to the top: Blue moves, nothing else.
+    // They removed the first one before you drag "Blue" to the top: Blue moves, nothing else.
     writeFileSync(file, JSON.stringify([json(file)[1]]));
     await api.moveSavedFilter(blue!.index, 0, blue!.name, blue!.key);
     expect(json(file).map((e: { name: string }) => e.name)).toEqual(['Blue']);
@@ -287,9 +289,7 @@ describe('adding items to another library', () => {
     expect(second).toMatchObject({ copied: 0, skipped: [a, b] });
     expect(second.duplicates.map((d) => d.existingId).sort()).toEqual([...first.added].sort());
     await expect(api.copyToLibrary([a], s.libPath)).rejects.toThrow(/different library/);
-    await expect(api.copyToLibrary([a], s.dir)).rejects.toThrow(
-      /doesn't look like an Eagle library/,
-    );
+    await expect(api.copyToLibrary([a], s.dir)).rejects.toThrow(/doesn't look like a library/);
   });
 
   it("logs what changed in the target while it was closed in the target's History", async () => {
@@ -300,10 +300,10 @@ describe('adding items to another library', () => {
     execFileSync('cp', ['-r', '--reflink=auto', s.libPath, other]);
     const copy = async () => s.job((await api.copyToLibrary([a!], other)).jobId);
     await copy(); // builds the target's index (a first scan logs nothing)
-    // The partner edits b in the target while Boogie has it closed.
+    // Someone else edits b in the target while Boogie has it closed.
     const meta = join(other, 'images', `${b}.info`, 'metadata.json');
     const rec = json(meta);
-    rec.tags = [...rec.tags, 'partner'];
+    rec.tags = [...rec.tags, 'from Sam'];
     rec.lastModified = Date.now() + 5;
     writeFileSync(meta, JSON.stringify(rec));
     const mtimes = json(join(other, 'mtime.json'));
@@ -364,11 +364,13 @@ describe('thumbnails', () => {
 });
 
 describe('small things', () => {
-  it('emptying the trash of a shared library says the partner loses those items too', async () => {
-    const s = await open({ shared: true, partner: 'Sam' });
+  it('emptying the trash of a shared library says the other person loses those items too', async () => {
+    const s = await open({ shared: true, sharedWith: 'Sam' });
     await s.host.api.trashItems([s.itemIds[0]]);
     const r = await s.host.api.emptyTrash();
-    expect(r.warning).toMatch(/^Sam loses these items too once Dropbox syncs/);
+    expect(r.warning).toBe(
+      'Sam loses these items too once the library syncs. Undo brings them back.',
+    );
   });
 
   it('only you pause agents; the status and the MCP see it', async () => {

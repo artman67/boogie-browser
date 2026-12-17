@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { KnownLibrary } from '../../shared/types';
-import { dirNames, eagleSettingsFiles, winePathToLinux, winePrefixes } from './wine';
+import { dirNames, eagleSettingsFiles, winePathToLinux, winePrefixes } from '../wine';
 
 export interface DiscoveryOptions {
   /** Everything is looked up under this folder. Tests point it at a made-up home. */

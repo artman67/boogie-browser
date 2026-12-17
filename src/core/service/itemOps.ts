@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { deleteWarning } from '../../shared/sharing';
 import type { Actor, EagleItemRecord, ItemPatch, MutationResult, Scope } from '../../shared/types';
 import { applyWrites, editItems, ensureWritable, runGroup, toResult, writeRoot } from './group';
 import { isItemId } from '../eagle/ids';
@@ -138,16 +139,6 @@ export function restoreItems(s: Session, actor: Actor, ids: string[]): Promise<M
   );
 }
 
-/**
- * In a shared library a delete for good reaches the partner too: Dropbox removes the item folders
- * from their copy. Undo brings them back for both.
- */
-function deletedForPartnerWarning(s: Session): string {
-  const who = s.partnerName ?? 'Your partner';
-  const whose = s.partnerName ? `${s.partnerName}'s` : "your partner's";
-  return `${who} loses these items too once Dropbox syncs (Undo brings them back). Eagle on ${whose} computer may keep showing them until it restarts.`;
-}
-
 /** Trashed items only. The folders go to the journal's store (outside the library), never `rm`. */
 export async function deletePermanently(
   s: Session,
@@ -188,7 +179,8 @@ export async function deletePermanently(
         await t.pause();
       }
       t.label = makeLabel(t.removed.size);
-      if (s.shared && t.removed.size) t.warning = deletedForPartnerWarning(s);
+      // In a shared library the other person loses them too, once the folders' removal syncs.
+      if (t.removed.size) t.warning = deleteWarning(s.sharing);
     },
   );
   return toResult(entry, t);

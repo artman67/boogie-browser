@@ -455,8 +455,8 @@ describe('MCP tools on the real core', () => {
     const info = await x.client.call('library_info');
     expect(info.data).toMatchObject({
       read_only: true,
-      shared_with_partner: true,
-      partner: 'Sam',
+      shared: true,
+      shared_with: 'Sam',
     });
   });
 
@@ -526,7 +526,7 @@ describe('MCP tools on the real core', () => {
     await api.updateItems(inRefs, { addFolders: [x.folders.refs] });
     await api.updateItems(inRefs.slice(1, 6), { addFolders: [x.folders.atelier] });
     await api.trashItems(inRefs.slice(-2));
-    // A folder id that isn't in the tree (copied in, or the partner's Eagle dropped the folder) is no home.
+    // A folder id that isn't in the tree (copied in, or another app dropped the folder) is no home.
     x.sb.writeAsEagle(inRefs[10], (rec) => rec.folders!.push('GHOSTFOLDER01'));
     await api.refresh({ full: true });
 
@@ -696,14 +696,14 @@ describe('MCP tools on the real core', () => {
       return r.data;
     };
     const info = await ok('library_info');
-    expect(info).toMatchObject({ shared_with_partner: true, partner: 'Sam' });
+    expect(info).toMatchObject({ shared: true, shared_with: 'Sam' });
     expect(info.counts).toMatchObject({ items: 10, in_trash: 1 });
     expect(info.top_level_folders.map((f: any) => f.name)).toEqual(
       expect.arrayContaining(['Atelier', 'Refs']),
     );
     expect((await ok('list_libraries')).libraries[0]).toMatchObject({
       open_in_app: true,
-      partner: 'Sam',
+      shared_with: 'Sam',
     });
     expect((await ok('list_folders')).folders.map((f: any) => f.path)).toContain(
       'Atelier / Portraits',
@@ -865,7 +865,7 @@ describe('MCP tools on the real core', () => {
 
     // tag groups, with the shared-library warning
     const group = await ok('save_tag_group', { name: 'Anatomy', tags: ['hands'] });
-    expect(group.warning).toMatch(/Sam's computer/);
+    expect(group.warning).toMatch(/If Sam has the library open/);
     await ok('save_tag_group', { group: 'Anatomy', add_tags: ['feet'], color: 'green' });
     expect(root().tagsGroups[0]).toMatchObject({
       id: group.tag_group_id,

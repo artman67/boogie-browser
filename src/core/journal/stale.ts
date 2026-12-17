@@ -1,6 +1,6 @@
 // The record math behind undoing a stale-overwrite entry: put back
 // only the parts of our change that the outside write reverted to the old copy, and keep whatever
-// else the partner changed. Whether a write WAS an old copy is decided in service/partner/judge.ts.
+// else they changed. Whether a write WAS an old copy is decided in service/protection/judge.ts.
 import { asArray, asObject, same, setOrDelete, type Rec } from './util';
 
 /** Never compared: every write bumps lastModified. deletedTime goes with isDeleted (below). */
@@ -9,7 +9,7 @@ const SKIP = new Set(['id', 'lastModified', 'deletedTime']);
 const keysOf = (...recs: Rec[]) => [...new Set(recs.flatMap((r) => Object.keys(r)))];
 
 /**
- * `base`: the item as the partner's Eagle last had it (before our pending changes). `ours`: the
+ * `base`: the item as their Eagle last had it (before our pending changes). `ours`: the
  * file before the outside write (our version). `theirs`: what the outside write left.
  *
  * Returns `ours` with only the parts of our change that `theirs` put back to `base` restored the

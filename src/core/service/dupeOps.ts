@@ -38,7 +38,7 @@ async function openSource(s: Session, path: string, h: JobHandle): Promise<OpenS
   const open = s.env.findOpen(ref.id);
   if (open) return { ref, lib: open.lib, index: open.index, urls: open.urls, borrowed: true };
   if (!(await pathExists(join(ref.path, 'metadata.json'))))
-    throw new Error(`${quoted(ref.name)} doesn't look like an Eagle library.`);
+    throw new Error(`${quoted(ref.name)} doesn't look like a library.`);
   h.label(`Reading ${quoted(ref.name)}`);
   const lib = await deps.eagle.open(ref.path, {
     readOnly: true,
