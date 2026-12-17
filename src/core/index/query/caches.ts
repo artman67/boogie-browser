@@ -86,7 +86,7 @@ const PALETTE_RELOAD_AFTER = 3000;
 
 /**
  * The swatches for color search. All of them are loaded once (`base`); after that, a palette
- * change (an import, or the partner's Eagle filling in palettes) only loads the swatches of the items
+ * change (an import, or Eagle filling in palettes) only loads the swatches of the items
  * written since (`recent`), and a match leaves those items out of the base answer.
  */
 export class PaletteCache {

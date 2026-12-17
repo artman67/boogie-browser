@@ -126,7 +126,7 @@ export interface EagleLibrary {
     ctx: ChangeContext,
   ): Promise<{ before: string | null; after: string } | null>;
 
-  /** Rewrite an item with no field change so a partner's Eagle re-reads it: lastModified and the
+  /** Rewrite an item with no field change so the other person's Eagle re-reads it: lastModified and the
    *  mtime.json value go above the file's current value (Eagle ignores values < 500 ms behind).
    *  `ifText`: only if the file is still exactly that text (else null, nothing written). */
   touchItem?(id: string, opts?: { ifText?: string }): Promise<ItemWrite | null>;
@@ -135,14 +135,14 @@ export interface EagleLibrary {
   /** The mtime.json value we wrote for `id` in the last minute, so the watcher tells our raise from another's. */
   raisedValue?(id: string): number | undefined;
   /** What we wrote to mtime.json for `id` in the last minute: the value, when, whether the item was
-   *  new, and whether mtime.json had no entry for it before (to judge a partner's rewrite). */
+   *  new, and whether mtime.json had no entry for it before (to judge their Eagle's rewrite). */
   raiseInfo?(
     id: string,
   ): { value: number; at: number; created: boolean; newEntry: boolean } | undefined;
   /** Raise mtime.json[id] to the item's current lastModified again, without rewriting the item
-   *  (a partner's rewrite put our value back or dropped the id). The value, or null if unreadable. */
+   *  (their Eagle's rewrite put our value back or dropped the id). The value, or null if unreadable. */
   reannounce?(id: string): Promise<number | null>;
-  /** Plain English while the batched mtime.json write keeps failing (a partner's Eagle can't see edits); null when fine. */
+  /** Plain English while the batched mtime.json write keeps failing (other apps can't see edits); null when fine. */
   writeProblem?(): string | null;
 
   /** Write queued mtime.json raises now (normally batched ~1 s after the last item write). */
@@ -240,8 +240,8 @@ export interface Journal extends JournalSink {
   /** Finalize: persists the group if it recorded anything; returns the entry (or null if empty). */
   commit(group: JournalGroup, summary: { itemIds: string[] }): HistoryEntry | null;
   /** Record an external change we detected (another program or person): before/after per item.
-   *  `staleBases` (item id -> the copy the partner's Eagle held) marks a stale overwrite: its undo
-   *  puts back only what that old copy reverted and keeps the partner's other edits. */
+   *  `staleBases` (item id -> the copy the other person's Eagle held) marks a stale overwrite: its
+   *  undo puts back only what that old copy reverted and keeps their other edits. */
   recordExternal(
     libraryId: string,
     actor: Actor,
@@ -268,22 +268,23 @@ export interface Journal extends JournalSink {
     },
   ): Promise<UndoPlan>;
   markUndone(groupId: string, undoGroupId: string): void;
-  // Shared libraries: items Boogie changed that the partner's Eagle may not have shown yet.
+  // "They use Eagle": items Boogie changed that the other person's Eagle may not have shown yet.
+  // (The method and table names say "partner": they predate the sharing modes and stay as stored.)
   /** After a group commits: its existing items become pending (keeping the text from before the first pending change). */
   markPartnerPending?(groupId: string): void;
   clearPartnerPending?(libraryId: string, ids: string[]): void;
   partnerPendingIds?(libraryId: string, opts?: { unseenOnly?: boolean }): string[];
-  /** The copy the partner's Eagle most likely holds: text, null if unknown, undefined if not pending. */
+  /** The copy their Eagle most likely holds: text, null if unknown, undefined if not pending. */
   partnerPendingBase?(libraryId: string, id: string): string | null | undefined;
   /** Pending state: the base (as above) and whether their running Eagle most likely re-read our version. */
   partnerPendingState?(
     libraryId: string,
     id: string,
   ): { base: string | null; seen: boolean } | undefined;
-  /** How many pending items the partner's Eagle hasn't been seen to pick up. */
+  /** How many pending items their Eagle hasn't been seen to pick up. */
   partnerPendingCount?(libraryId: string): number;
   markPartnerSeen?(libraryId: string, ids: string[]): void;
-  /** The library stopped being shared: nothing is pending any more. */
+  /** The Eagle checks turned on or off: nothing is pending any more. */
   clearAllPartnerPending?(libraryId: string): void;
   getEntry(groupId: string): HistoryEntry | null;
   /** Every distinct text this file is known to have had (before and after, ours and outside),
@@ -296,7 +297,7 @@ export interface Journal extends JournalSink {
   ): { at: number; text: string }[];
   /** Stale-overwrite entries since `since` (ms) not resolved yet (put back, or kept as theirs). */
   countStale?(libraryId: string, since: number): number;
-  /** Resolve a stale-overwrite entry by keeping the partner's version (no file changes). */
+  /** Resolve a stale-overwrite entry by keeping their version (no file changes). */
   markKeptTheirs?(groupId: string): HistoryEntry | null;
   close(): void;
 }
@@ -493,17 +494,9 @@ export interface WatchEvents {
   conflicts(files: ConflictFile[]): void;
   /** tags.json or saved-filters.json changed on disk. */
   rootFiles?(which: 'tags' | 'savedFilters'): void;
-  /** Someone else rewrote mtime.json (a partner's Eagle saving); `raisedByUs` = ids we raised in the last ~20 s.
-   *  `values`: the rewrite's entries as read (what that Eagle's memory held). */
-  foreignMtime?(info: {
-    at: number;
-    raisedByUs: string[];
-    values?: Record<string, number>;
-    /** The ids someone else raised in it, with their value before (null: a new id). */
-    previous?: Record<string, number | null>;
-    /** Another Boogie's write that put back or dropped some of ours: re-send, but it isn't Eagle. */
-    byBoogie?: boolean;
-  }): void;
+  /** Someone else rewrote mtime.json (the other person's Eagle saving); `raisedByUs` = ids we
+   *  raised in the last ~20 s. `values`: the rewrite's entries as read (what that Eagle's memory held). */
+  foreignMtime?(info: { at: number; raisedByUs: string[]; values?: Record<string, number> }): void;
 }
 
 export interface LibraryWatcher {
@@ -519,7 +512,11 @@ export interface EagleMonitor {
 }
 
 export interface DropboxStatus {
-  check(): Promise<{ state: 'idle' | 'syncing' | 'offline' | 'unknown'; detail: string }>;
+  /** Dropbox's state for the library at `libraryPath`; null when the path isn't inside a Dropbox
+   *  folder (~/.dropbox/info.json) or there is no Dropbox tool. */
+  check(
+    libraryPath: string,
+  ): Promise<{ state: 'idle' | 'syncing' | 'offline' | 'unknown'; detail: string } | null>;
   /**
    * `dropbox filestatus`: has Dropbox finished syncing each file (absolute paths)? 'unknown' (no
    * client, a timeout, odd output) must never block anything. Optional: a test double may omit it.

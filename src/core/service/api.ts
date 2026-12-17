@@ -11,7 +11,6 @@ import * as imports from './importOps';
 import type { CoreService } from './host';
 import * as items from './itemOps';
 import { queryWithLooks } from './looksQuery';
-import { keepTheirs } from './partner';
 import * as filters from './savedFilters';
 import * as tags from './tagOps';
 import { buildLibraryState } from './state';
@@ -51,6 +50,7 @@ export function makeApi(svc: CoreService, actor: Actor, libraryId?: string): Cor
         throw new Error('Only you can make a library read-only or editable, in Libraries.');
       return svc.setLibraryOptions(path, opts);
     },
+    relocateLibrary: (path, newPath) => svc.relocateLibrary(path, newPath),
     getLibraryState: async () => {
       if (!libraryId) return svc.getLibraryState();
       const s = svc.sessionById(libraryId);
@@ -121,7 +121,7 @@ export function makeApi(svc: CoreService, actor: Actor, libraryId?: string): Cor
     redo: async () => undoOps.redo(S(), actor),
     // "Keep theirs" on a "may have written an old copy" entry: no file changes, so it works
     // read-only too; the entry is marked resolved in the journal.
-    keepTheirs: async (groupId) => void keepTheirs(S(), groupId),
+    keepTheirs: async (groupId) => void undoOps.keepTheirs(S(), groupId),
 
     // ── Jobs / status / settings ──
     listJobs: async () => svc.jobs.list(),

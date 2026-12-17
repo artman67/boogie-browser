@@ -29,7 +29,7 @@ function eagleSaved(patch: Record<string, unknown>): Record<string, unknown> {
 describe("Eagle's saved filter -> Boogie filter", () => {
   it('reads a typical filter-bar snapshot', () => {
     const rule = eagleSaved({
-      keyword: 'bargue -cast',
+      keyword: 'drawing -cast',
       tag: { no: false, includes: ['hands', 'feet'], excludes: ['wip'] },
       folder: {
         includes: {
@@ -60,10 +60,10 @@ describe("Eagle's saved filter -> Boogie filter", () => {
     const { filter, unsupported } = eagleRuleToFilter(rule, NOW);
     // Eagle's filter bar ORs included and excluded tags.
     expect(unsupported).toEqual([
-      'Tags: Eagle shows items with an included tag OR without the excluded ones',
+      'Tags: the saved filter shows items with an included tag OR without the excluded ones',
     ]);
     expect(filter).toEqual({
-      keywords: 'bargue -cast',
+      keywords: 'drawing -cast',
       types: { include: ['jpg', 'video'], exclude: [] },
       tags: { mode: 'any', include: ['hands', 'feet'], exclude: ['wip'] },
       unfiled: true,
@@ -189,8 +189,8 @@ describe('Boogie filter -> Eagle rule', () => {
     const rule = filterToEagleRule(full, folderName);
     const back = eagleRuleToFilter(JSON.parse(JSON.stringify(rule)), NOW);
     expect(back.unsupported).toEqual([
-      'Tags: Eagle shows items with an included tag OR without the excluded ones',
-      'Folders: Eagle shows items in an included folder OR outside the excluded ones',
+      'Tags: the saved filter shows items with an included tag OR without the excluded ones',
+      'Folders: the saved filter shows items in an included folder OR outside the excluded ones',
     ]);
     expect(back.filter).toEqual(full);
   });
@@ -349,13 +349,13 @@ describe('what Eagle cannot hold, as warnings', () => {
         importedAt: { min: 6 },
       }),
     ).toEqual([
-      'Eagle shows items with any of these tags, not all of them.',
-      'Tags: Eagle shows items with an included tag OR without the excluded ones.',
-      'Date imported: Eagle only has the last 7, 30, 90 or 365 days, so it uses 30.',
-      "Date imported: Eagle can't combine a date range with the last days; it keeps the days.",
+      'The saved filter shows items with any of these tags, not all of them.',
+      'Tags: the saved filter shows items with an included tag OR without the excluded ones.',
+      'Date imported: saved filters only have the last 7, 30, 90 or 365 days, so this one uses 30.',
+      "Date imported: saved filters can't combine a date range with the last days; this one keeps the days.",
     ]);
     expect(eagleCaveats({ importedAt: { min: 5 }, modifiedAt: { min: 6 } })).toEqual([
-      'Eagle keeps one date range for both dates, so it uses the imported range for both.',
+      'Saved filters keep one date range for both dates, so this one uses the imported range for both.',
     ]);
   });
 });

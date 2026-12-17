@@ -43,11 +43,21 @@ export interface CoreApi {
   /** Add an existing library folder to the known list without opening it. */
   addLibrary(path: string): Promise<KnownLibrary>;
   forgetLibrary(path: string): Promise<void>;
-  /** `readOnly` is the user's remembered read-only tick: only the UI may change it. */
+  /** Sharing mode (shared/sharing.ts; `sharedWith` is trimmed, '' -> null) and the user's
+   *  remembered read-only tick (only the UI may change that). */
   setLibraryOptions(
     path: string,
-    opts: { partnerName?: string | null; shared?: boolean; readOnly?: boolean },
+    opts: {
+      shared?: boolean;
+      sharedWith?: string | null;
+      theyUseEagle?: boolean;
+      readOnly?: boolean;
+    },
   ): Promise<void>;
+  /** Point a library entry at another folder (a moved library). It becomes a new library to the
+   *  index and History; the entry keeps its sharing, read-only tick and when it was last opened.
+   *  Refuses while that library is open, or when the folder isn't a library or is already listed. */
+  relocateLibrary(path: string, newPath: string): Promise<KnownLibrary>;
   getLibraryState(): Promise<LibraryState | null>;
   closeLibrary(): Promise<void>;
 
@@ -176,7 +186,7 @@ export interface CoreApi {
    *  `full` re-reads everything. */
   refresh(opts?: { full?: boolean }): Promise<void>;
 
-  /** Star or unstar tags in tags.json (shared library: returns a warning, a running partner Eagle overwrites it). */
+  /** Star or unstar tags in tags.json (shared with "They use Eagle": returns a warning, their open copy may put its own list back). */
   setTagStarred(names: string[], starred: boolean): Promise<MutationResult>;
   /** Saved filters live in saved-filters.json; entries have no ids, so they're addressed by index + name check. */
   saveFilter(name: string, filter: FilterSpec): Promise<MutationResult>;
@@ -208,8 +218,8 @@ export interface CoreApi {
   ): Promise<{ jobId: string }>;
   /** The folder tree of another (not open) library, read-only, for copyToLibrary's folder picker. */
   listLibraryFolders?(libraryPath: string): Promise<FolderNode[]>;
-  /** A "may have written an old copy" entry: keep the partner's version as it is (no file change);
-   *  the entry stops counting in status.partner.oldCopies. The counterpart of undo(groupId). */
+  /** A "may have written an old copy" entry: keep their version as it is (no file change); the
+   *  entry stops counting in status.protection.oldCopies. The counterpart of undo(groupId). */
   keepTheirs(groupId: string): Promise<void>;
   /** Pause/resume an agent's MCP work between chunks (status.agents shows it). */
   setAgentPaused(name: string, paused: boolean): Promise<void>;

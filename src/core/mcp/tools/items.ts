@@ -40,7 +40,7 @@ export const SearchInput = z.strictObject({
     .string()
     .optional()
     .describe(
-      'Keywords over names, tags, notes, URLs and folder names. Each word matches the start of a word ("arm" finds "Armchair", not "Charmoy"); a "quoted phrase" matches anywhere. space = AND, -word excludes, OR, ( ). Results come best match first unless sort_by or ascending is given.',
+      'Keywords over names, tags, notes, URLs and folder names. Each word matches the start of a word ("arm" finds "Armchair", not "Pharmacy"); a "quoted phrase" matches anywhere. space = AND, -word excludes, OR, ( ). Results come best match first unless sort_by or ascending is given.',
     ),
   looks_like: z
     .string()
@@ -73,7 +73,7 @@ export const SearchInput = z.strictObject({
   color_tolerance: z.enum(['similar', 'close']).optional().describe('Default similar (looser).'),
   imported_after: date.describe('ISO date or date-time (a bare date covers the whole day).'),
   imported_before: date,
-  modified_after: date.describe("The file's modified date (Eagle's Date modified)."),
+  modified_after: date.describe("The file's modified date."),
   modified_before: date,
   min_width: z.number().int().min(1).optional(),
   min_height: z.number().int().min(1).optional(),

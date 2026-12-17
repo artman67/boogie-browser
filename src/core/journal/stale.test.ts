@@ -13,7 +13,7 @@ const base = {
 };
 
 describe('staleRevert: did the outside write put an old copy back over your change?', () => {
-  it('no: the partner had your version and changed something else', () => {
+  it('no: the other person had your version and changed something else', () => {
     const ours = { ...base, tags: ['a', 'b', 'mine'], lastModified: 2 };
     const theirs = { ...ours, star: 5, lastModified: 3 };
     expect(staleRevert(base, ours, theirs)).toBeNull();

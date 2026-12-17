@@ -9,6 +9,7 @@
   import { readOnlyTip, toastWithUndo } from '../../lib/edit';
   import { library } from '../../lib/stores/library.svelte';
   import { groupColor as hex } from '../../lib/tags';
+  import { sharingOf, who } from '../../../shared/sharing';
   import { FOLDER_COLORS, type TagGroup } from '../../../shared/types';
   import { onEscape } from './escape';
   import type { TagEdits } from './tagEdits';
@@ -20,8 +21,8 @@
   const groups = $derived(library.state?.tagGroups ?? []);
   const readOnly = $derived(library.readOnly);
   const lockTip = $derived(readOnly ? readOnlyTip() : undefined);
-  // A running Eagle on another computer never reloads tag groups (and may undo them).
-  const partner = $derived(library.current?.partnerName?.trim() || '');
+  // With "They use Eagle", their open copy never reloads tag groups (and may undo them).
+  const m = $derived(sharingOf(library.current));
 
   // One thing is edited at a time. `groupName.id` is 'new' for a new group.
   let groupName = $state<{ id: string; value: string } | null>(null);
@@ -91,13 +92,15 @@
     onclick={() => (groupName = { id: 'new', value: '' })}><Plus size={13} />New group</button
   >
 </div>
-<div class="dg-note-box">
-  <TriangleAlert size={14} />
-  <span
-    >Tag groups don’t reach Eagle on {partner ? `${partner}’s` : 'your partner’s'} computer while it’s
-    open, and it may undo them.</span
-  >
-</div>
+{#if m?.eagle}
+  <div class="dg-note-box">
+    <TriangleAlert size={14} />
+    <span
+      >If {who(m.with)} has the library open, they won’t see tag group changes until they reopen it, and
+      their copy may undo them.</span
+    >
+  </div>
+{/if}
 <p class="dg-hint" style="margin:8px 0">
   Drag a tag onto a group. It leaves its other groups unless you hold Alt.
 </p>

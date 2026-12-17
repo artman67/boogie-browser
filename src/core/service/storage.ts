@@ -1,8 +1,8 @@
 // Where a library lives decides how much background checking it needs. One profile per library:
 //   slow    a spinning disk, USB/removable drive or network share (listing 85k folders or
 //           stat'ing 85k files takes minutes there, not seconds);
-//   shared  synced with a partner through Dropbox: conflicted copies appear, and a partner's edit
-//           can land without its mtime.json raise (Dropbox has no order);
+//   shared  other people edit it, through a sync service that has no order: conflicted copies
+//           appear, and their edit can land without its mtime.json raise;
 //   readOnly  Boogie doesn't write it while open (the user set it read-only, Eagle has it open,
 //           or the folder can't be written): only an outside program can change it.
 // From it, the pass after every open (external.ts startVerify) runs:
@@ -37,15 +37,18 @@ const NETWORK_FS =
 async function storageProfile(s: Session): Promise<StorageProfile> {
   return {
     slow: await isSlowStorage(s.ref.path),
-    shared: s.shared,
+    shared: s.sharing !== null,
     readOnly: s.readOnly,
   };
 }
 
-/** What the pass after this open should do. `pauseMs: 0` is host.refresh's full reload: everything. */
+/**
+ * What the pass after this open should do. `pauseMs: 0` is host.refresh's full reload: everything
+ * (the conflicted-copy scan still only for a shared library).
+ */
 export async function verifyPlan(s: Session, opts: { pauseMs?: number }): Promise<VerifyPlan> {
   const noop = () => undefined;
-  if (opts.pauseMs === 0) return { statPass: true, conflictScan: true, finished: noop };
+  if (opts.pauseMs === 0) return { statPass: true, conflictScan: !!s.sharing, finished: noop };
   const profile = await storageProfile(s);
   const conflictScan = profile.shared;
   if (profile.shared || (!profile.slow && !profile.readOnly))

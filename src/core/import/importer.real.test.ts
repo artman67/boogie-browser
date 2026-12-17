@@ -84,7 +84,7 @@ it('imports real images, a video and a bookmark the way Eagle would', async () =
     'duration',
   ]);
 
-  // Everything is filed, tagged, whole-second and raised in mtime.json for the partner's Eagle.
+  // Everything is filed, tagged, whole-second and raised in mtime.json for Eagle.
   const mtimes = await env.mtimeIndex();
   for (const [i, r] of [a, b, c, v].entries()) {
     expect(r.folders).toEqual([env.folders.sub]);

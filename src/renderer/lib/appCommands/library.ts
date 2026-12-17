@@ -1,5 +1,6 @@
 // App-wide commands on the library: folders, imports, the trash, reload, duplicates.
 import { tick } from 'svelte';
+import { deleteWarning, sharingOf } from '../../../shared/sharing';
 import { api } from '../api';
 import { commands, type Command } from '../commands.svelte';
 import { canEdit, fail, mutate } from '../edit';
@@ -31,20 +32,27 @@ export async function newFolder(): Promise<void> {
   await commands.run('sidebar.newFolder');
 }
 
+/**
+ * The confirm before anything is deleted for good. In a shared library the items leave for the
+ * other person too, so it says so here, while the user can still say no (the core doesn't repeat it).
+ */
+export function confirmDeleteForever(
+  title: string,
+  body: string,
+  button: string,
+): Promise<boolean> {
+  const shared = deleteWarning(sharingOf(library.current));
+  return ui.confirm(title, shared ? `${body}\n\n${shared}` : body, button, true);
+}
+
 /** Empty the trash (the toolbar in Trash, the sidebar's Trash menu, the palette), after asking. */
 export async function emptyTrash(): Promise<void> {
   const n = library.counts?.trash ?? 0;
   if (!n || !canEdit()) return;
-  // A running Eagle on another computer never notices items leaving.
-  const lib = library.current;
-  const partner = lib?.shared
-    ? `\n\n${lib.partnerName ? `${lib.partnerName}’s Eagle` : 'Your partner’s Eagle'} will keep showing them until it restarts.`
-    : '';
-  const ok = await ui.confirm(
+  const ok = await confirmDeleteForever(
     'Empty the trash?',
-    `${plural(n, 'item')} leave the library. Boogie keeps a recoverable copy outside it, but they will not show up in Eagle anymore.${partner}`,
+    `${plural(n, 'item')} leave the library. Boogie keeps a recoverable copy outside it.`,
     'Empty trash',
-    true,
   );
   if (ok) await mutate(() => api.emptyTrash(), `Emptied the trash (${plural(n, 'item')})`);
 }

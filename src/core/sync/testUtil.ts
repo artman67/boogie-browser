@@ -29,8 +29,9 @@ export function makeLibrary(): { root: string; dir: string; cleanup: () => void 
 }
 
 /**
- * Plays the part of Dropbox / the partner's Eagle: writes into our scratch copy, through the write guard.
- * Default is what Dropbox does (a temp file renamed into place); `atomic: false` writes in place like Eagle.
+ * Plays the part of a change from outside Boogie (a sync service, Eagle): writes into our scratch
+ * copy, through the write guard. Default is a temp file renamed into place, as sync services do;
+ * `atomic: false` writes in place like Eagle.
  */
 export function externalWrite(path: string, text: string, opts: { atomic?: boolean } = {}): void {
   assertWritable(path);

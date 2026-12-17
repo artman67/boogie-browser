@@ -136,7 +136,7 @@ export interface FileSource {
 
 /**
  * The cache key of Boogie's own rendition of an original: it changes only when the file does.
- * (Not the record's lastModified: every tag edit, or a touch for the partner's Eagle, would
+ * (Not the record's lastModified: every tag edit, or a touch so Eagle re-reads the item, would
  * render it again and leave the old one behind.)
  */
 async function renditionKey(

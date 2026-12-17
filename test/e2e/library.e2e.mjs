@@ -1,5 +1,6 @@
 // Library management in the real app: the startup picker, open, switch, recent order, create,
-// "Open other library…", remove from list, and what a restart brings back.
+// "Open other library…", remove from list, the "Shared library" switch, and what a restart brings
+// back.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -75,7 +76,7 @@ describe('library management', () => {
     // A folder that isn't a library says so in plain English.
     await stubOpenDialog(app, [WORK]);
     const err = await ctx.callErr('pickLibraryFolder');
-    assert.match(err ?? '', /not an Eagle library/);
+    assert.match(err ?? '', /not a library/);
   });
 
   it('creates a new library through the Libraries dialog and opens it empty', async () => {
@@ -127,6 +128,46 @@ describe('library management', () => {
     assert.ok(existsSync(join(libA, 'metadata.json')), 'removing from the list touched the files');
     const saved = JSON.parse(readFileSync(join(ctx.home, 'config/libraries.json'), 'utf8'));
     assert.ok(!saved.some((k) => k.path === realpathSync(libA)));
+  });
+
+  it('marks a library shared with Sam who uses Eagle, then turns sharing off', async () => {
+    const { win } = ctx;
+    await win.locator('button.lib').click();
+    await menu(win, 'Manage libraries');
+    const dlg = win.locator('.dg-panel');
+    const row = dlg.locator('li.item', { hasText: 'lib-b' });
+    const sw = row.getByRole('switch');
+    const saved = () =>
+      JSON.parse(readFileSync(join(ctx.home, 'config/libraries.json'), 'utf8')).find(
+        (k) => k.path === realpathSync(libB),
+      );
+    assert.equal(await sw.getAttribute('aria-checked'), 'false');
+    await sw.click();
+    const name = row.getByLabel('Shared with');
+    await name.fill('Sam');
+    await name.press('Enter');
+    await row.getByLabel(/They use Eagle/).check();
+    await until(() => saved().theyUseEagle === true, 'the tick to be saved');
+    assert.deepEqual(
+      (({ shared, sharedWith, theyUseEagle }) => ({ shared, sharedWith, theyUseEagle }))(saved()),
+      { shared: true, sharedWith: 'Sam', theyUseEagle: true },
+    );
+    assert.equal(await row.locator('.dg-badge', { hasText: 'Shared with Sam' }).count(), 1);
+    // Opened again: the panel is folded into one line, and the keyboard is not in a field.
+    await win.keyboard.press('Escape');
+    await win.locator('button.lib').click();
+    await menu(win, 'Manage libraries');
+    assert.equal(await row.getByLabel('Shared with').count(), 0, 'the panel opened by itself');
+    assert.match(await row.locator('.what').innerText(), /Shared with Sam · They use Eagle/);
+    assert.equal(await win.evaluate(() => document.activeElement?.tagName), 'DIV');
+    await row.getByRole('button', { name: /Sharing details/ }).click();
+    assert.equal(await row.getByLabel('Shared with').count(), 1, 'Details did not open the panel');
+    await sw.click();
+    await until(() => saved().shared === false, 'sharing off to be saved');
+    await until(async () => (await sw.getAttribute('aria-checked')) === 'false', 'switch off');
+    assert.equal(await row.locator('.dg-badge', { hasText: 'Shared' }).count(), 0);
+    assert.equal(await row.getByLabel('Shared with').count(), 0, 'the panel stayed open');
+    await win.keyboard.press('Escape');
   });
 
   it('reopens the last library after a restart', async () => {

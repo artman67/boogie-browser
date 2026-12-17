@@ -25,7 +25,7 @@ describe('finding what to undo or redo (pure)', () => {
   it('finds your newest undoable action, skipping undos, others, and undone ones', () => {
     const list = [
       entry('undo1', 'undo'),
-      entry('partner', 'external', { actor: { kind: 'external', name: 'Sam' } }),
+      entry('outside', 'external', { actor: { kind: 'external', name: 'Sam' } }),
       entry('agent', 'items', { actor: { kind: 'agent', name: 'Claude (mcp)' } }),
       entry('done', 'items', { undoneBy: 'undo0' }),
       entry('mine', 'items'),
@@ -57,7 +57,7 @@ describe('finding what to undo or redo (pure)', () => {
     expect(
       findRedo(
         [
-          entry('partner', 'external', { actor: { kind: 'external', name: 'Sam' } }),
+          entry('outside', 'external', { actor: { kind: 'external', name: 'Sam' } }),
           entry('u', 'undo'),
           entry('a', 'items', { undoneBy: 'u' }),
         ],

@@ -68,7 +68,7 @@ function checkRule(r: unknown, where: string): SmartRule {
     const pattern = patternOf(method, value);
     if (pattern && !compiles(pattern))
       throw new Error(
-        `${where}: Eagle reads ${property} ${method} ${JSON.stringify(value)} as a pattern, and it is not a valid one. Put a backslash before ( ) [ ] { } * + ? . ^ $ | to match them as plain characters.`,
+        `${where}: ${property} ${method} ${JSON.stringify(value)} is read as a pattern, and it is not a valid one. Put a backslash before ( ) [ ] { } * + ? . ^ $ | to match them as plain characters.`,
       );
   } else {
     const n = method === 'between' ? 2 : 1;
@@ -96,7 +96,7 @@ function checkRule(r: unknown, where: string): SmartRule {
 export function checkConditions(raw: unknown): SmartCondition[] {
   if (!Array.isArray(raw) || !raw.length)
     throw new Error('conditions must be a list of at least one condition.');
-  if (raw.length > MAX) throw new Error(`At most ${MAX} conditions, as in Eagle.`);
+  if (raw.length > MAX) throw new Error(`At most ${MAX} conditions.`);
   return raw.map((c, i) => {
     const where = `condition ${i + 1}`;
     if (!c || typeof c !== 'object' || Array.isArray(c))
@@ -104,7 +104,7 @@ export function checkConditions(raw: unknown): SmartCondition[] {
     const cond = c as SmartCondition;
     if (!Array.isArray(cond.rules) || !cond.rules.length)
       throw new Error(`${where}: rules must be a list of at least one rule.`);
-    if (cond.rules.length > MAX) throw new Error(`${where}: at most ${MAX} rules, as in Eagle.`);
+    if (cond.rules.length > MAX) throw new Error(`${where}: at most ${MAX} rules.`);
     const match = cond.match ?? 'AND';
     if (match !== 'AND' && match !== 'OR') throw new Error(`${where}: match must be AND or OR.`);
     const boolean = cond.boolean ?? 'TRUE';

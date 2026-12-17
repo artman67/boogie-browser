@@ -50,7 +50,8 @@ export async function startHarness(
     open: false,
     readOnly: opts.readOnly,
     shared: true,
-    partner: 'Sam',
+    sharedWith: 'Sam',
+    theyUseEagle: true,
   });
   try {
     return await setUp(sb, opts);

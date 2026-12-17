@@ -12,7 +12,7 @@ describe("an item's file path from its record", () => {
     expect(filePathOf(dir, { name: 'Study (1)', ext: 'jpg' })).toBe(join(dir, 'Study (1).jpg'));
   });
 
-  it("never leaves the folder, whatever a partner's or downloaded record says", () => {
+  it('never leaves the folder, whatever an outside or downloaded record says', () => {
     for (const rec of [
       { name: 'x', ext: 'jpg/../../../escaped' },
       { name: '../../x', ext: 'jpg' },

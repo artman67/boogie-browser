@@ -14,7 +14,6 @@ export function libraryNameProblem(name: string): string | null {
   if (!n) return 'Give the library a name.';
   if (n === '.' || n === '..') return 'That name isn’t allowed.';
   const bad = n.match(/[\\/:*?"<>|]/);
-  if (bad)
-    return `Names can’t contain ${bad[0]}. Windows doesn’t allow it, so Eagle on Windows couldn’t open it.`;
+  if (bad) return `Names can’t contain ${bad[0]}, or the library couldn’t be opened on Windows.`;
   return null;
 }

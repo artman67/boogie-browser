@@ -28,7 +28,7 @@ import { openLibrary } from './library';
 import { buildItemRecord } from './newItem';
 import { isBlankOrNul } from './json';
 import { addFolder, renameFolder } from './root';
-import { SKEW_MARGIN_MS, isBoogieStamp } from './stamp';
+import { SKEW_MARGIN_MS } from './stamp';
 import {
   FakeJournal,
   TMP,
@@ -78,10 +78,9 @@ describe('editing an item', () => {
     expected.tags.push('new tag'); // trimmed; the duplicate is ignored; existing order kept
     expected.lastModified = w!.lastModified; // it already had the key, so it keeps its slot
     expect(await readText(metaPath(path, A))).toBe(JSON.stringify(expected));
-    // A minute in the past (a partner Eagle whose clock is behind ours still re-reads it), marked.
+    // A minute in the past (an Eagle elsewhere whose clock is behind ours still re-reads it).
     expect(w!.lastModified).toBeGreaterThanOrEqual(t0 - SKEW_MARGIN_MS);
     expect(w!.lastModified).toBeLessThan(Date.now() - SKEW_MARGIN_MS + 1000);
-    expect(isBoogieStamp(w!.lastModified)).toBe(true);
     expect(w!.before).toBe(beforeText);
     expect(w!.after).toBe(JSON.stringify(expected));
     expect(journal.files).toEqual([
@@ -127,11 +126,10 @@ describe('editing an item', () => {
       ctx,
     );
     const rootTime = JSON.parse(root!.after).modificationTime as number;
-    expect(isBoogieStamp(rootTime)).toBe(true);
     expect(rootTime).toBeLessThan(Date.now() - SKEW_MARGIN_MS + 1000); // backdated like items
     const w1 = await lib.updateItem(A, (r) => addTags(r, ['x']), ctx);
     expect(w1!.lastModified).toBeGreaterThan(rootTime);
-    // A root saved by a partner whose clock is ahead of ours: the next item still goes above it.
+    // A root saved by someone whose clock is ahead of ours: the next item still goes above it.
     const rootRec = await readJson<Record<string, unknown>>(join(path, 'metadata.json'));
     const ahead = Date.now() + 30_000;
     await writeText(
@@ -534,7 +532,7 @@ describe('mtime.json', () => {
     );
     const { lib } = await openLib(path);
     const wC = await lib.updateItem(C, (r) => addTags(r, ['x']), ctx);
-    // B's entry is already far ahead (say Dropbox delivered the partner's mtime.json first): our
+    // B's entry is already far ahead (say the sync service delivered their mtime.json first): our
     // lastModified goes above it, or their Eagle would never see the value go up.
     const wB = await lib.updateItem(B, (r) => addTags(r, ['x']), ctx);
     expect(wB!.lastModified).toBe(5_000_000_000_001);
@@ -627,14 +625,14 @@ describe('mtime.json', () => {
   });
 });
 
-describe('touching an item so a partner Eagle re-reads it', () => {
+describe('touching an item so an Eagle elsewhere re-reads it', () => {
   it("raises lastModified and mtime.json above an Eagle revert, changes nothing else, and isn't journaled", async () => {
     const path = await copyTemplate();
     const { lib, journal } = await openLib(path);
     const w = await lib.updateItem(A, (r) => addTags(r, ['mine']), ctx);
     await lib.flushMtime();
     expect(lib.recentRaises(20_000)).toEqual([A]);
-    // The partner's Eagle rewrites mtime.json from memory ~3 s after its own save, putting A back
+    // Their Eagle rewrites mtime.json from memory ~3 s after its own save, putting A back
     // to the value it knew.
     await writeText(join(path, 'mtime.json'), JSON.stringify({ [A]: 1_000, all: 3 }));
     const before = await readJson(metaPath(path, A));
@@ -651,7 +649,7 @@ describe('touching an item so a partner Eagle re-reads it', () => {
   it('goes above an mtime.json value that is ahead of the clock', async () => {
     const path = await copyTemplate();
     const { lib } = await openLib(path);
-    const ahead = Date.now() + 60_000; // a partner whose clock runs ahead
+    const ahead = Date.now() + 60_000; // someone whose clock runs ahead
     await writeText(join(path, 'mtime.json'), JSON.stringify({ [B]: ahead, all: 3 }));
     const t = await lib.touchItem(B);
     expect(t!.lastModified).toBe(ahead + 1);
@@ -675,7 +673,7 @@ describe('touching an item so a partner Eagle re-reads it', () => {
     await lib.close();
   });
 
-  it('never touches a file that changed since the caller read it (a partner save landing)', async () => {
+  it('never touches a file that changed since the caller read it (a save of theirs landing)', async () => {
     const path = await copyTemplate();
     const { lib } = await openLib(path);
     const seen = (await lib.readItem(A))!.text;
@@ -704,7 +702,7 @@ describe('touching an item so a partner Eagle re-reads it', () => {
     await lib.updateItem(A, (r) => addTags(r, ['x']), ctx);
     for (let i = 0; i < 100 && !lib.writeProblem(); i++)
       await new Promise((r) => setTimeout(r, 20));
-    expect(lib.writeProblem()).toMatch(/can't update mtime\.json.*won't see your edits/);
+    expect(lib.writeProblem()).toMatch(/can't update mtime\.json.*may not see your edits/);
     expect(errors).toHaveLength(1);
     await writeText(join(path, 'mtime.json'), good);
     await lib.flushMtime();
@@ -1119,7 +1117,6 @@ describe('moving an item folder out and back in', () => {
       // Back with a fresh stamp of ours above its own old value, file and mtime.json alike.
       const back = await readJson<EagleItemRecord>(metaPath(path, B));
       expect(back.lastModified).toBeGreaterThan(1768535175732);
-      expect(isBoogieStamp(back.lastModified)).toBe(true);
       expect(mtime[B]).toBe(back.lastModified);
       expect(journal.files.at(-1)?.after).toBe(JSON.stringify(back));
       await expect(lib.moveItemIn(B, store, ctx)).rejects.toThrow();

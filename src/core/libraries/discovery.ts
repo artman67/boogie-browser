@@ -5,7 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { KnownLibrary } from '../../shared/types';
-import { dirNames, eagleSettingsFiles, winePathToLinux, winePrefixes } from './wine';
+import { dropboxFolders } from '../sync/dropbox';
+import { dirNames, eagleSettingsFiles, winePathToLinux, winePrefixes } from '../wine';
 
 export interface DiscoveryOptions {
   /** Everything is looked up under this folder. Tests point it at a made-up home. */
@@ -36,18 +37,6 @@ async function fromEagleSettings(home: string, found: string[]): Promise<void> {
         if (linux && isLibrary(linux)) found.push(linux);
       }
     }
-  }
-}
-
-/** Dropbox writes where its folders are (personal and team) to ~/.dropbox/info.json. */
-async function dropboxFolders(home: string): Promise<string[]> {
-  try {
-    const info = JSON.parse(await readFile(join(home, '.dropbox/info.json'), 'utf8'));
-    return Object.values(info as Record<string, { path?: unknown } | null>)
-      .map((account) => account?.path)
-      .filter((p): p is string => typeof p === 'string' && p.startsWith('/'));
-  } catch {
-    return [];
   }
 }
 

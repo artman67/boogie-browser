@@ -71,7 +71,7 @@ describe('mtime.json', () => {
     t.writeMtime({ [A]: 1000, [B]: 2000, [NEW_ID]: 3000, all: 4 });
     await waitFor(() => t.c.items.length === 1);
     expect(t.c.items[0]).toEqual({ ids: [NEW_ID], listDir: true });
-    t.writeMtime({ [A]: 1000, [NEW_ID]: 3000, all: 3 }); // the partner deleted B
+    t.writeMtime({ [A]: 1000, [NEW_ID]: 3000, all: 3 }); // someone else deleted B
     await waitFor(() => t.c.items.length === 2);
     expect(t.c.items[1]).toEqual({ ids: [], listDir: true });
   });
@@ -210,7 +210,7 @@ describe('our own writes', () => {
     t.writeMtime({ [A]: T, [B]: 2000, all: 3 });
     await t.w.poke();
     expect(t.c.items).toEqual([]);
-    // The partner edits it a moment later (value newer than our write): that one must get through
+    // Someone else edits it a moment later (value newer than our write): that one must get through
     t.writeMtime({ [A]: T + 4000, [B]: 2000, all: 3 });
     await waitFor(() => t.c.items.length === 1);
     expect(t.c.items[0]).toEqual({ ids: [A], listDir: false });
@@ -228,7 +228,7 @@ describe('our own writes', () => {
     mkdirSync(join(t.lib.root, 'images', `${NEW_ID}.info`));
     t.writeMtime({ [A]: T + 4000, [B]: 2000, [NEW_ID]: T, all: 4 });
     await sleep(500);
-    expect(t.c.items).toHaveLength(1); // still only the partner's edit from above
+    expect(t.c.items).toHaveLength(1); // still only their edit from above
 
     // a folder we did not create
     mkdirSync(join(t.lib.root, 'images', 'MNEWITEM00002.info'));
@@ -238,7 +238,7 @@ describe('our own writes', () => {
 });
 
 // Eagle rewrites mtime.json from memory ~3 s after its own saves.
-describe("a partner's Eagle", () => {
+describe('an Eagle elsewhere', () => {
   it('a rewrite that lowers or drops our raises is foreign, and hands over what we raised lately', async () => {
     const self = new Map<string, number>();
     const t = await setup(FAST, self, undefined, [A, NEW_ID]);
@@ -262,7 +262,7 @@ describe("a partner's Eagle", () => {
     expect(t.c.foreign[0]!.at).toBeLessThanOrEqual(T - 1000); // when it was written, not when it arrived
   });
 
-  it("a rewrite with the partner's own raise is foreign even right after ours; ours alone is not", async () => {
+  it('a rewrite with their own raise is foreign even right after ours; ours alone is not', async () => {
     const self = new Map<string, number>();
     const t = await setup(FAST, self);
     const T = Date.now();
@@ -271,7 +271,7 @@ describe("a partner's Eagle", () => {
     t.writeMtime({ [A]: T, [B]: 2000, all: 3 });
     await t.w.poke();
     expect(t.c.foreign).toEqual([]);
-    t.writeMtime({ [A]: T, [B]: T + 500, all: 3 }); // the partner saved B
+    t.writeMtime({ [A]: T, [B]: T + 500, all: 3 }); // they saved B
     await t.w.poke();
     expect(t.c.foreign).toHaveLength(1);
     expect(t.c.items).toEqual([{ ids: [B], listDir: false }]);
@@ -309,7 +309,7 @@ describe("a partner's Eagle", () => {
     expect(t.c.foreign).toHaveLength(1);
   });
 
-  it('a value that went down is read again (a save by a partner whose clock is behind ours)', async () => {
+  it('a value that went down is read again (a save by someone whose clock is behind ours)', async () => {
     const t = await setup();
     t.writeMtime({ [A]: 5000, [B]: 2000, all: 3 });
     await t.w.poke();
@@ -318,38 +318,6 @@ describe("a partner's Eagle", () => {
     await t.w.poke();
     expect(t.c.items).toEqual([{ ids: [A], listDir: false }]);
     expect(t.c.foreign).toHaveLength(2);
-  });
-
-  it("another Boogie's flush (only raises, every value marked) is item changes, not the partner's Eagle", async () => {
-    const t = await setup();
-    const marked = 1_790_000_000_373; // eagle/stamp.ts: Boogie's values end in 373 ms
-    t.writeMtime({ [A]: marked, [B]: 2000, all: 3 });
-    await t.w.poke();
-    expect(t.c.items).toEqual([{ ids: [A], listDir: false }]);
-    expect(t.c.foreign).toEqual([]);
-    t.writeMtime({ [A]: marked, [B]: 1_790_000_001_120, all: 3 }); // an Eagle save: not marked
-    await t.w.poke();
-    expect(t.c.foreign).toHaveLength(1);
-    expect(t.c.foreign[0]!.byBoogie).toBeUndefined();
-  });
-
-  it("an Eagle save that happens to end in the mark is still Eagle's: its stamp is fresh", async () => {
-    const t = await setup();
-    const fresh = Math.floor(Date.now() / 1000) * 1000 - 1000 + 373; // under 2 s old
-    t.writeMtime({ [A]: 1000, [B]: fresh, all: 3 });
-    await t.w.poke();
-    expect(t.c.foreign).toHaveLength(1);
-  });
-
-  it("another Boogie's write that dropped one of ours is reported as such (ours is sent again)", async () => {
-    const t = await setup();
-    t.writeMtime({ [A]: 1000, [B]: 1_790_000_000_373 }); // dropped nothing yet: B raised, marked
-    await t.w.poke();
-    expect(t.c.foreign).toEqual([]);
-    t.writeMtime({ [B]: 1_790_000_005_373 }); // its older copy of the file lacks A
-    await t.w.poke();
-    expect(t.c.foreign).toHaveLength(1);
-    expect(t.c.foreign[0]!.byBoogie).toBe(true);
   });
 
   it('tags.json and saved-filters.json changes are reported, our own writes are not', async () => {

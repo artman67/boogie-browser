@@ -6,11 +6,11 @@ const names = (query: string, list: string[]) =>
 
 describe('match', () => {
   it('splits words at punctuation, humps and digits, folding case and accents', () => {
-    expect(words('DraperyDrawing_08Sargent Côté').map((w) => w.text)).toEqual([
+    expect(words('DraperyDrawing_08Hartley Côté').map((w) => w.text)).toEqual([
       'drapery',
       'drawing',
       '08',
-      'sargent',
+      'hartley',
       'cote',
     ]);
   });
@@ -24,29 +24,29 @@ describe('match', () => {
 
   it('ranks a whole word over a word start over initials over the inside of a word', () => {
     expect(
-      names('sarg', ['Sargent', 'John Singer Sargent', 'Sarg', 'notes-sargsketch']).slice(0, 2),
-    ).toEqual(['Sarg', 'Sargent']);
-    expect(names('jss', ['John Singer Sargent', 'Jss notes'])).toEqual([
-      'Jss notes',
-      'John Singer Sargent',
+      names('hart', ['Hartley', 'Sam Lee Hartley', 'Hart', 'notes-hartsketch']).slice(0, 2),
+    ).toEqual(['Hart', 'Hartley']);
+    expect(names('slh', ['Sam Lee Hartley', 'Slh notes'])).toEqual([
+      'Slh notes',
+      'Sam Lee Hartley',
     ]);
-    expect(names('sargent', ['sargentnotes', 'Sargent drawings'])).toEqual([
-      'Sargent drawings',
-      'sargentnotes',
+    expect(names('hartley', ['hartleynotes', 'Hartley drawings'])).toEqual([
+      'Hartley drawings',
+      'hartleynotes',
     ]);
     // A word start may run into the next word ("iph" for "iPhone").
     expect(match('iph', 'Mockup iPhone')?.positions).toEqual([7, 8, 9]);
   });
 
   it('lets typed words match the folders above, but one must match the name itself', () => {
-    const parents = ['References', 'John Singer Sargent'];
-    expect(match('sargent drawing', 'Drawing', { parents })).not.toBeNull();
-    expect(match('sargent', 'Drawing', { parents })).toBeNull();
+    const parents = ['References', 'Sam Lee Hartley'];
+    expect(match('hartley drawing', 'Drawing', { parents })).not.toBeNull();
+    expect(match('hartley', 'Drawing', { parents })).toBeNull();
   });
 
   it('allows one typo only when nothing matches without one', () => {
-    expect(names('bougereau', ['Bouguereau', 'Boucher'])).toEqual(['Bouguereau']);
-    expect(rank('bougereau', ['Bouguereau'], (label) => ({ label }))[0].hit.close).toBe(true);
-    expect(names('hands', ['Hands', 'Hans Holbein'])).toEqual(['Hands']);
+    expect(names('lanturn', ['Lantern', 'Lantana'])).toEqual(['Lantern']);
+    expect(rank('lanturn', ['Lantern'], (label) => ({ label }))[0].hit.close).toBe(true);
+    expect(names('hands', ['Hands', 'Hans Weber'])).toEqual(['Hands']);
   });
 });

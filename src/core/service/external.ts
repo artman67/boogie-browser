@@ -1,9 +1,10 @@
-// Changes that arrive from outside (another person's Eagle in a shared library, a Boogie on another
-// computer, or anything else that edits the library): reflect them in the index, log them in
-// History, and tell the UI. In a shared library, outside writes over changes of ours the partner's
-// Eagle may not have shown are judged by service/partner and logged as "may have written an old
-// copy" (the user then puts their change back or keeps the partner's); this file does the rest:
-// plain logging, the verify pass, and the watcher's hints.
+// Changes that arrive from outside (the other person in a shared library, or any other program
+// that edits the library): reflect them in the index, log them in History, and tell the UI. With
+// "They use Eagle", outside writes over changes of ours their Eagle may not have shown are judged
+// by service/protection and logged as "may have written an old copy" (the user then puts their
+// change back or keeps theirs); this file does the rest: plain logging, the verify pass, and the
+// watcher's hints.
+import { OUTSIDE_BOOGIE, SOMEONE_ELSE } from '../../shared/sharing';
 import type {
   Actor,
   ConflictFile,
@@ -12,18 +13,11 @@ import type {
   HistoryEntry,
 } from '../../shared/types';
 import type { IndexDelta } from '../contracts';
+import { same, type Rec } from '../journal/util';
 import { scanItemConflicts } from '../sync';
 import { runConflictPass } from './conflicts';
 import { currentCounts } from './group';
 import { itemsText, quoted } from './labels';
-import {
-  OTHER_BOOGIE,
-  afterShared,
-  attribute,
-  onlyStampChanged,
-  recordJudged,
-  sortShared,
-} from './partner';
 import { rootChangeParts } from './rootChanges';
 import { allItemIds } from './sql';
 import { buildLibraryState } from './state';
@@ -47,9 +41,17 @@ function joinParts(parts: string[]): string {
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
+/** Only lastModified moved: a touch, or a save that changed nothing a person could see or undo. */
+export function onlyStampChanged(before: Rec | null, after: Rec | null): boolean {
+  if (!before || !after) return false;
+  const { lastModified: _a, ...b } = before;
+  const { lastModified: _b, ...a } = after;
+  return same(a, b);
+}
+
 /**
- * "Sam added 12 items to Prix de Rome versions", "Sam edited 3 items", ... A library that
- * isn't shared has nobody to name: "Changed outside Boogie: edited 3 items".
+ * "Sam added 12 items to “Sketches”", "Someone else edited 3 items", ... A library that isn't
+ * shared has nobody to name: "Changed outside Boogie: edited 3 items".
  */
 function externalLabel(s: Session, who: string | null, delta: IndexDelta): string {
   const changedText = new Map(delta.changedText.map((c) => [c.id, c]));
@@ -88,9 +90,9 @@ function externalLabel(s: Session, who: string | null, delta: IndexDelta): strin
   return who ? `${who} ${joinParts(parts)}` : `Changed outside Boogie: ${joinParts(parts)}`;
 }
 
-/** A shared library's outside changes come through Dropbox, from the partner (named, or not yet). */
-const whoOf = (s: Session): string | null => (s.shared ? (s.partnerName ?? 'Your partner') : null);
-const actorOf = (s: Session): Actor => ({ kind: 'external', name: whoOf(s) ?? 'Outside Boogie' });
+/** A shared library's outside changes are the other person's (named, or not). */
+const whoOf = (s: Session): string | null => (s.sharing ? (s.sharing.with ?? SOMEONE_ELSE) : null);
+const actorOf = (s: Session): Actor => ({ kind: 'external', name: whoOf(s) ?? OUTSIDE_BOOGIE });
 const relPath = (id: string) => `images/${id}.info/metadata.json`;
 
 function recordInHistory(
@@ -162,9 +164,8 @@ function recordRoot(
 }
 
 /**
- * Log an outside delta: writes over changes of ours judged apart (shared libraries), another
- * Boogie's writes apart from the partner's, and changes that only moved lastModified not at all
- * (a touch changes nothing a person could see or undo).
+ * Log an outside delta: writes over changes of ours judged apart ("They use Eagle"), and changes
+ * that only moved lastModified not at all (a touch changes nothing a person could see or undo).
  */
 function logOutside(
   s: Session,
@@ -172,41 +173,23 @@ function logOutside(
   rootBefore: EagleRootRecord | null,
 ): HistoryEntry[] {
   const entries: HistoryEntry[] = [];
-  const sort = s.shared ? sortShared(s, delta) : null;
+  const actor = actorOf(s);
+  const rootTime = delta.rootChanged ? Number(s.root.modificationTime) || null : null;
+  const judged = s.protection?.onOutside(delta, rootTime, actor) ?? null;
   const skip = new Set(
     delta.changedText
       .filter((c) => onlyStampChanged(parse(c.before), parse(c.after)))
       .map((c) => c.id),
   );
-  const judged = sort
-    ? recordJudged(s, delta, sort, (w) => (w === 'boogie' ? OTHER_BOOGIE : actorOf(s)))
-    : [];
-  for (const id of sort?.judged.keys() ?? []) skip.add(id);
+  for (const id of judged?.judged ?? []) skip.add(id);
 
-  const rest = pick(delta, skip, false);
-  const { byBoogie, rootByBoogie } = attribute(
-    s,
-    delta,
-    [...rest.added, ...rest.changed],
-    delta.rootChanged ? { before: rootBefore, after: s.root } : null,
-  );
   if (delta.rootChanged) {
-    const e = rootByBoogie
-      ? recordRoot(s, rootBefore, s.root, OTHER_BOOGIE, OTHER_BOOGIE.name)
-      : recordRoot(s, rootBefore, s.root, actorOf(s), whoOf(s));
+    const e = recordRoot(s, rootBefore, s.root, actor, whoOf(s));
     if (e) entries.push(e);
   }
-  for (const e of [
-    recordInHistory(s, pick(rest, byBoogie, false), actorOf(s), whoOf(s)),
-    recordInHistory(s, pick(rest, byBoogie, true), OTHER_BOOGIE, OTHER_BOOGIE.name),
-  ])
-    if (e) entries.push(e);
-  entries.push(...judged);
-  if (sort)
-    afterShared(s, sort, {
-      byPartner:
-        delta.rootChanged && !rootByBoogie ? Number(s.root.modificationTime) || null : null,
-    });
+  const e = recordInHistory(s, pick(delta, skip, false), actor, whoOf(s));
+  if (e) entries.push(e);
+  entries.push(...(judged?.entries ?? []));
   return entries;
 }
 
@@ -255,8 +238,9 @@ export async function applyDelta(
   if (opts.journal) void checkItemConflicts(s, [...delta.added, ...delta.changed], delta.removed);
 }
 
-/** Dropbox conflicted copies inside these items' folders (they arrive with outside edits). */
+/** Conflicted copies inside these items' folders (they arrive with outside edits). Shared only. */
 async function checkItemConflicts(s: Session, ids: string[], gone: string[] = []): Promise<void> {
+  if (!s.sharing) return;
   let dirty = false;
   for (const id of gone) dirty = s.itemConflicts.delete(id) || dirty;
   if (ids.length) {
@@ -343,8 +327,8 @@ async function applyVerifyDelta(s: Session, d: IndexDelta): Promise<void> {
       const written = new Map(d.changedText.filter((c) => ours(c.id)).map((c) => [c.id, c.before]));
       const fixed = await s.index.refresh(s.lib, { ids: mine });
       await applyDelta(s, fixed, { journal: false, quiet: false });
-      // Read again, it's still not what we wrote: someone saved over it (a partner's Eagle racing
-      // our write), which is an outside change like any other.
+      // Read again, it's still not what we wrote: someone saved over it (another app racing our
+      // write), which is an outside change like any other.
       const overwritten = mine.flatMap((id) => {
         const before = written.get(id);
         const now = s.index.getRecord(id);
@@ -389,23 +373,6 @@ export function handleItemsHint(
     const delta = await s.index.refresh(s.lib, { ids: hint.ids, listDir: hint.listDir });
     // Items the unfinished first scan hadn't reached yet aren't outside changes.
     await applyDelta(s, delta, { journal: !delta.firstScan, quiet: !!delta.firstScan });
-  });
-}
-
-/** The partner's Eagle rewrote mtime.json: our recent raises may need sending again. */
-export function handleForeignMtime(
-  s: Session,
-  info: {
-    at: number;
-    raisedByUs: string[];
-    values?: Record<string, number>;
-    previous?: Record<string, number | null>;
-    byBoogie?: boolean;
-  },
-): void {
-  if (s.closed) return;
-  void s.partner?.onForeignMtime(info).catch((e: unknown) => {
-    if (!s.closed) console.error("[boogie] answering the partner's Eagle failed", e);
   });
 }
 

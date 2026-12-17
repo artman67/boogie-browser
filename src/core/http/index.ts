@@ -1,7 +1,7 @@
 // Eagle-compatible HTTP API (port 41595) and browser-extension server (port 41593), so the Eagle
 // extensions, the Obsidian Eagle plugin and scripts written for Eagle's API work with Boogie.
 // Everything goes through CoreHost: extension saves as "Browser extension", other writes as
-// "Eagle API client", so the History tab says where a change came from.
+// "API client", so the History tab says where a change came from.
 import { join } from 'node:path';
 import type { CoreHost } from '../contracts';
 import type { Ctx, OpenTarget } from './context';
@@ -38,7 +38,7 @@ export interface CompatServer {
   /** The port we listen on, or null when it was taken (a Wine Eagle on this machine owns 41595/41593 when it runs). */
   apiPort: number | null;
   extPort: number | null;
-  /** Plain English, e.g. "Eagle is using port 41595"; null when both ports are ours. */
+  /** Plain English, e.g. "Another app is using port 41595"; null when both ports are ours. */
   reason: string | null;
   /** To retry a busy port, `close()` this server and start a new one (it keeps the port it did get). */
   close(): Promise<void>;
@@ -52,7 +52,7 @@ export async function startEagleCompatServer(
 ): Promise<CompatServer> {
   const hosts = opts.bind === undefined ? ['127.0.0.1', '::1'] : [opts.bind.trim()];
   if (hosts.some((h) => WILDCARDS.has(h)))
-    throw new Error('The Eagle API server only listens on loopback addresses.');
+    throw new Error('The extension API server only listens on loopback addresses.');
 
   const ctx: Ctx = {
     host,
@@ -92,7 +92,7 @@ export async function startEagleCompatServer(
     else other.push(`Could not open port ${want} (${res.code})`);
   }
   const parts = busy.length
-    ? [`Eagle is using port${busy.length > 1 ? 's' : ''} ${busy.join(' and ')}`, ...other]
+    ? [`Another app is using port${busy.length > 1 ? 's' : ''} ${busy.join(' and ')}`, ...other]
     : other;
 
   const servers = [api, ext].flatMap((o) => ('servers' in o ? o.servers : []));

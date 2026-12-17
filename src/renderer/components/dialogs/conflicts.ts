@@ -14,7 +14,7 @@ export function whyListed(f: ConflictFile, readOnly: boolean): string {
   if (f.kind === 'other')
     return 'Boogie leaves this kind of file alone. Reveal it to look at it yourself.';
   if (readOnly) return 'Boogie can’t settle copies while this library is read-only.';
-  return 'Boogie is still checking this one. Dropbox may still be syncing it.';
+  return 'Boogie is still checking this one. The sync service may still be delivering it.';
 }
 
 /** A question whose copy value is "(none)": taking the copy's value takes something away from the library. */

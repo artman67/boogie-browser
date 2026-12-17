@@ -16,7 +16,6 @@ import { fixtureLibrary } from '../../../test/libraries';
 import type { BoogieEventName } from '../../shared/api';
 import type { EagleItemRecord, JobProgress } from '../../shared/types';
 import type { CoreHost, EagleMonitor } from '../contracts';
-import { isBoogieStamp } from '../eagle';
 import { setWritableRoots } from '../safety/writeGuard';
 import type { CoreDeps } from './deps';
 import { createCoreHost } from './index';
@@ -45,7 +44,7 @@ export interface Sandbox {
   /** The item's metadata.json as it is on disk now. */
   read(id: string): EagleItemRecord;
   /**
-   * Write an item the way the partner's Eagle would: its whole record from memory (`from`,
+   * Write an item the way the other person's Eagle would: its whole record from memory (`from`,
    * default the file on disk) with `edit` applied, lastModified = now, then mtime.json raised
    * (unless `raise: false`, when its mtime.json update was skipped).
    */
@@ -63,13 +62,6 @@ export interface Sandbox {
 }
 
 const cp = (from: string, to: string) => execFileSync('cp', ['-r', '--reflink=auto', from, to]);
-
-/**
- * An Eagle timestamp for tests: never one that ends in Boogie's mark (eagle/stamp.ts). A real
- * Eagle hits it one save in a thousand (then that save looks like another Boogie's); a test
- * must not fail at random for it.
- */
-export const eagleNow = (t = Date.now()) => (isBoogieStamp(t) ? t + 1 : t);
 
 /** Total bytes of an item folder's files (item folders are flat). */
 const folderBytes = (p: string) =>
@@ -94,8 +86,10 @@ export async function openSandbox(
     open?: boolean;
     /** Tick the library read-only in the library list, as a user would. */
     readOnly?: boolean;
+    /** The library's sharing mode, set in the library list as a user would. */
     shared?: boolean;
-    partner?: string | null;
+    sharedWith?: string | null;
+    theyUseEagle?: boolean;
     eagleMonitor?: EagleMonitor;
     deps?: Partial<CoreDeps>;
     /** List every item in mtime.json, as Eagle's own mtime.json does (the copied-in extra items
@@ -164,7 +158,7 @@ export async function openSandbox(
     writeAsEagle(id, edit, opts = {}) {
       const rec = structuredClone(opts.from ?? sb.read(id));
       edit(rec);
-      rec.lastModified = eagleNow(Math.max(Date.now(), (sb.read(id).lastModified ?? 0) + 1));
+      rec.lastModified = Math.max(Date.now(), (sb.read(id).lastModified ?? 0) + 1);
       writeFileSync(metaPath(id), JSON.stringify(rec));
       if (opts.raise !== false) sb.rewriteMtimeAsEagle({ [id]: rec.lastModified });
       return rec;
@@ -194,11 +188,12 @@ export async function openSandbox(
     },
   };
 
-  if (opts.partner !== undefined || opts.shared !== undefined || opts.readOnly) {
+  if (opts.shared !== undefined || opts.readOnly) {
     await host.api.addLibrary(libPath);
     await host.api.setLibraryOptions(libPath, {
-      partnerName: opts.partner ?? null,
-      shared: opts.shared ?? false,
+      shared: !!opts.shared,
+      sharedWith: opts.sharedWith ?? null,
+      theyUseEagle: !!opts.theyUseEagle,
       readOnly: !!opts.readOnly,
     });
   }

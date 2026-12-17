@@ -138,16 +138,6 @@ export function restoreItems(s: Session, actor: Actor, ids: string[]): Promise<M
   );
 }
 
-/**
- * In a shared library a delete for good reaches the partner too: Dropbox removes the item folders
- * from their copy. Undo brings them back for both.
- */
-function deletedForPartnerWarning(s: Session): string {
-  const who = s.partnerName ?? 'Your partner';
-  const whose = s.partnerName ? `${s.partnerName}'s` : "your partner's";
-  return `${who} loses these items too once Dropbox syncs (Undo brings them back). Eagle on ${whose} computer may keep showing them until it restarts.`;
-}
-
 /** Trashed items only. The folders go to the journal's store (outside the library), never `rm`. */
 export async function deletePermanently(
   s: Session,
@@ -187,8 +177,9 @@ export async function deletePermanently(
         }
         await t.pause();
       }
+      // No warning here: only the interface deletes for good, and it warns in its confirm, where the
+      // user can still say no (deleteWarning).
       t.label = makeLabel(t.removed.size);
-      if (s.shared && t.removed.size) t.warning = deletedForPartnerWarning(s);
     },
   );
   return toResult(entry, t);

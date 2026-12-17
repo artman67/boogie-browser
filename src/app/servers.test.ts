@@ -52,7 +52,7 @@ describe('Servers', () => {
 
   it('retries a busy port (Wine Eagle owns it) until it frees up', async () => {
     const { host, setPorts } = fakeHost({ mcpEnabled: false });
-    const busy = compat(null, null, 'Eagle is using port 41595');
+    const busy = compat(null, null, 'Another app is using port 41595');
     const free = compat(41595, 41593);
     const start = vi.fn().mockResolvedValueOnce(busy).mockResolvedValueOnce(free);
     const servers = new Servers(
@@ -65,7 +65,7 @@ describe('Servers', () => {
       eagleApi: null,
       extension: null,
       mcp: null,
-      reason: 'Eagle is using port 41595',
+      reason: 'Another app is using port 41595',
     });
     await vi.waitFor(() =>
       expect(setPorts).toHaveBeenLastCalledWith({

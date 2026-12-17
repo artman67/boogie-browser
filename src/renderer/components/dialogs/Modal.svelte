@@ -16,6 +16,7 @@
     width = 560,
     dismissable = true,
     backdropClose = true,
+    focusFirstField = true,
     onclose,
     children,
     footer,
@@ -28,6 +29,8 @@
     dismissable?: boolean;
     /** Clicking outside closes. Turn off for forms so a stray click can't lose typing. */
     backdropClose?: boolean;
+    /** False when the body's fields are settings, not what the dialog is for. */
+    focusFirstField?: boolean;
     onclose?: () => void;
     children: Snippet;
     footer?: Snippet;
@@ -49,12 +52,14 @@
     focus.region = 'dialog';
     // A dialog owns the keyboard: nothing behind it (grid, viewer, Triage) acts on a key.
     const leaveMode = enterMode('dialog', () => false);
-    // First field or button, unless a component marked one with data-autofocus.
+    // The field marked data-autofocus, else the first field (unless the dialog opts out).
     const first =
       panel?.querySelector<HTMLElement>('[data-autofocus]') ??
-      panel?.querySelector<HTMLElement>(
-        '.dg-body input:not([type=hidden]):not(:disabled), .dg-body textarea:not(:disabled)',
-      ) ??
+      (focusFirstField
+        ? panel?.querySelector<HTMLElement>(
+            '.dg-body input:not([type=hidden]):not(:disabled), .dg-body textarea:not(:disabled)',
+          )
+        : null) ??
       null;
     (first ?? panel)?.focus();
     const off = registerCommands([

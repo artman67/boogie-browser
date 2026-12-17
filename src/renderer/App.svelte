@@ -47,7 +47,7 @@
     return () => (uninstall(), offCommands(), offTabs(), offReveal(), offTabIn());
   });
 
-  // Coming back to the window: check the library for outside changes (the partner's Eagle, Dropbox).
+  // Coming back to the window: check the library for changes made outside Boogie.
   // Cheap in the core, and at most once every 5 s.
   let lastRefresh = 0;
   function onWindowFocus() {

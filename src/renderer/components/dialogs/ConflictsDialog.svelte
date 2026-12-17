@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Dropbox conflicted copies that need a person. Boogie tidies the ones with nothing new in them
+  // Conflicted copies (a sync service's) that need a person. Boogie tidies the ones with nothing new in them
   // and merges what it can be sure of by itself (History shows both), so what is listed here is
   // either a copy with questions (what differs and couldn't be merged with certainty) or one Boogie
   // can't do anything with. Lists the live library.status.sync.conflicts, so it updates as they
@@ -148,7 +148,7 @@
 
 <Modal title="Conflicted copies" width={680}>
   <p class="why">
-    Dropbox makes a “conflicted copy” when two computers save the same file at almost the same
+    Sync services make a “conflicted copy” when two computers save the same file at almost the same
     moment. Boogie tidies copies with nothing new in them and merges what it can be sure of by
     itself, and History shows each one. What’s listed here needs you. Nothing is deleted: settled
     copies are kept in Boogie’s backup.

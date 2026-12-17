@@ -1,4 +1,4 @@
-// Saved filters (Eagle's saved-filters.json, which a running Eagle re-reads, so they reach the partner).
+// Saved filters: saved-filters.json in the library, which a running Eagle re-reads.
 // Entries have no ids: the core addresses them by position and checks the name, so every change
 // here passes both. Applying one replaces the filter you have.
 import { api } from '../../lib/api';
@@ -18,7 +18,7 @@ export function applySaved(f: SavedFilterInfo): void {
   view.applyFilter($state.snapshot(f.filter) as FilterSpec);
   if (f.unsupported.length)
     ui.toast(
-      `${quoted(f.name)} also filters by ${f.unsupported.join(', ')}, which only works in Eagle.`,
+      `${quoted(f.name)} also filters by ${f.unsupported.join(', ')}, which Boogie can’t apply (it stays in the saved filter).`,
       {
         kind: 'warn',
         ms: 9000,
@@ -53,7 +53,7 @@ export async function saveCurrentFilter(): Promise<void> {
   const name = await ui.prompt('Save filter', {
     label: 'Name',
     value: suggestName(filter),
-    body: 'Saved filters live in the library, so Eagle gets them too.',
+    body: 'Saved filters live in the library, so other apps that open it get them too.',
   });
   if (name) await mutate(() => api.saveFilter(name, filter), `Saved the filter ${quoted(name)}`);
 }

@@ -157,7 +157,7 @@ export class ExportJobs {
   /** Checks the folder, then runs the export in the background. Returns the job id at once. */
   async start(ids: string[], dir: string, opts: ExportOptions = {}): Promise<{ jobId: string }> {
     if (!isAbsolute(dir)) throw new Error('Pick a folder to export into.');
-    if (isInsideLibrary(dir)) throw new Error('Pick a folder outside any Eagle library.');
+    if (isInsideLibrary(dir)) throw new Error('Pick a folder outside any library.');
     let isDir = false;
     try {
       isDir = (await stat(dir)).isDirectory();

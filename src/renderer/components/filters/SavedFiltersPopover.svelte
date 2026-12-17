@@ -102,7 +102,7 @@
             onkeydown={(e) => onkey(e, f)}
             draggable={!lock}
             title={f.unsupported.length
-              ? `Also uses ${f.unsupported.join(', ')} (Eagle only)`
+              ? `Also uses ${f.unsupported.join(', ')} (not applied here)`
               : f.name}
             onclick={() => apply(f)}
             oncontextmenu={(e) => menu(e, f)}
@@ -113,7 +113,7 @@
             <span class="nm">{f.name}</span>
           </button>
           {#if f.unsupported.length}
-            <span class="eagle">Eagle only: {f.unsupported.join(', ')}</span>
+            <span class="extra">Not applied here: {f.unsupported.join(', ')}</span>
           {/if}
         </li>
       {/each}
@@ -199,7 +199,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .eagle {
+  .extra {
     display: block;
     padding: 0 8px 4px 20px;
     font-size: 11px;

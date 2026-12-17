@@ -128,16 +128,14 @@ export function createAppMethods(d: AppApiDeps): AppMethods<AppCtx> {
       // Start next to the library opened last (usually where the user picked from), else home.
       const last = (await host.api.listLibraries()).find((k) => k.exists && k.lastOpenedAt);
       const r = await openDialog(ctx, {
-        title: 'Open an Eagle library',
+        title: 'Open a library',
         properties: ['openDirectory'],
         defaultPath: last ? dirname(last.path) : homedir(),
       });
       const dir = r.canceled ? null : r.filePaths[0];
       if (!dir) return null;
       if (!looksLikeLibrary(dir))
-        throw new Error(
-          'That folder is not an Eagle library. Pick a folder that ends in .library.',
-        );
+        throw new Error('That folder is not a library. Pick a folder that ends in .library.');
       return dir;
     },
 

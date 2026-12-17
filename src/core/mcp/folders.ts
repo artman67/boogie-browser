@@ -71,7 +71,7 @@ export class FolderIndex {
 
   /**
    * Paths of the ids that are folders in this library. Items can carry ids of folders that are
-   * gone (copied in from another library, or the partner's Eagle dropped the folder); those are
+   * gone (copied in from another library, or Eagle dropped the folder); those are
    * no home, so previews leave them out rather than show a raw id as if it were a folder.
    */
   existingPaths(ids: string[]): string[] {

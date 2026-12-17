@@ -167,7 +167,7 @@ export function parseKeywords(input: string): KeywordNode | null {
 
 /**
  * 'words': an unquoted term matches the start of a word ("arm" finds "Arm of Eve" and "armchair",
- * not "Charmoy"). 'partial': every term matches anywhere, as Eagle does (the fallback when a
+ * not "Pharmacy"). 'partial': every term matches anywhere, as Eagle does (the fallback when a
  * search finds nothing by word starts).
  */
 export type KeywordMode = 'words' | 'partial';

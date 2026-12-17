@@ -106,7 +106,7 @@ export async function buildPlan(
       if (isLibraryDir(name)) {
         plan.failed.push({
           source,
-          reason: 'this is an Eagle library, open it instead of importing it',
+          reason: 'this is a library, open it instead of importing it',
         });
         continue;
       }

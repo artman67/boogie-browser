@@ -9,22 +9,17 @@ can find it), and Boogie's windows have the class `boogie-browser`.
 
 ## Add it
 
-Make a file `~/.config/hypr/boogie.lua`:
+Add this to `~/.config/hypr/hyprland.lua`, or to a file it loads:
 
 ```lua
 -- Boogie Browser's reference window: floating, and pinned so it stays above tiled windows
 -- and follows you to every workspace.
-o.window({ class = "^boogie-browser$", title = "^Boogie Reference$" }, {
+hl.window_rule({
+  match = { class = "^boogie-browser$", title = "^Boogie Reference$" },
   float = true,
   pin = true,
   border_size = 0,
 })
-```
-
-Then load it from `~/.config/hypr/hyprland.lua`:
-
-```lua
-require("hypr.boogie")
 ```
 
 Hyprland picks up the change when the config is saved. Open a reference window from Boogie to

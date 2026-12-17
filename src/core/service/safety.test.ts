@@ -79,7 +79,7 @@ describe('undo', () => {
     const s = (sb = await openSandbox({ area: 'sync-safety' }));
     const [a] = s.itemIds;
     const { groupId } = await s.host.api.updateItems([a!], { star: 5 });
-    s.writeAsEagle(a!, (rec) => (rec.star = 3)); // the partner changed the rating since
+    s.writeAsEagle(a!, (rec) => (rec.star = 3)); // the other person changed the rating since
     await s.waitFor(
       () =>
         s.events.some(

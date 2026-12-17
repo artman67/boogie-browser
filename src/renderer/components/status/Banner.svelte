@@ -9,6 +9,7 @@
   import { library } from '../../lib/stores/library.svelte';
   import { errorText } from '../../lib/edit';
   import { ui } from '../../lib/stores/ui.svelte';
+  import { sharingOf } from '../../../shared/sharing';
   import { offlineWarning } from './strip';
 
   const st = $derived(library.state);
@@ -22,14 +23,13 @@
   const writeProblem = $derived(
     typeof library.status?.writeProblem === 'string' ? library.status.writeProblem.trim() : '',
   );
-  // Shared library, Dropbox not syncing: edits now may clash with the partner's later. The core
-  // reports a library outside Dropbox as idle ("Not in Dropbox"), so this never shows for those.
+  // Shared library, Dropbox not syncing: edits now may clash with the other person's later. The
+  // core sends no Dropbox state for a library that isn't shared or isn't in Dropbox.
   const syncWarning = $derived(
     offlineWarning(
       library.status?.sync ?? null,
-      !!library.current?.shared,
       !!st?.readOnly,
-      library.current?.partnerName?.trim() || null,
+      sharingOf(library.current)?.with ?? null,
     ),
   );
   const indexing = $derived(st?.indexing ?? null);
@@ -67,7 +67,7 @@
 {/if}
 
 {#if writeProblem && !reason}
-  <!-- Background writes (mtime.json) keep failing: the partner's Eagle can't see your edits. -->
+  <!-- Background writes (mtime.json) keep failing, so other apps may not see your edits. -->
   <div class="bar warn" role="alert">
     <TriangleAlert size={14} />
     <span class="msg">{writeProblem}</span>

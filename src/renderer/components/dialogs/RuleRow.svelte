@@ -32,7 +32,7 @@
     disabled = false,
   }: {
     rule: SmartRule;
-    /** Made in Eagle and shown as it is (see smart.ts); `onedit` turns on the controls. */
+    /** Made in another app and shown as it is (see smart.ts); `onedit` turns on the controls. */
     kept?: boolean;
     tagNames: string[];
     showErrors: boolean;
@@ -88,7 +88,7 @@
 <div class="rule" class:bad={!!problem}>
   {#if !prop || kept}
     <span class="odd">{describeRule(rule)}</span>
-    <span class="dg-hint">Made in Eagle. Kept as it is.</span>
+    <span class="dg-hint">Made in another app. Kept as it is.</span>
     {#if prop && understood(rule) && onedit && !disabled}<button
         type="button"
         class="dg-btn sm"

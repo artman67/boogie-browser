@@ -4,24 +4,19 @@ import { constants } from 'node:fs';
 import { access, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileUrl, previewUrl, thumbUrl } from '../../shared/api';
-import type { EagleItemRecord, LibraryRef } from '../../shared/types';
+import { sharingOf } from '../../shared/sharing';
+import type { EagleItemRecord, KnownLibrary, LibraryRef } from '../../shared/types';
 import type { EagleLibrary, LibraryIndex, ScanProgress, UrlBuilder } from '../contracts';
 import { childPath } from '../eagle';
 import { pathExists } from '../libraries/fsutil';
 import { libraryRef } from '../libraryId';
 import { whyNotWritable } from '../safety/writeGuard';
 import { runConflictPass } from './conflicts';
-import {
-  applyDelta,
-  handleForeignMtime,
-  handleItemsHint,
-  handleRootHint,
-  startVerify,
-} from './external';
+import { applyDelta, handleItemsHint, handleRootHint, startVerify } from './external';
 import { hugeImageLookup } from './files';
 import { currentCounts } from './group';
 import { quoted } from './labels';
-import { Partner } from './partner';
+import { EagleProtection } from './protection';
 import { buildLibraryState, loadLibraryFiles } from './state';
 import type { Env, OpenSource, ReadOnlyKind, Session } from './types';
 import { Mutex, throttle } from './util';
@@ -37,7 +32,7 @@ const REASONS = {
 export function versionReason(version: string | null): string {
   return version
     ? `This library was saved by a newer Eagle (${version}), so Boogie won't change it.`
-    : "This library has no Eagle version recorded, so Boogie won't change it.";
+    : "This library doesn't say which version saved it, so Boogie won't change it.";
 }
 
 /**
@@ -99,7 +94,7 @@ export function makeUrls(env: Env, libraryId: string, index?: LibraryIndex): Url
 
 /**
  * Where an item's original should be: `<name>.<ext>` inside its folder. The record comes from the
- * library (a partner's, a downloaded one), so a name or ext that would leave the folder
+ * library (someone else's, a downloaded one), so a name or ext that would leave the folder
  * (`jpg/../../x`) gives the folder itself instead.
  */
 export function filePathOf(dir: string, rec: Pick<EagleItemRecord, 'name' | 'ext'> | null): string {
@@ -111,16 +106,40 @@ export function filePathOf(dir: string, rec: Pick<EagleItemRecord, 'name' | 'ext
   }
 }
 
-export async function openSession(
-  env: Env,
-  path: string,
-  meta: { shared: boolean; partnerName: string | null },
-): Promise<Session> {
+type SharingEntry = Pick<KnownLibrary, 'shared' | 'sharedWith' | 'theyUseEagle'>;
+
+/**
+ * Put the library entry's sharing mode into effect: the Eagle checks exist only while shared with
+ * "They use Eagle" ticked, so off and generic sharing cost nothing. When those checks turn on or
+ * off, the journal's pending list is cleared (bookkeeping, not history): nothing waits for an Eagle
+ * that is no longer watched, and months-old bases are never reused.
+ */
+export function applySharing(s: Session, entry: SharingEntry): void {
+  const wasEagle = !!s.sharing?.eagle;
+  s.sharing = sharingOf(entry);
+  const eagle = !!s.sharing?.eagle;
+  if (eagle !== wasEagle) s.journal.clearAllPartnerPending?.(s.ref.id);
+  if (!eagle && s.protection) {
+    s.protection.stop();
+    s.protection = null;
+  } else if (eagle && !s.protection) {
+    s.protection = new EagleProtection(s, {
+      refreshAndLog: async (ids) => {
+        const delta = await s.index.refresh(s.lib, { ids });
+        await applyDelta(s, delta, { journal: !delta.firstScan, quiet: !!delta.firstScan });
+      },
+      readAgain: (ids) => handleItemsHint(s, { ids, listDir: false }),
+    });
+  }
+  s.env.statusChanged();
+}
+
+export async function openSession(env: Env, path: string, entry: SharingEntry): Promise<Session> {
   const { deps } = env;
   const ref = libraryRef(path);
   if (!(await pathExists(join(ref.path, 'metadata.json')))) {
     throw new Error(
-      `${quoted(ref.name)} doesn't look like an Eagle library (there is no metadata.json in it).`,
+      `${quoted(ref.name)} doesn't look like a library (there is no metadata.json in it).`,
     );
   }
   const probe = await deps.eagle.probe(ref.path);
@@ -168,8 +187,9 @@ export async function openSession(
       readOnlyKind: decision.kind,
       adapterReadOnly: decision.reason !== null,
       versionReason: version,
-      shared: meta.shared,
-      partnerName: meta.partnerName,
+      // As saved: applySharing below sees no change, so the journal's pending list is kept.
+      sharing: sharingOf(entry),
+      protection: null,
       // A cached index is usable at once; only a fresh one shows "indexing".
       indexing: counts.all + counts.trash === 0 ? { done: 0, total: 0 } : null,
       syncPromise: null,
@@ -184,13 +204,7 @@ export async function openSession(
       dupeSources: [],
       closed: false,
     };
-    session.partner = new Partner(session, {
-      refreshAndLog: async (ids) => {
-        const delta = await openedIndex.refresh(openedLib, { ids });
-        await applyDelta(session, delta, { journal: !delta.firstScan, quiet: !!delta.firstScan });
-      },
-      readAgain: (ids) => handleItemsHint(session, { ids, listDir: false }),
-    });
+    applySharing(session, entry);
     return session;
   } catch (e) {
     await lib?.close().catch(() => undefined);
@@ -219,8 +233,8 @@ export function startSession(s: Session): void {
     },
     rootFiles: (which) =>
       void loadLibraryFiles(s, which).catch(report('reading tags.json or saved-filters.json')),
-    // The partner's Eagle is running (service/partner): its rewrite may have undone our raises.
-    foreignMtime: (info) => handleForeignMtime(s, info),
+    // Their Eagle is running ("They use Eagle" only): its rewrite may have undone our raises.
+    foreignMtime: (info) => s.protection?.onForeignMtime(info),
   });
   void loadLibraryFiles(s).catch(report('reading tags.json or saved-filters.json'));
   void startSync(s).then(() => {
@@ -315,9 +329,9 @@ export function closeSource(src: OpenSource): void {
 
 /**
  * Never throws: whatever fails (a mtime.json that won't parse, say), the index and journal are
- * released, so the library can always be closed, switched away from, or quit. For a shared
- * library, items whose raise couldn't be written stay partner-pending and are touched again when
- * the partner's Eagle is next seen running.
+ * released, so the library can always be closed, switched away from, or quit. With "They use
+ * Eagle", items whose raise couldn't be written stay pending and are touched again when their
+ * Eagle is next seen running.
  */
 export async function closeSession(s: Session): Promise<void> {
   if (s.closed) return;
@@ -330,7 +344,7 @@ export async function closeSession(s: Session): Promise<void> {
     }
   };
   await step('stopping the watcher', () => s.watcher.stop());
-  s.partner?.stop();
+  s.protection?.stop();
   s.abort.abort();
   await step('stopping jobs', () => s.env.jobs.cancelScope(s.ref.id));
   await step('the index sync', () => s.syncPromise);

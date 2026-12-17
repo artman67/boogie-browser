@@ -25,7 +25,7 @@
     kind: LayoutKind;
     showNames: boolean;
     showMeta: boolean;
-    /** Arrived from outside (the partner, an agent, a browser extension) during this session. */
+    /** Arrived from outside (someone else's change, an agent, a browser extension) during this session. */
     isNew: boolean;
     /** Set only on the one tile being hover-previewed. */
     hover: { kind: 'video' | 'gif' | 'audio'; src: string } | null;

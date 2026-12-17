@@ -18,7 +18,7 @@ import { buildLibraryState } from './state';
 import type { Session } from './types';
 
 const CHANGED =
-  'That saved filter changed on disk (it was renamed, moved or deleted, maybe in Eagle). Look again and retry.';
+  'That saved filter changed on disk (it was renamed, moved or deleted, maybe in another app). Look again and retry.';
 
 function remember(s: Session, text: string | null): void {
   if (text === null) {
@@ -124,7 +124,7 @@ export function saveFilter(
 
 /**
  * The fingerprint of the entry Boogie last showed at `index`, for callers that don't pass one: an
- * edit made before Boogie noticed the partner's reorder still finds the entry that was on screen.
+ * edit made before Boogie noticed another app's reorder still finds the entry that was on screen.
  */
 function shownKey(s: Session, index: number, expectName?: string): string | undefined {
   const e = Number.isInteger(index) ? s.savedFilterEntries?.[index] : undefined;

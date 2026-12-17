@@ -1,15 +1,15 @@
-// How far the partner's computer clock is from ours, estimated from their saves: Eagle stamps each
-// item it saves with its own Date.now(), and we see the save arrive a little later. So
+// How far the other person's computer clock is from ours, estimated from their Eagle's saves: Eagle
+// stamps each item it saves with its own Date.now(), and we see the save arrive a little later. So
 // "their stamp - when it arrived" is their clock minus ours, minus the delivery time: a lower
 // bound. The largest of recent samples is the fastest delivery, the best estimate. (Why it
 // matters: their Eagle skips an edit whose value isn't at least 500 ms in its past,
 // eagle/stamp.ts; and their timestamps are how we tell whether their Eagle is running now.)
 //
-// A backlog Dropbox delivers after hours offline looks like a clock far behind, so the estimate is
-// trusted only once several samples arrived spread over a couple of minutes, and only while their
-// stamps span about as much time as the arrivals: a backlog squeezes an evening of saves into a
-// few minutes of downloading. Only the last day counts (clocks drift, and
-// get fixed).
+// A backlog a sync service delivers after hours offline looks like a clock far behind, so the
+// estimate is trusted only once several samples arrived spread over a couple of minutes, and only
+// while their stamps span about as much time as the arrivals: a backlog squeezes an evening of
+// saves into a few minutes of downloading. Only the last day counts (clocks drift, and get fixed).
+import { who, whose } from '../../../shared/sharing';
 
 export const CLOCK_RULES = {
   keepMs: 24 * 60 * 60_000,
@@ -27,7 +27,7 @@ interface Sample {
   offset: number; // their stamp minus arrival
 }
 
-export class PartnerClock {
+export class TheirClock {
   private samples: Sample[] = [];
 
   /** They stamped something `theirTime` (their clock) and we saw it at `arrived` (ours). */
@@ -59,7 +59,7 @@ export class PartnerClock {
   }
 
   /** Plain English when their clock is far enough behind ours to matter, else null. */
-  problem(partnerName: string | null, now = Date.now()): string | null {
+  problem(name: string | null, now = Date.now()): string | null {
     const off = this.offset(now);
     if (off === null || off > -CLOCK_RULES.warnBehindMs) return null;
     const behind = -off;
@@ -69,8 +69,6 @@ export class PartnerClock {
         : behind < 90 * 60_000
           ? `${Math.round(behind / 60_000)} minutes`
           : `${Math.round(behind / 3_600_000)} hours`;
-    const who = partnerName ?? 'your partner';
-    const whose = partnerName ? `${partnerName}'s` : "Your partner's";
-    return `${whose} computer clock seems about ${amount} behind yours, so their Eagle may miss your edits. Ask ${who} to turn on "Set time automatically" in Windows Settings.`;
+    return `${whose(name, true)} computer clock seems about ${amount} behind yours, so their Eagle may miss your edits. Ask ${who(name)} to set their clock automatically.`;
   }
 }

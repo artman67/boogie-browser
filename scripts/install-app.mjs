@@ -64,14 +64,14 @@ const exec = join(dest, 'boogie-browser');
 const desktop = `[Desktop Entry]
 Type=Application
 Name=Boogie Browser
-Comment=Browse and edit Eagle libraries
+Comment=Browse and organize picture libraries
 Exec=${/\s/.test(exec) ? `"${exec}"` : exec} %U
 Icon=boogie-browser
 Terminal=false
 Categories=Graphics;
 MimeType=x-scheme-handler/eagle;
 StartupNotify=true
-# The window class Electron reports (src/app/main.ts pins it): what Hyprland window rules match.
+# The window class Electron reports (src/app/main.ts pins it): what window manager rules match.
 StartupWMClass=boogie-browser
 `;
 mkdirSync(applications, { recursive: true });

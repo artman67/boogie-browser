@@ -214,8 +214,9 @@ export function isRedo(e: HistoryEntry, list: readonly HistoryEntry[]): boolean 
 
 /**
  * How a History row reads: the name to bold, then the rest. Outside changes carry their own subject
- * in the label ("Sam edited 1 item", "Sam's Eagle may have written an old copy…", "Changed
- * outside Boogie: …"), so the name is never said twice.
+ * in the label ("Sam edited 1 item", "Sam may have written an old copy…", "Changed outside
+ * Boogie: …"), so the name is never said twice. Older journals hold "Sam's Eagle may have…", which
+ * is why a possessive right after the name is kept as it is.
  */
 export function rowParts(
   e: HistoryEntry,

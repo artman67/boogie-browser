@@ -1,5 +1,6 @@
 // Eagle has no Linux build, so on Linux it runs under Wine. These find Wine prefixes and turn the
-// Windows paths Eagle saves back into Linux ones.
+// Windows paths Eagle saves back into Linux ones. Library discovery and the Eagle monitor both
+// use them, so they live here rather than inside either.
 import { readdir } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 

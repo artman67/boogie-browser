@@ -1,6 +1,6 @@
 // Starred tags (tags.json) and tag groups (the library's metadata.json). Both are library-wide
-// lists that a running partner Eagle never re-reads and may write over, so every reply carries
-// the app's warning for a shared library.
+// lists that another app with the library open may never re-read and may write over, so every
+// reply carries the app's warning when that applies.
 import { z } from 'zod';
 import type { LibraryState, TagGroup } from '../../../shared/types';
 import { type Change } from '../changes';
@@ -9,8 +9,9 @@ import { plural, type Tool, TWO_STEP, uniq, writableLibrary } from '../kit';
 import { colorOrNone, library, planFields, planIdField, tagList } from '../schemas';
 import { fromMutation, runWrite } from '../write';
 
-const PARTNER_NOTE =
-  " A partner's running Eagle only sees this after a restart and may undo it (the result says so when it applies).";
+// The exact words (with the other person's name) come from shared/sharing.ts in the result's warning.
+const SHARED_NOTE =
+  ' In a shared library the result may carry a warning: the other person may not see this until they reopen the library, and may undo it.';
 
 function findGroup(lib: LibraryState, ref: string): TagGroup {
   const want = ref.trim().toLowerCase();
@@ -32,7 +33,7 @@ export function registerTagGroupTools(tool: Tool): void {
     'star_tags',
     {
       title: 'Star tags',
-      description: 'Star tags (or unstar them with starred: false), as in Eagle.' + PARTNER_NOTE,
+      description: 'Star tags (or unstar them with starred: false).' + SHARED_NOTE,
       input: z.strictObject({
         library,
         tags: tagList,
@@ -73,7 +74,7 @@ export function registerTagGroupTools(tool: Tool): void {
       title: 'Save tag group',
       description:
         'Create a tag group (give name), or change one (give group: its id or name). tags replaces the list; add_tags and remove_tags edit it.' +
-        PARTNER_NOTE,
+        SHARED_NOTE,
       input: z.strictObject({
         library,
         group: z.string().trim().min(1).optional(),

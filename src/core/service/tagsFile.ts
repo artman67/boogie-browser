@@ -1,6 +1,7 @@
 // tags.json: the library's starred tags and Eagle's recent-tags list (historyTags, newest first).
 // Boogie reads both and edits starred tags; it doesn't add to the recent list on every tag edit
 // (a write per action means sync churn, and a running Eagle rewrites the file from memory anyway).
+import { tagsFileWarning } from '../../shared/sharing';
 import type { Actor, MutationResult } from '../../shared/types';
 import type { ChangeContext, EagleTagsFile } from '../contracts';
 import { normalizeTags } from '../eagle';
@@ -37,13 +38,6 @@ export async function loadTagsFile(s: Session): Promise<boolean> {
   return JSON.stringify(s.tagsFile) !== before;
 }
 
-/** A running Eagle never re-reads tags.json and saves its own copy over it. */
-function tagsFileWarning(s: Session): string | undefined {
-  if (!s.shared) return undefined;
-  const who = s.partnerName ? `${s.partnerName}'s` : "your partner's";
-  return `If Eagle is open on ${who} computer, it won't see this until it restarts, and may put its own list back.`;
-}
-
 /**
  * One tags.json write inside a group. The file is optional in the adapter interface, so a library
  * adapter without it just skips (nothing to keep in step).
@@ -59,7 +53,8 @@ export async function writeTagsFile(
   const done = await s.lib.updateTagsFile(mutate, ctx);
   if (!done) return false;
   remember(s, done.after);
-  t.warning ??= tagsFileWarning(s);
+  // A running Eagle never re-reads tags.json and saves its own copy over it.
+  t.warning ??= tagsFileWarning(s.sharing);
   return true;
 }
 

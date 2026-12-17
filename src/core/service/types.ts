@@ -1,6 +1,7 @@
 // Shared shapes for the service files: what is open (Session), what a mutation touched
 // (Touch), and what the session needs from the host that owns it (Env).
 import type { BoogieEventName, BoogieEvents } from '../../shared/api';
+import type { Sharing } from '../../shared/sharing';
 import type {
   AppSettings,
   ConflictFile,
@@ -24,6 +25,7 @@ import type {
 } from '../contracts';
 import type { CoreDeps } from './deps';
 import type { JobManager } from './jobs';
+import type { EagleProtection } from './protection';
 import type { Mutex } from './util';
 
 export interface Env {
@@ -78,8 +80,10 @@ export interface Session {
   /** Set when the library's Eagle version is unsupported (never changes while open). */
   versionReason: string | null;
 
-  shared: boolean;
-  partnerName: string | null;
+  /** The library's sharing mode (shared/sharing.ts); null when nobody else edits it. */
+  sharing: Sharing | null;
+  /** The checks for the other person's Eagle: only while shared with "They use Eagle" ticked. */
+  protection: EagleProtection | null;
 
   indexing: { done: number; total: number } | null;
   syncPromise: Promise<void> | null;
@@ -106,8 +110,6 @@ export interface Session {
   tagsFile?: { starred: string[]; recent: string[] } | null;
   /** saved-filters.json entries as last read or written (same). Converted for the UI on each state build. */
   savedFilterEntries?: EagleSavedFilter[] | null;
-  /** The partner's Eagle as seen through the shared files: pending items, touches, rechecks (partner.ts). */
-  partner?: import('./partner').Partner;
 }
 
 /** What one mutation touched. Filled in by the operation, read by runGroup. */

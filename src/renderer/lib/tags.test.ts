@@ -1,5 +1,5 @@
-// Typed tags must land on the library's spelling (Eagle tags are case-sensitive, so a case
-// variant would be a second tag in the partner's Eagle).
+// Typed tags must land on the library's spelling (tags are case-sensitive, so a case variant
+// would be a second tag).
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./api', () => ({ api: {}, on: () => () => {}, inElectron: false }));

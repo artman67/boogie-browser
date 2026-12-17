@@ -4,7 +4,7 @@ import {
   externalText,
   offlineWarning,
   oldCopiesText,
-  partnerText,
+  protectionText,
   portLines,
   syncText,
 } from './strip';
@@ -24,79 +24,74 @@ const entry = (actorName: string, label: string): HistoryEntry => ({
 
 describe('status strip words', () => {
   it('names who made an outside change without saying it twice', () => {
-    expect(externalText(entry('Sam', 'Sam added 12 items to Prix de Rome'), 'Sam')).toBe(
+    expect(externalText(entry('Sam', 'Sam added 12 items to Prix de Rome'))).toBe(
       'Sam added 12 items to Prix de Rome',
     );
-    expect(externalText(entry('Sam', 'Added 12 items to Prix de Rome'), 'Sam')).toBe(
+    expect(externalText(entry('Sam', 'Added 12 items to Prix de Rome'))).toBe(
       'Sam added 12 items to Prix de Rome',
     );
-    // No partner name: the core's stand-in actor is not a person, and the label stands alone.
-    const stale = 'Your partner’s Eagle may have written an old copy over your change';
-    expect(externalText(entry('Dropbox', stale), null)).toBe(stale);
+    // A stand-in is not a person: the label stands alone.
+    const label = 'Changed outside Boogie: edited 1 item';
+    expect(externalText(entry('Outside Boogie', label))).toBe(label);
   });
   it('uses the sync detail from the core, with fixed words as the fallback', () => {
-    expect(syncText({ state: 'syncing', detail: 'Syncing 3 files…', conflicts: [] })).toBe(
-      'Syncing 3 files…',
-    );
-    expect(syncText({ state: 'offline', detail: ' ', conflicts: [] })).toBe('Dropbox is offline');
-    expect(syncText(null)).toBe('Dropbox status unknown');
+    expect(syncText({ state: 'syncing', detail: 'Syncing 3 files…' })).toBe('Syncing 3 files…');
+    expect(syncText({ state: 'offline', detail: ' ' })).toBe('Dropbox is offline');
   });
   it('lists what is listening, or why nothing is', () => {
     expect(portLines({ eagleApi: 41595, extension: 41593, mcp: 41597, reason: null })).toEqual([
-      'Eagle extension API on 41595',
+      'Browser extension API on 41595',
       'Extension link on 41593',
       'MCP on 41597',
     ]);
     expect(
-      portLines({ eagleApi: null, extension: null, mcp: null, reason: 'Eagle is using 41595' }),
-    ).toEqual(['Eagle is using 41595']);
+      portLines({
+        eagleApi: null,
+        extension: null,
+        mcp: null,
+        reason: 'Another app is using 41595',
+      }),
+    ).toEqual(['Another app is using 41595']);
   });
 });
 
-describe('the partner’s Eagle', () => {
-  it('says whether it is open and how many of your changes it has not shown yet', () => {
+describe('they use Eagle', () => {
+  it('says whether they have it open and how many of your changes they have not picked up', () => {
     const p = (active: boolean, pending: number) => ({ active, lastSeen: 1, pending });
-    expect(partnerText(p(true, 3), 'Sam')).toBe('Sam’s Eagle is open · 3 of your changes waiting');
-    expect(partnerText(p(true, 0), 'Sam')).toBe('Sam’s Eagle is open');
-    expect(partnerText(p(false, 1), null)).toBe(
-      'The other Eagle isn’t open · 1 of your changes waiting',
+    expect(protectionText(p(true, 3), 'Sam')).toBe(
+      'Sam has it open · 3 of your changes not picked up yet',
     );
-    expect(partnerText(p(false, 0), 'Sam')).toBeNull();
-    expect(partnerText(undefined, 'Sam')).toBeNull();
+    expect(protectionText(p(false, 1), null)).toBe(
+      'The other person doesn’t have it open · 1 of your changes not picked up yet',
+    );
+    expect(protectionText(p(false, 0), 'Sam')).toBeNull();
+    expect(protectionText(undefined, 'Sam')).toBeNull();
   });
-  it('counts changes the partner’s Eagle may have overwritten, and names whose Eagle', () => {
+  it('counts changes that may have been overwritten, naming who when known', () => {
     const p = { active: false, lastSeen: null, pending: 0 };
     expect(oldCopiesText({ ...p, oldCopies: 3 }, 'Sam')).toBe(
-      '3 of your changes may have been overwritten by Sam’s Eagle',
+      '3 of your changes may have been overwritten by Sam',
     );
     expect(oldCopiesText({ ...p, oldCopies: 1 }, null)).toBe(
-      '1 of your changes may have been overwritten by your partner’s Eagle',
+      '1 of your changes may have been overwritten by the other person',
     );
-    expect(oldCopiesText({ ...p, oldCopies: 0 }, 'Sam')).toBeNull();
     expect(oldCopiesText(p, 'Sam')).toBeNull();
   });
 });
 
 describe('the Dropbox offline warning', () => {
-  const sync = (state: 'idle' | 'syncing' | 'offline' | 'unknown') => ({
-    state,
-    detail: '',
-    conflicts: [],
-  });
-  it('warns on a shared library while Dropbox is offline, naming the partner when known', () => {
-    expect(offlineWarning(sync('offline'), true, false, 'Sam')).toBe(
+  const sync = (state: 'idle' | 'offline') => ({ state, detail: '', conflicts: [] });
+  it('warns while Dropbox is offline, naming the other person when known', () => {
+    expect(offlineWarning(sync('offline'), false, 'Sam')).toBe(
       'Dropbox isn’t syncing. Anything you change now may clash with Sam’s changes later.',
     );
-    expect(offlineWarning(sync('offline'), true, false, null)).toBe(
-      'Dropbox isn’t syncing. Anything you change now may clash with your partner’s changes later.',
+    expect(offlineWarning(sync('offline'), false, null)).toBe(
+      'Dropbox isn’t syncing. Anything you change now may clash with the other person’s changes later.',
     );
   });
   it('stays quiet when there is nothing to clash with or nothing to change', () => {
-    expect(offlineWarning(sync('offline'), false, false, 'Sam')).toBeNull(); // not in Dropbox
-    expect(offlineWarning(sync('offline'), true, true, 'Sam')).toBeNull(); // read-only
-    expect(offlineWarning(sync('idle'), true, false, 'Sam')).toBeNull();
-    expect(offlineWarning(sync('syncing'), true, false, 'Sam')).toBeNull();
-    expect(offlineWarning(sync('unknown'), true, false, 'Sam')).toBeNull(); // no client: can't tell
-    expect(offlineWarning(null, true, false, 'Sam')).toBeNull();
+    expect(offlineWarning(sync('offline'), true, 'Sam')).toBeNull(); // read-only
+    expect(offlineWarning(sync('idle'), false, 'Sam')).toBeNull();
+    expect(offlineWarning({ conflicts: [] }, false, 'Sam')).toBeNull(); // not shared or not in Dropbox
   });
 });

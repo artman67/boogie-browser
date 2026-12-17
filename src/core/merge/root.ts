@@ -152,7 +152,7 @@ function cloneWithout(rec: Folder, taken: Set<string>): Folder {
 
 /**
  * Take away a folder the copy doesn't have. Its subfolders that the copy does have (the
- * partner moved them out before deleting it, say) are lifted out to where it was first, with what
+ * other person moved them out before deleting it, say) are lifted out to where it was first, with what
  * they hold.
  */
 function removeKeepingCopy(root: EagleRootRecord, kind: Kind, id: string, inCopy: Set<string>) {

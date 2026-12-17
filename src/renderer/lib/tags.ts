@@ -1,5 +1,5 @@
-// Typed tag names. Eagle tags are case-sensitive, so "flesh tones" next to "Flesh Tones" would be a
-// second tag in the partner's Eagle. Every place a tag is typed runs it through canonicalTag, which
+// Typed tag names. Tags are case-sensitive, so "flesh tones" next to "Flesh Tones" would be a second
+// tag (in Boogie and in Eagle). Every place a tag is typed runs it through canonicalTag, which
 // reuses the library's spelling. The library's tags are always in memory, so this never waits on
 // a search.
 import { api } from './api';
@@ -104,7 +104,7 @@ export async function pasteTags(ids: string[]): Promise<void> {
 export const starredTags = (): string[] => library.state?.starredTags ?? [];
 export const isStarred = (name: string) => starredTags().includes(name);
 
-/** Star or unstar. The core's warning (a running partner Eagle overwrites tags.json) shows as a toast. */
+/** Star or unstar. The core's warning (in "They use Eagle" mode their Eagle may put its own list back) shows as a toast. */
 export async function setStarred(names: string[], starred: boolean): Promise<void> {
   if (!names.length || !canEdit()) return;
   // tags.json changes can't be undone from History, so the toast has no Undo.
