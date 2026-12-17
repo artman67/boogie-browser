@@ -4,6 +4,7 @@
   import { onDestroy } from 'svelte';
   import { api } from '../../lib/api';
   import { errorText } from '../../lib/edit';
+  import { library } from '../../lib/stores/library.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
   import type { PictureSearchState } from '../../../shared/api';
   import { jobs } from '../status/jobs.svelte';
@@ -23,9 +24,6 @@
   const isDownload = (label: string) => /^Downloading/.test(label);
   const downloading = $derived(looksJobs.find((j) => j.state === 'running' && isDownload(j.label)));
   const reading = $derived(looksJobs.some((j) => j.state === 'running' && !isDownload(j.label)));
-  /** The last download, when it failed: say why next to the button. */
-  const lastDownload = $derived(looksJobs.find((j) => isDownload(j.label)));
-  const failed = $derived(lastDownload?.state === 'failed' ? lastDownload.error : null);
 
   async function refresh(): Promise<void> {
     try {
@@ -82,27 +80,46 @@
       </div>
     </div>
   {:else if st && !st.installed}
+    <!-- Files left by a download that stopped (a failure, a quit, a crash): continue or remove. -->
+    {@const partial = st.usedBytes > 0}
     <div class="dg-field">
       <div class="dg-row">
         <button
           class="dg-btn"
           disabled={busy}
           onclick={() => run(() => api.downloadPictureSearch())}
-          >Download model ({mb(st.sizeBytes)})</button
+          >{partial ? 'Continue download' : 'Download model'} ({mb(st.sizeBytes)})</button
         >
+        {#if partial}
+          <span class="dg-hint grow">{mb(st.usedBytes)} downloaded so far.</span>
+          <button
+            class="dg-btn sm"
+            disabled={busy}
+            onclick={() => run(() => api.deletePictureSearch())}>Remove</button
+          >
+        {/if}
       </div>
-      {#if failed}<p class="dg-err">The download stopped. {failed}</p>{/if}
+      {#if st.failure}<p class="dg-err">{st.failure}</p>{/if}
     </div>
   {:else if st}
     <div class="dg-field">
       <div class="dg-row">
         <span class="grow" role="status">
-          {#if st.total === 0}
+          {#if st.broken}
+            The model could not be loaded, so searches use words only. Delete it and download it
+            again.
+          {:else if !library.state}
             Open a library to read its pictures.
-          {:else if st.read < st.total}
-            {reading ? 'Reading pictures' : 'Pictures read'}: {n(st.read)} of {n(st.total)}
+          {:else if !st.pictures}
+            Waiting for the library to finish loading.
+          {:else if st.pictures.total === 0}
+            This library has no pictures yet.
+          {:else if st.pictures.read < st.pictures.total}
+            {reading ? 'Reading pictures' : 'Pictures read'}: {n(st.pictures.read)} of {n(
+              st.pictures.total,
+            )}
           {:else}
-            Ready. All {n(st.total)} pictures read.
+            Ready. All {n(st.pictures.total)} pictures read.
           {/if}
         </span>
         {#if !asking}

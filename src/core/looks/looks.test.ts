@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join, resolve } from 'node:path';
@@ -13,7 +22,9 @@ import { Looks, lookalikes } from './index';
 import {
   DIM,
   LooksModel,
+  MODEL_SOURCE,
   SIDE,
+  fileUrl,
   modelDir,
   modelReady,
   removeModelFiles,
@@ -107,22 +118,26 @@ describe('byFolder', () => {
 
 describe('picture search on and off', () => {
   // A stand-in for the model's host: two small files, the bigger one sent in chunks (slowly when
-  // `slow`, so a cancel lands half way). No test here goes near the real download.
+  // `slow`, so a cancel lands half way), from where a Range asks. No test here goes near the real
+  // download.
   const BIG = 3_000_000;
   let slow = false;
+  const ranges: (string | undefined)[] = [];
   let server: Server;
   let source: ModelSource;
   beforeAll(async () => {
     server = createServer((req, res) => {
       if (req.url === '/tok.json') return res.end('x'.repeat(1000));
       if (req.url !== '/onnx/model.onnx') return void res.writeHead(404).end();
-      res.writeHead(200, { 'content-length': BIG });
-      let sent = 0;
+      ranges.push(req.headers.range);
+      let sent = Number(/^bytes=(\d+)-$/.exec(req.headers.range ?? '')?.[1] ?? 0);
+      res.writeHead(sent ? 206 : 200, { 'content-length': BIG - sent });
       const step = () => {
         if (res.destroyed) return;
         if (sent >= BIG) return res.end();
-        res.write(Buffer.alloc(100_000, 1));
-        sent += 100_000;
+        const n = Math.min(100_000, BIG - sent);
+        res.write(Buffer.alloc(n, 1));
+        sent += n;
         setTimeout(step, slow ? 100 : 2);
       };
       step();
@@ -185,6 +200,34 @@ describe('picture search on and off', () => {
     rmSync(cache, { recursive: true, force: true });
   });
 
+  it('quitting mid-download keeps what arrived, and the next download continues from it', async () => {
+    const { cache, looks } = setup();
+    slow = true;
+    looks.download(() => {});
+    const part = join(modelDir(cache), 'model.onnx.part');
+    await vi.waitFor(() => expect(existsSync(part) && statSync(part).size).toBeGreaterThan(0));
+    await looks.close();
+    const kept = statSync(part).size;
+    expect(kept).toBeGreaterThan(0);
+    slow = false;
+    ranges.length = 0;
+    // The next start.
+    const jobs = new JobManager(() => {});
+    const next = new Looks(cache, jobs, () => ({}) as MediaService, source);
+    const { jobId } = next.download(() => {});
+    await jobs.whenIdle();
+    expect(jobs.list().find((j) => j.jobId === jobId)?.state).toBe('done');
+    expect(ranges).toEqual([`bytes=${kept}-`]);
+    expect((await next.state(null)).installed).toBe(true);
+    rmSync(cache, { recursive: true, force: true });
+  });
+
+  it('builds file addresses under a base with or without its trailing slash', () => {
+    for (const base of ['https://mirror.example', 'https://mirror.example/'])
+      expect(fileUrl(base, 'onnx/m.onnx')).toBe('https://mirror.example/onnx/m.onnx');
+    expect(fileUrl('https://h.example/x/main', 'a.json')).toBe('https://h.example/x/main/a.json');
+  });
+
   it('delete removes the model and the stored pictures, and nothing else', async () => {
     const { cache, looks, finished } = setup();
     expect((await finished(looks.download(() => {}).jobId)).state).toBe('done');
@@ -223,7 +266,34 @@ describe('picture search on and off', () => {
       expect(plain.ids.length).toBeGreaterThan(0);
       expect({ ...looked, elapsedMs: 0 }).toEqual({ ...plain, elapsedMs: 0 });
       expect((await sb.host.api.listJobs()).filter((j) => j.kind === 'looks')).toEqual([]);
-      expect(await sb.host.api.getPictureSearch()).toMatchObject({ installed: false, total: 0 });
+      expect(await sb.host.api.getPictureSearch()).toMatchObject({
+        installed: false,
+        pictures: null,
+      });
+    } finally {
+      await sb.close();
+    }
+  });
+
+  it('a model of the right size that will not load: searches use the words, Settings says so', async () => {
+    const sb = await openSandbox({ area: 'looks-test' });
+    try {
+      // Damaged files: the right sizes, nothing a model can load (sparse, so no disk is used).
+      const dir = modelDir(join(sb.dir, 'home/cache'));
+      mkdirSync(dir, { recursive: true });
+      for (const f of MODEL_SOURCE.files) {
+        writeFileSync(join(dir, f.name), 'not a model');
+        truncateSync(join(dir, f.name), f.size);
+      }
+      const name = (await sb.host.api.getItem(sb.itemIds[0]))!.name;
+      const word = name.split(/\W+/).find((w) => w.length > 2)!;
+      const req = { scope: { kind: 'all' as const }, filter: { keywords: word }, sort: null };
+      const plain = await sb.host.api.query(req);
+      for (let i = 0; i < 2; i++) {
+        const looked = await sb.host.api.query({ ...req, looksLike: word });
+        expect({ ...looked, elapsedMs: 0 }).toEqual({ ...plain, elapsedMs: 0 });
+      }
+      expect(await sb.host.api.getPictureSearch()).toMatchObject({ installed: true, broken: true });
     } finally {
       await sb.close();
     }

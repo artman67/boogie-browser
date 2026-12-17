@@ -480,6 +480,16 @@ describe('the Eagle-compatible servers on the real core', () => {
       ]);
       expect(await settled(sb, sb.itemIds)).toHaveLength(1);
     });
+
+    it("addFromPath's reply may outlast the server's idle timer: it waits for the import", async () => {
+      const { sb, api } = await boot({ server: { timeoutMs: 50 } });
+      const [file] = sourceFiles(sb, 'src', ['patient.jpg']);
+      const t0 = Date.now();
+      const r = await call(api, 'POST', '/api/item/addFromPath', { body: { path: file } });
+      expect(r.status, r.text).toBe(200);
+      expect(sb.read(r.json.data).name).toBe('patient');
+      expect(Date.now() - t0).toBeGreaterThan(50); // so the reply really outlived the idle timer
+    });
   });
 
   describe('reading and editing', () => {

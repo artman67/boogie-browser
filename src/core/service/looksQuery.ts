@@ -1,6 +1,6 @@
 // A query that also asks for pictures that look like its words (QueryRequest.looksLike): the
 // keyword results as usual, then a 'looks' section of the scope's other pictures, best first.
-// Without the model it is a plain keyword search.
+// Without the model, or when it fails, it is a plain keyword search.
 import {
   LOOKS_PER_FOLDER,
   type QueryRequest,
@@ -28,7 +28,14 @@ export async function queryWithLooks(
   const base = keywords?.trim() ? s.query.query(req) : null;
   // Every picture the scope and the other filters allow.
   const pool = s.query.query({ scope: req.scope, filter: others, sort: null });
-  const found = await looks.rank(s.ref.id, text, pool.ids, new Set(base?.ids));
+  let found: Awaited<ReturnType<Looks['rank']>>;
+  try {
+    found = await looks.rank(s.ref.id, text, pool.ids, new Set(base?.ids));
+  } catch {
+    // The model won't load, or was deleted mid-search (Looks logs it, Settings says so): the
+    // words still search.
+    return base ?? s.query.query(req);
+  }
   const aspect = new Map(pool.ids.map((id, k) => [id, pool.aspects[k]]));
   // The folder being looked in is never folded: everything there is in it.
   const inside = req.scope.kind === 'folder' ? req.scope.id : null;

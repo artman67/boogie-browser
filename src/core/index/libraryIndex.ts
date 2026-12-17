@@ -5,7 +5,7 @@
 import type Database from 'better-sqlite3';
 import type { Counts, ItemRecord, LibraryRecord, TagInfo } from '../../shared/types';
 import { computeCounts, hasLocked, numberFolders, tagInfos, type FolderNumbers } from './counts';
-import { flattenFolders } from './folders';
+import { LOCKED_ROWIDS, flattenFolders } from './folders';
 import {
   emptyDelta,
   IndexLoader,
@@ -414,7 +414,8 @@ export class LibraryIndex {
 
   /**
    * Live items and their sizes (the duplicate scan), limited to `ids` when given, and with
-   * `previewableExts` to items with a preview whose ext is in that list.
+   * `previewableExts` to items with a preview whose ext is in that list. Items in password-locked
+   * folders are left out, as the grid hides them.
    */
   liveSizes(
     opts: { ids?: readonly string[]; previewableExts?: readonly string[] } = {},
@@ -429,6 +430,8 @@ export class LibraryIndex {
       sql += ' AND i.id IN (SELECT value FROM json_each(?))';
       params.push(JSON.stringify(opts.ids));
     }
+    if (this.db.prepare('SELECT 1 FROM folders WHERE locked = 1 LIMIT 1').get())
+      sql += ` AND i.rowid NOT IN (${LOCKED_ROWIDS})`;
     return this.db.prepare(sql).all(...params) as { id: string; size: number }[];
   }
 

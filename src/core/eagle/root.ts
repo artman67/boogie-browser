@@ -229,7 +229,13 @@ export function updateFolder(root: LibraryRecord, id: string, patch: FolderPatch
     (f as Bag)[key] = value;
     changed = true;
   };
-  if (patch.name !== undefined) set('name', sanitizeFolderName(patch.name));
+  if (patch.name !== undefined) {
+    const before = f.name;
+    set('name', sanitizeFolderName(patch.name));
+    // Eagle's folder search key, derived from the name only when missing: a stale one would
+    // match the old name, so let Eagle compute it again.
+    if (f.name !== before) deleteKey(f, 'pinyin');
+  }
   if (patch.description !== undefined) set('description', String(patch.description));
   if (patch.tags !== undefined) set('tags', normalizeTags(patch.tags));
   if (patch.iconColor !== undefined) {

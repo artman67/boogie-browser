@@ -4,6 +4,7 @@ import type { ItemRecord } from '../../shared/types';
 import { assertItemId } from './ids';
 
 export const IMAGES_DIR = 'images';
+export const BACKUP_DIR = 'backup';
 export const ROOT_METADATA = 'metadata.json';
 export const MTIME_FILE = 'mtime.json';
 export const TAGS_FILE = 'tags.json';

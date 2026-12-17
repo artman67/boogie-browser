@@ -13,8 +13,8 @@ export const MODEL_NAME = 'siglip2-base-patch16-224';
 export const DIM = 768;
 export const SIDE = 224;
 
-/** Where the model comes from: `base` + each file's `path`, with sizes from the repository (a size
- *  mismatch means a broken download). */
+/** Where the model comes from: each file's `path` under `base`, with sizes from the repository (a
+ *  size mismatch means a broken download). */
 export interface ModelSource {
   base: string;
   files: { name: string; path: string; size: number }[];
@@ -82,7 +82,20 @@ export async function modelReady(dir: string, src = MODEL_SOURCE): Promise<boole
   return true;
 }
 
-/** Fetch what is missing. `progress` gets bytes done of all the files. */
+/** A file's address under `base`, which may end in a slash or not. */
+export function fileUrl(base: string, path: string): string {
+  return new URL(path, base.endsWith('/') ? base : `${base}/`).href;
+}
+
+/** Why a download stopped and what to do, for the user (the raw error goes to the log). */
+function stopped(why: string, cause: unknown, next = 'Click Download to continue.'): Error {
+  return new Error(`The download stopped: ${why}. ${next}`, { cause });
+}
+
+/**
+ * Fetch what is missing. `progress` gets bytes done of all the files. What arrived before (a quit,
+ * a lost connection) is kept in `<name>.part` and continued from where it stopped.
+ */
 export async function downloadModel(
   dir: string,
   progress: (done: number) => void,
@@ -99,24 +112,43 @@ export async function downloadModel(
       continue;
     }
     const part = `${dest}.part`;
-    const res = await fetch(src.base + f.path, { signal });
+    let have = Math.max(0, await sizeOf(part));
+    if (have >= f.size) {
+      await rm(part, { force: true });
+      have = 0;
+    }
+    const res = await fetch(fileUrl(src.base, f.path), {
+      signal,
+      headers: have ? { range: `bytes=${have}-` } : {},
+    }).catch((e: unknown) => {
+      throw signal.aborted ? e : stopped('no connection', e);
+    });
     if (!res.ok || !res.body)
-      throw new Error(`Couldn't download the picture search model (HTTP ${res.status}).`);
+      throw stopped(
+        `the download site answered with an error (${res.status})`,
+        null,
+        'Try again later.',
+      );
+    if (res.status !== 206) have = 0; // the whole file came: start it again
     const before = done;
+    done += have;
+    progress(done);
     const body = Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]);
     body.on('data', (chunk: Buffer) => {
       done += chunk.length;
       progress(done);
     });
     try {
-      await pipeline(body, createWriteStream(part), { signal });
+      await pipeline(body, createWriteStream(part, { flags: have ? 'a' : 'w' }), { signal });
     } catch (e) {
-      await rm(part, { force: true });
-      throw e;
+      if (signal.aborted) throw e;
+      if ((e as NodeJS.ErrnoException).code === 'ENOSPC')
+        throw stopped('the disk is full', e, 'Free some space, then click Download to continue.');
+      throw stopped('the connection dropped', e);
     }
     if ((await sizeOf(part)) !== f.size) {
       await rm(part, { force: true });
-      throw new Error("The picture search model didn't download completely. It will try again.");
+      throw stopped('a file arrived damaged', null, 'Click Download to try again.');
     }
     await rename(part, dest);
     done = before + f.size;

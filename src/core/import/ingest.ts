@@ -199,8 +199,6 @@ export class Pipeline {
       if (probe.animated && (probe.ext === 'webp' || probe.ext === 'avif')) extra.animated = true;
     }
     if (Object.keys(extra).length) init.extra = extra;
-    // `duration` is a named field: the adapter writes it after `extra`, which puts a video's keys
-    // in Eagle's order (width, height, resolutionWidth, resolutionHeight, duration).
     if ((probe.kind === 'video' || probe.kind === 'audio') && probe.duration != null)
       init.duration = probe.duration;
 

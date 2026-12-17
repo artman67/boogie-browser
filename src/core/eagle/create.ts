@@ -12,8 +12,9 @@ import { SUPPORTED_APP_VERSION, isSupportedVersion } from './version';
 
 /**
  * Write `<parentDir>/<name>.library`: `images/`, the root metadata.json, mtime.json `{}`,
- * tags.json and saved-filters.json. Eagle adds anything else it wants (`backup/`, Desktop.ini)
- * itself. Fails if it already exists. Returns the absolute path of the new `.library` folder.
+ * tags.json and saved-filters.json. `backup/` comes with the first root write (ours or Eagle's);
+ * Eagle adds anything else it wants (Desktop.ini) itself. Fails if it already exists. Returns
+ * the absolute path of the new `.library` folder.
  */
 export async function createLibrary(parentDir: string, name: string): Promise<string> {
   const base = sanitizeFolderName(String(name ?? '').replace(/\.library$/i, ''), { maxBytes: 200 });

@@ -51,7 +51,7 @@ export async function thumbnailBytes(
   ] as const) {
     let data: Buffer;
     try {
-      data = await call.host.shrinkImage(path, { maxEdge, format: 'jpg', quality });
+      data = await call.host.shrinkImage(path, { maxEdge, format: 'jpg', quality, srgb: true });
     } catch (e) {
       if ((e as { reason?: string }).reason === 'spawn')
         throw new UserError('The vips tool is not installed, so large pictures cannot be shrunk.');

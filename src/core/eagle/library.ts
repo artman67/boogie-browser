@@ -111,7 +111,7 @@ interface OpenOptions {
   mtimeDelayMs?: number;
   /** How long the batched mtime.json write may keep failing before it is reported (default 60000). */
   mtimeReportAfterMs?: number;
-  /** A batched mtime.json write that keeps failing. Default: logged. */
+  /** Failed background work (batched mtime.json write, root backup copy). Default: logged. */
   onError?: (err: unknown) => void;
   /** Journal bytes a thumbnail refresh may spend per action (default 64 MB). */
   thumbJournalBudget?: number;
@@ -152,6 +152,7 @@ export class Library {
   private readonly journal: JournalSink;
   private readonly nameMaxChars: number;
   private readonly retryDelayMs: number;
+  private readonly onError: (err: unknown) => void;
   private readonly mtime: MtimeBatcher;
   private readonly itemLock = new KeyedLock();
   private readonly rootLock = new KeyedLock();
@@ -172,13 +173,14 @@ export class Library {
     this.nameMaxChars = opts.nameMaxChars;
     this.retryDelayMs = opts.retryDelayMs ?? RETRY_DELAY_MS;
     this.thumbBudget = opts.thumbJournalBudget ?? THUMB_JOURNAL_BUDGET;
+    this.onError =
+      opts.onError ?? ((e) => console.error('[boogie] background library write failed', e));
     this.mtime = new MtimeBatcher({
       root,
       delayMs: opts.mtimeDelayMs,
       reportAfterMs: opts.mtimeReportAfterMs,
       onWrite: (rel) => this.noteWrite(rel),
-      onError:
-        opts.onError ?? ((e) => console.error('[boogie] background library write failed', e)),
+      onError: this.onError,
     });
   }
 
@@ -784,6 +786,7 @@ export class Library {
       journal: this.journal,
       retryDelayMs: this.retryDelayMs,
       marked: (rels, fn) => this.marked(rels, fn),
+      onError: this.onError,
     };
   }
 

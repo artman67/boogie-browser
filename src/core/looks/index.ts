@@ -61,15 +61,25 @@ export class Looks {
   private readonly stores = new Map<string, LooksStore>();
   private readonly textCache = new Map<string, Float32Array>();
   private ready = false;
+  /** The model is on disk but would not load (damaged files): search by words only until deleted. */
+  private broken = false;
+  /** Why the last download stopped, for Settings (until the next download or a delete). */
+  private failure: string | null = null;
   /** The pass running now (one at a time, for the whole app). */
   private running: { libraryId: string; done: Promise<void> } | null = null;
   private downloading: { jobId: string; done: Promise<void> } | null = null;
   /** Set while delete runs, so nothing starts reading or searching files about to go. */
   private removing = false;
+  /** Counts deletes, so a check that started before one can't turn picture search back on. */
+  private removals = 0;
+  /** The app is quitting: a download stopped now keeps what arrived. */
+  private closing = false;
   /** The index's items version each library's last pass started from. */
   private readonly seen = new Map<string, number>();
   /** Libraries not to read again until the next start: the user stopped the pass, or it failed. */
   private readonly stopped = new Set<string>();
+  /** Pictures done of all, per library: what Settings and the reading job both show. */
+  private readonly counts = new Map<string, { read: number; total: number }>();
 
   constructor(
     private readonly cacheDir: string,
@@ -86,52 +96,53 @@ export class Looks {
   /** Picture search is on: the model is downloaded (and not being deleted). */
   async installed(): Promise<boolean> {
     if (this.removing) return false;
-    this.ready ||= await modelReady(this.dir, this.source);
-    return this.ready;
+    if (!this.ready) {
+      const at = this.removals;
+      const ok = await modelReady(this.dir, this.source);
+      if (at === this.removals) this.ready ||= ok;
+    }
+    return this.ready && !this.removing;
   }
 
-  /** For Settings: installed or not, what is running, how far reading the window's library got. */
-  async state(lib: { libraryId: string; index: LibraryIndex } | null): Promise<PictureSearchState> {
+  /** For Settings: installed or not, what is on disk, how far reading the window's library got. */
+  async state(lib: { libraryId: string } | null): Promise<PictureSearchState> {
     const installed = await this.installed();
-    const job = this.jobs.list().find((j) => j.kind === 'looks' && j.state === 'running');
-    let read = 0;
-    let total = 0;
-    if (installed && lib) {
-      const have = this.store(lib.libraryId).stamps();
-      for (const [id, size, mtime] of lib.index.liveFileStamps()) {
-        total++;
-        if (have.get(id) === `${size}:${mtime}`) read++;
-      }
-    }
     return {
       installed,
+      broken: installed && this.broken,
+      failure: installed ? null : this.failure,
       sizeBytes: sourceBytes(this.source),
-      usedBytes: installed ? await this.diskBytes() : 0,
-      jobId: job?.jobId ?? null,
-      read,
-      total,
+      usedBytes: await this.diskBytes(),
+      pictures: installed && lib ? this.countsOf(lib) : null,
     };
   }
 
   /**
    * Download the model as a job (or return the one running). `onDone` runs once it is in place,
-   * so reading starts without a restart. A cancel removes what had arrived; a failure keeps the
-   * finished files, so trying again picks up where it stopped.
+   * so reading starts without a restart. The user's cancel removes what had arrived; a failure or
+   * quitting keeps it, so the next Download picks up where it stopped.
    */
   download(onDone: () => void): { jobId: string } {
     if (this.downloading) return { jobId: this.downloading.jobId };
+    if (this.removing) throw new Error('Picture search is being deleted. Try again in a moment.');
     const total = MB(sourceBytes(this.source));
+    this.failure = null;
     const { jobId, result } = this.jobs.launch('looks', DOWNLOADING, async (h) => {
       try {
         await downloadModel(this.dir, (b) => h.progress(MB(b), total), h.signal, this.source);
       } catch (e) {
-        if (h.signal.aborted) await removeModelFiles(this.dir, this.source);
+        if (h.signal.aborted && !this.closing) await removeModelFiles(this.dir, this.source);
+        else if (!h.signal.aborted) {
+          this.failure = (e as Error).message;
+          console.error('[boogie] picture search download', e);
+        }
         throw e;
       }
     });
     const done = result.then(
       () => {
         this.ready = true;
+        this.broken = false;
         this.seen.clear();
         this.stopped.clear();
         onDone();
@@ -151,17 +162,19 @@ export class Looks {
    */
   async remove(): Promise<void> {
     this.removing = true;
+    this.removals++;
     try {
-      for (const j of this.jobs.list())
-        if (j.kind === 'looks' && j.state === 'running') this.jobs.cancel(j.jobId);
-      await Promise.all([this.running?.done, this.downloading?.done]);
+      await this.stopJobs();
       await this.model.close();
       for (const s of this.stores.values()) s.close();
       this.stores.clear();
       this.textCache.clear();
       this.seen.clear();
       this.stopped.clear();
+      this.counts.clear();
       this.ready = false;
+      this.broken = false;
+      this.failure = null;
       await removeModelFiles(this.dir, this.source);
       for (const name of await this.storeFiles())
         await rm(join(this.storeDir, name), { force: true });
@@ -195,18 +208,53 @@ export class Looks {
     exclude: ReadonlySet<string>,
   ): Promise<{ ids: string[]; pending: number }> {
     if (!pool.length || !(await this.installed())) return { ids: [], pending: 0 };
-    const query = await this.textVector(text);
+    if (this.broken) throw new Error('The picture search model could not be loaded.');
+    const at = this.removals;
+    const query = await this.ask(() => this.textVector(text));
+    // Deleted while the words were being read: no store to open (it would leave a file behind).
+    if (at !== this.removals || this.removing) throw new Error('Picture search was deleted.');
     return lookalikes(pool, this.store(libraryId).scores(query, pool), exclude);
   }
 
+  /** On quit: stop reading, keep what a download had fetched, close the model and stores. */
   async close(): Promise<void> {
-    await Promise.all([this.running?.done, this.downloading?.done]);
+    this.closing = true;
+    await this.stopJobs();
     await this.model.close();
     for (const s of this.stores.values()) s.close();
     this.stores.clear();
   }
 
   // ───────────────────────── internals ─────────────────────────
+
+  private async stopJobs(): Promise<void> {
+    for (const j of this.jobs.list())
+      if (j.kind === 'looks' && j.state === 'running') this.jobs.cancel(j.jobId);
+    await Promise.all([this.running?.done, this.downloading?.done]);
+  }
+
+  /**
+   * Run something on the model. A failure that isn't a delete stopping it means the files on disk
+   * won't load: picture search stays off (searches use words only) until the user deletes it.
+   */
+  private async ask<T>(work: () => Promise<T>): Promise<T> {
+    const at = this.removals;
+    try {
+      return await work();
+    } catch (e) {
+      if (at === this.removals && !this.removing && !this.closing && !this.broken) {
+        this.broken = true;
+        console.error('[boogie] the picture search model could not be loaded', e);
+      }
+      throw e;
+    }
+  }
+
+  /** Pictures done of all in the window's library, as the last plan and pass counted them. */
+  private countsOf(lib: { libraryId: string }): { read: number; total: number } | null {
+    const c = this.counts.get(lib.libraryId);
+    return c ? { ...c } : null;
+  }
 
   private store(libraryId: string): LooksStore {
     let s = this.stores.get(libraryId);
@@ -249,7 +297,7 @@ export class Looks {
 
   /** A job only when there is something to do, so edits don't flash one in the status strip. */
   private async run(s: LooksSource): Promise<void> {
-    if (!(await this.installed())) return;
+    if (!(await this.installed()) || this.broken) return;
     const todo = this.plan(s);
     if (!todo.length) return;
     const { result } = this.jobs.launch('looks', READING, (h) => this.pass(s, h, todo), {
@@ -268,15 +316,20 @@ export class Looks {
     }
   }
 
-  /** The live items whose picture hasn't been read, or has changed since. Newest first. */
+  /**
+   * The live items whose picture hasn't been read, or has changed since. Newest first. Also counts
+   * what is done, which the pass then keeps up to date.
+   */
   private plan(s: LooksSource): { id: string; stamp: string }[] {
     const store = this.store(s.libraryId);
     store.keepOnly(new Set(s.index.allIds()));
     const have = store.stamps();
-    return s.index
-      .liveFileStamps()
+    const live = s.index.liveFileStamps();
+    const todo = live
       .map(([id, size, mtime]) => ({ id, stamp: `${size}:${mtime}` }))
       .filter((r) => have.get(r.id) !== r.stamp);
+    this.counts.set(s.libraryId, { read: live.length - todo.length, total: live.length });
+    return todo;
   }
 
   private async pass(
@@ -285,7 +338,9 @@ export class Looks {
     todo: { id: string; stamp: string }[],
   ): Promise<void> {
     const store = this.store(s.libraryId);
-    h.progress(0, todo.length);
+    // The job shows the same numbers as Settings: pictures done of all, not of this pass.
+    const count = this.counts.get(s.libraryId)!;
+    h.progress(count.read, count.total);
 
     const read = (batch: typeof todo) => Promise.all(batch.map((r) => this.pixels(s, r.id)));
     let next = read(todo.slice(0, BATCH));
@@ -298,7 +353,7 @@ export class Looks {
       const ok = pics.flatMap((p, k) => (p ? [k] : []));
       const pixels = new Uint8Array(ok.length * SIDE * SIDE * 3);
       ok.forEach((k, j) => pixels.set(pics[k]!, j * SIDE * SIDE * 3));
-      const vectors = ok.length ? await this.model.images(pixels, ok.length) : null;
+      const vectors = ok.length ? await this.ask(() => this.model.images(pixels, ok.length)) : null;
       const at = new Map(ok.map((k, j) => [k, j]));
       store.put(
         batch.map((r, k) => {
@@ -310,7 +365,8 @@ export class Looks {
           };
         }),
       );
-      h.progress(Math.min(i + BATCH, todo.length), todo.length);
+      count.read = Math.min(count.read + batch.length, count.total);
+      h.progress(count.read, count.total);
     }
   }
 

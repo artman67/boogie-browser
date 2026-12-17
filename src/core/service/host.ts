@@ -483,7 +483,7 @@ export class CoreService {
 
   pictureSearch(): Promise<PictureSearchState> {
     const s = this.session && !this.session.closed ? this.session : null;
-    return this.looks.state(s && { libraryId: s.ref.id, index: s.index });
+    return this.looks.state(s && { libraryId: s.ref.id });
   }
 
   /** Reading the window's library starts as soon as the model is in place. */
@@ -541,10 +541,11 @@ export class CoreService {
         for (const s of all) await closeSession(s);
       });
     } finally {
-      // Whatever happened above, quitting still stops jobs and the media workers.
+      // Whatever happened above, quitting still stops jobs and the media workers. Picture search
+      // first: stopped by a quit (not the user's Cancel), its download keeps what has arrived.
+      await this.looks.close().catch(() => undefined);
       this.jobs.abortAll();
       await this.jobs.whenIdle();
-      await this.looks.close().catch(() => undefined);
       await this.mediaService?.close().catch(() => undefined);
       this.bus.clear();
     }

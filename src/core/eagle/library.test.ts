@@ -360,7 +360,7 @@ describe('the write guard and read-only mode', () => {
 });
 
 describe('root metadata.json', () => {
-  it('adds a folder: bumps modificationTime, leaves other records byte-identical', async () => {
+  it('adds a folder: bumps modificationTime, leaves other records byte-identical, backs up', async () => {
     const path = await copyTemplate();
     const { lib, journal } = await openLib(path);
     const beforeText = await readText(join(path, 'metadata.json'));
@@ -392,10 +392,50 @@ describe('root metadata.json', () => {
     expect(journal.files).toEqual([
       { relPath: 'metadata.json', before: beforeText, after: afterText, itemId: null },
     ]);
+    // Eagle-style backup of the new file
+    const backups = (await readdir(join(path, 'backup'))).filter((n) =>
+      /^backup-\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.\d{3}\.json$/.test(n),
+    );
+    expect(backups).toHaveLength(3);
+    const newest = backups.sort().at(-1)!;
+    expect(await readText(join(path, 'backup', newest))).toBe(afterText);
+    // a second write with the same size does not add another backup
+    await lib.updateRoot(
+      (root) =>
+        renameFolder(root, newId, 'Other Folder'.padEnd('New Folder'.length, 'x').slice(0, 10)),
+      ctx,
+    );
+    expect(
+      (await readdir(join(path, 'backup'))).filter((n) => n.startsWith('backup-')),
+    ).toHaveLength(3);
     await lib.close();
   });
 
-  it('a folder it changes keeps every key it does not understand, in place', async () => {
+  it('keeps 100 backups, never deletes the new one or a file that is not backup-*.json', async () => {
+    const path = await copyTemplate();
+    const dir = join(path, 'backup');
+    for (let i = 0; i < 105; i++)
+      await writeFile(
+        join(dir, `backup-2030-01-01 00.00.00.${String(i).padStart(3, '0')}.json`),
+        'x'.repeat(i + 1),
+      );
+    await writeFile(join(dir, 'metadata.json.damaged-123'), 'keep me');
+    const { lib } = await openLib(path);
+    const res = await lib.updateRoot((r) => void addFolder(r, { name: 'f' }), ctx); // this machine's clock sorts BEFORE the 2030 names
+    const names = (await readdir(dir)).sort();
+    const backups = names.filter((n) => /^backup-.*\.json$/.test(n));
+    expect(backups).toHaveLength(100);
+    expect(names).toContain('metadata.json.damaged-123');
+    const mine = backups.filter(
+      (n) => !n.startsWith('backup-2030-') && !n.startsWith('backup-2026-01-15'),
+    );
+    expect(mine).toHaveLength(1); // the new one survived although it sorts oldest
+    expect(await readText(join(dir, mine[0]))).toBe(res!.after);
+    expect(backups.filter((n) => n.startsWith('backup-2026-01-15'))).toHaveLength(0); // the oldest went first
+    await lib.close();
+  });
+
+  it('a renamed folder keeps every key it does not understand, in place, but drops pinyin', async () => {
     const path = await copyTemplate();
     const before = await readJson(join(path, 'metadata.json'));
     before.folders[0].xNative = 1;
@@ -403,9 +443,12 @@ describe('root metadata.json', () => {
     const { lib } = await openLib(path);
     await lib.updateRoot((r) => renameFolder(r, 'MCMAU0FCY6HY9', 'Drawings'), ctx);
     const after = (await readJson(join(path, 'metadata.json'))).folders[0];
-    expect(after).toEqual({ ...before.folders[0], name: 'Drawings' });
-    expect(Object.keys(after)).toEqual(Object.keys(before.folders[0]));
-    expect(after.pinyin).toBeDefined(); // Eagle's own runtime keys too: it recomputes them
+    const { pinyin, ...rest } = before.folders[0];
+    expect(pinyin).toBeDefined();
+    expect(after).toEqual({ ...rest, name: 'Drawings' });
+    expect(Object.keys(after)).toEqual(Object.keys(rest));
+    // Eagle derives pinyin (its search key) from the name only when it is missing; extendTags
+    // and isExpand it recomputes on load, so they stay.
     await lib.close();
   });
 
@@ -803,6 +846,16 @@ describe('createItem', () => {
         palettes: [{ color: [1, 2, 3], ratio: 100 }],
       }),
     ).toEqual(['height', 'width', 'removeThumbnail', 'noThumbnail', 'lastModified', 'palettes']);
+  });
+
+  it("writes copied comments after the item's own lastModified (Eagle reads the first one)", () => {
+    const base = { sourcePath: '', name: 'x', size: 1, btime: 0, mtime: 0, ext: 'png' };
+    const comments = [{ id: 'C1', annotation: 'hi', lastModified: 5 }];
+    const text = JSON.stringify(
+      buildItemRecord('ID', 'x', 'png', { ...base, extra: { comments } }, 1000),
+    );
+    expect(text.indexOf('"lastModified":1000')).toBeLessThan(text.indexOf('"comments"'));
+    expect(JSON.parse(text).comments).toEqual(comments);
   });
 
   it('moveSource moves our own temp file; a failed copy leaves no half-made item folder', async () => {

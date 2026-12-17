@@ -62,9 +62,9 @@ const OWN_KEYS = new Set([
 /**
  * `id, name, size, btime, mtime, ext, tags, folders, isDeleted, url, annotation, modificationTime,
  * [star], height, width, [duration], [extra...], [noThumbnail], [noPreview], [processingPalette],
- * lastModified, [palettes]` for every type. Eagle does not mind key order, except that `id` must
- * come first and the top-level `lastModified` before any nested one: its cache reader takes the
- * first match of each.
+ * lastModified, [palettes], [comments]` for every type. Eagle does not mind key order, except that
+ * `id` must come first and the top-level `lastModified` before any nested one: its cache reader
+ * takes the first match of each. So `comments` (each has its own `lastModified`) goes last.
  */
 export function buildItemRecord(
   id: string,
@@ -93,8 +93,8 @@ export function buildItemRecord(
   if (Number.isFinite(init.width)) rec.width = Math.trunc(init.width!);
   if (typeof init.duration === 'number' && Number.isFinite(init.duration))
     rec.duration = init.duration;
-  for (const [k, v] of Object.entries(init.extra ?? {}))
-    if (!OWN_KEYS.has(k) && v !== undefined) rec[k] = v;
+  const { comments, ...extra } = init.extra ?? {};
+  for (const [k, v] of Object.entries(extra)) if (!OWN_KEYS.has(k) && v !== undefined) rec[k] = v;
   if (init.noThumbnail) rec.noThumbnail = true;
   if (init.noPreview) rec.noPreview = true;
   const hasPalette = Array.isArray(init.palettes) && init.palettes.length > 0;
@@ -107,5 +107,6 @@ export function buildItemRecord(
   if (!hasPalette && !init.noPreview && analyzable) rec.processingPalette = true;
   rec.lastModified = now;
   if (hasPalette) rec.palettes = init.palettes;
+  if (comments !== undefined) rec.comments = comments;
   return rec as ItemRecord;
 }

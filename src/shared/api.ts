@@ -233,16 +233,19 @@ export interface CoreApi {
 
 export interface PictureSearchState {
   installed: boolean;
+  /** Installed, but the model would not load (damaged files): searches use words only. */
+  broken: boolean;
+  /** Why the last download stopped, in a sentence for the user (null once it is installed). */
+  failure: string | null;
   /** The download's size in bytes. */
   sizeBytes: number;
-  /** What deleting frees: the model and the stored picture data. */
+  /** What deleting frees: the model and the stored picture data, or what a download left. */
   usedBytes: number;
-  /** The running picture search job (download or reading), if any. */
-  jobId: string | null;
-  /** Pictures of the window's library done (read or unreadable), of `total` live ones. */
-  read: number;
-  /** 0 when no library is open or picture search is off. */
-  total: number;
+  /**
+   * Pictures of the window's library done (read or unreadable) of all of them. Null when picture
+   * search is off, no library is open, or it hasn't counted the library yet.
+   */
+  pictures: { read: number; total: number } | null;
 }
 
 /** Things that need Electron. Implemented in src/app. */

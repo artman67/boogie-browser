@@ -558,6 +558,29 @@ describe('sorts', () => {
     ]);
   });
 
+  it('NAME puts punctuation in the same order as a standard collator', () => {
+    const names = [
+      'x (y)',
+      'x - y',
+      'x, y',
+      'x_y',
+      'x y',
+      'x.y',
+      'x2',
+      'x10',
+      'x',
+      'X 1877-04 (detail)',
+      'x 1877-04 ~ z',
+      'Ex',
+      'e5',
+    ];
+    const s = build(names.map((name) => ({ name })));
+    const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+    expect(order(s, 'NAME', true)).toEqual(
+      [...names].sort((a, b) => collator.compare(a, b) || (a < b ? -1 : 1)),
+    );
+  });
+
   it('EXT, RESOLUTION, FILESIZE, RATING, DURATION, TAGS', () => {
     const s = build([
       {

@@ -568,7 +568,7 @@ describe('imports and duplicates', () => {
     expect(await scan()).toEqual([3]);
     expect(await scan({ kind: 'smartFolder', id: smart.id })).toEqual([2]);
 
-    // One twin is also in a password-locked folder: a folder scan skips it, as the grid does.
+    // One twin is also in a password-locked folder: scans skip it, as the grid does.
     const pairs = await s.host.api.createFolder('Pairs', null);
     const locked = await s.host.api.createFolder('Private', null);
     await s.host.api.updateItems(twins, { addFolders: [pairs.id] });
@@ -582,5 +582,6 @@ describe('imports and duplicates', () => {
     writeFileSync(rootPath, JSON.stringify(root));
     await s.host.api.refresh({ full: true });
     expect(await scan(folder)).toEqual([2]);
+    expect(await scan()).toEqual([2]); // the whole library too
   });
 });
