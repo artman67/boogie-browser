@@ -8,6 +8,7 @@ import {
   shownLayout,
   toggleChecker,
   toggleMeta,
+  toggleOneVersion,
   toggleNames,
   toggleSubfolders,
 } from '../../lib/prefs';
@@ -32,6 +33,11 @@ export function viewMenu(): MenuItem[] {
       command: 'view.subfolders',
       checked: view.showSubfolderContents,
       run: toggleSubfolders,
+    },
+    {
+      label: 'One per version group',
+      checked: view.oneVersion,
+      run: toggleOneVersion,
     },
     {
       label: 'Checkerboard behind pictures',
@@ -127,5 +133,6 @@ export function addMenu(): MenuItem[] {
     { label: 'New folder', edits: true, command: 'folder.new', run: newFolder },
     { separator: true },
     { label: 'Find duplicates…', run: () => ui.openDialog('duplicates') },
+    { label: 'Find versions…', run: () => ui.openDialog('versionSuggestions') },
   ];
 }

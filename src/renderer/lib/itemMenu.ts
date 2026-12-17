@@ -15,6 +15,7 @@ import {
 } from './files';
 import * as act from './itemActions';
 import { showInFolderMenu } from './reveal';
+import { linkVersions, showVersions } from './versions';
 import { items } from './stores/items.svelte';
 import { ui } from './stores/ui.svelte';
 import { view } from './stores/view.svelte';
@@ -152,6 +153,14 @@ export function itemMenu({ ids, id, from, opts, list, frames }: ItemMenuTarget):
       label: 'Find duplicates of this…',
       run: () => ui.openDialog('duplicates', { ids }),
     }),
+    many
+      ? {
+          label: 'Link as versions',
+          edits: true,
+          command: 'grid.linkVersions',
+          run: () => void linkVersions(ids),
+        }
+      : { label: 'Versions…', command: 'item.versions', run: () => showVersions(id) },
     ...when(frames, { separator: true }, ...(frames ?? [])),
     { separator: true },
     {

@@ -95,6 +95,12 @@ export class LooksStore {
     return out;
   }
 
+  /** Every stored vector (pictures read so far), for comparing pictures with each other. */
+  table(): { row: ReadonlyMap<string, number>; q: Int8Array; scale: Float32Array } {
+    const m = this.load();
+    return { row: m.row, q: m.q, scale: m.scale };
+  }
+
   close(): void {
     this.db.close();
   }

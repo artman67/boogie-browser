@@ -10,6 +10,7 @@ import type {
 import { loadSavedFilters, savedFilterInfos } from './savedFilters';
 import { loadTagsFile } from './tagsFile';
 import type { Session } from './types';
+import { loadVersions } from './versionOps';
 
 export function folderNode(f: FolderRecord): FolderNode {
   return {
@@ -78,13 +79,19 @@ export function buildLibraryState(s: Session): LibraryState {
 }
 
 /**
- * tags.json and saved-filters.json: read when the library opens and whenever the watcher sees one
- * change (`which`). The UI hears about it through a `library` event when something changed.
+ * tags.json, saved-filters.json and boogie-versions.json: read when the library opens and whenever
+ * the watcher sees one change (`which`). The UI hears about it through a `library` event when
+ * something changed (version groups: an itemsChanged for the items whose groups changed).
  */
-export async function loadLibraryFiles(s: Session, which?: 'tags' | 'savedFilters'): Promise<void> {
+export async function loadLibraryFiles(
+  s: Session,
+  which?: 'tags' | 'savedFilters' | 'versions',
+): Promise<void> {
+  const only = (w: typeof which) => which === undefined || which === w;
   const changed = await Promise.all([
-    which !== 'savedFilters' ? loadTagsFile(s) : false,
-    which !== 'tags' ? loadSavedFilters(s) : false,
+    only('tags') ? loadTagsFile(s) : false,
+    only('savedFilters') ? loadSavedFilters(s) : false,
+    only('versions') ? loadVersions(s).then(() => false) : false,
   ]);
   if (changed.some(Boolean) && !s.closed) s.env.emit('library', buildLibraryState(s));
 }

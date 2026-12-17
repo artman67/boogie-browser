@@ -56,6 +56,7 @@ import {
 import {
   SAVED_FILTERS_KIND,
   TAGS_KIND,
+  VERSIONS_KIND,
   checkedMutation,
   readSmall,
   writeRoot,
@@ -65,6 +66,7 @@ import {
   type TagsFile,
 } from './rootWrite';
 import { itemStamp } from './stamp';
+import type { VersionsFile } from '../versions/model';
 
 /** One item file written: its text before and after, and the lastModified it got. */
 export interface ItemWrite {
@@ -825,6 +827,21 @@ export class Library {
       this.rootLock.run('saved-filters', () =>
         writeSmall(this.rootDeps(), SAVED_FILTERS_KIND, mutate, ctx),
       ),
+    );
+  }
+
+  /** boogie-versions.json, Boogie's own (null when the library has none yet). */
+  readVersions(): Promise<Doc<VersionsFile> | null> {
+    return readSmall(this.rootDeps(), VERSIONS_KIND);
+  }
+
+  async updateVersions(
+    mutate: (file: VersionsFile) => boolean | void,
+    ctx: ChangeContext,
+  ): Promise<{ before: string | null; after: string } | null> {
+    this.assertCanWrite();
+    return this.track(
+      this.rootLock.run('versions', () => writeSmall(this.rootDeps(), VERSIONS_KIND, mutate, ctx)),
     );
   }
 

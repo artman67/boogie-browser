@@ -50,6 +50,9 @@ describe('MCP tools on the real core', () => {
       'find_duplicates',
       'job_status',
       'plan_changes',
+      'find_versions',
+      'suggest_versions',
+      'list_version_groups',
     ];
     const additive = [
       'add_tags',
@@ -66,6 +69,9 @@ describe('MCP tools on the real core', () => {
       'save_tag_group',
       'save_smart_folder',
       'save_filter',
+      'link_versions',
+      'set_best_version',
+      'reject_versions',
     ];
     const changing = [
       'remove_tags',
@@ -82,6 +88,7 @@ describe('MCP tools on the real core', () => {
       'delete_tag_group',
       'delete_smart_folder',
       'merge_duplicates',
+      'unlink_versions',
       'undo',
     ];
     expect(tools.map((t) => t.name).sort()).toEqual([...read, ...additive, ...changing].sort());
@@ -104,8 +111,9 @@ describe('MCP tools on the real core', () => {
       );
     for (const n of changing.filter((n) => n !== 'undo'))
       expect(byName.get(n).inputSchema.properties.plan_id, n).toBeDefined();
-    // Every agent session pays for this list (about 29.6 KB now), so growing it should be a choice.
-    expect(Buffer.byteLength(JSON.stringify(json.result))).toBeLessThan(29_750);
+    // Every agent session pays for this list (about 33.7 KB now, 4 KB of it the seven version
+    // tools), so growing it should be a choice.
+    expect(Buffer.byteLength(JSON.stringify(json.result))).toBeLessThan(33_850);
   });
 
   it('search_items finds real items by folder (subfolders included), tags, rating and type', async () => {

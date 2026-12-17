@@ -16,7 +16,9 @@ type DialogKind =
   | 'export' // export items to a folder
   | 'addUrl' // add from URL
   | 'copyToLibrary' // add to another library
-  | 'shortcuts'; // the keyboard shortcut sheet
+  | 'shortcuts' // the keyboard shortcut sheet
+  | 'versions' // one item's versions side by side
+  | 'versionSuggestions'; // finding versions over the library
 
 export interface Toast {
   id: number;

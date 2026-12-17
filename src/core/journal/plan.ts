@@ -7,6 +7,7 @@ import type { Doc, SavedFilterEntry, TagsFile } from '../eagle';
 import { thumbnailJournalId } from '../eagle/paths';
 import { undoItem, undoSet } from './undoItem';
 import { undoRoot } from './undoRoot';
+import { parseVersions, undoVersions, type VersionsFile } from '../versions/model';
 import { CHANGED_SINCE, same, setOrDelete, unionKeys, type Conflict, type Rec } from './util';
 
 export interface UndoPlan {
@@ -18,6 +19,8 @@ export interface UndoPlan {
   /** tags.json / saved-filters.json: edits for the fresh file. They add their own conflicts. */
   tagsFile?: ((file: TagsFile) => boolean) | null;
   savedFilters?: ((list: SavedFilterEntry[]) => boolean) | null;
+  /** boogie-versions.json: the edit for the fresh file. It adds its own conflicts. */
+  versions?: ((file: VersionsFile) => boolean) | null;
   /** Thumbnails to put back (a custom thumbnail): the picture before and after the group. */
   thumbnails?: { id: string; before: Uint8Array | null; after: Uint8Array | null }[];
   conflicts: { id: string; field: string; reason: string }[];
@@ -48,6 +51,7 @@ const ITEM_FILE = /^images\/([^/]+)\.info\/metadata\.json$/;
 const ROOT_FILE = 'metadata.json';
 const TAGS_FILE = 'tags.json';
 const SAVED_FILTERS_FILE = 'saved-filters.json';
+const VERSIONS_FILE = 'boogie-versions.json';
 const READ_BATCH = 32; // reading thousands of records one by one is slow, all at once is rude
 
 /** True if undoing this file could ever do something (used to set HistoryEntry.undoable). */
@@ -56,6 +60,7 @@ export function isUndoablePath(relPath: string): boolean {
     relPath === ROOT_FILE ||
     relPath === TAGS_FILE ||
     relPath === SAVED_FILTERS_FILE ||
+    relPath === VERSIONS_FILE ||
     ITEM_FILE.test(relPath) ||
     thumbnailJournalId(relPath) !== null
   );
@@ -90,7 +95,11 @@ export async function planUndo(data: GroupData, current: CurrentState): Promise<
     else if (c.relPath === TAGS_FILE) plan.tagsFile = planTagsFile(c, plan.conflicts);
     else if (c.relPath === SAVED_FILTERS_FILE)
       plan.savedFilters = planSavedFilters(c, plan.conflicts);
-    else if (thumbOf) {
+    else if (c.relPath === VERSIONS_FILE) {
+      const before = parseVersions(c.before);
+      const after = parseVersions(c.after);
+      plan.versions = (file) => undoVersions(file, before, after, plan.conflicts);
+    } else if (thumbOf) {
       if (!movedOut.has(thumbOf))
         (plan.thumbnails ??= []).push({
           id: thumbOf,

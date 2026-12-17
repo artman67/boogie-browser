@@ -21,6 +21,8 @@
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import SmartFolderEditDialog from './SmartFolderEditDialog.svelte';
   import TagManagerDialog from './TagManagerDialog.svelte';
+  import VersionsDialog from './VersionsDialog.svelte';
+  import VersionSuggestionsDialog from './VersionSuggestionsDialog.svelte';
 
   // Ways in to the dialogs that nothing else opens: the palette entries and Ctrl+, for settings.
   onMount(() => {
@@ -129,5 +131,9 @@
     <CopyToLibraryDialog {props} />
   {:else if d?.kind === 'shortcuts'}
     <ShortcutsDialog />
+  {:else if d?.kind === 'versions'}
+    <VersionsDialog {props} />
+  {:else if d?.kind === 'versionSuggestions'}
+    <VersionSuggestionsDialog {props} />
   {/if}
 {/key}

@@ -8,7 +8,9 @@
 //   - an item, the root metadata.json or tags.json is merged field by field against the versions
 //     the journal knows (src/core/merge): what is certain is taken from the copy, as one History
 //     group per copy that Undo reverses; what isn't stays as the library has it and becomes a
-//     question (ConflictFile.questions), until `resolveConflict` settles the copy.
+//     question (ConflictFile.questions), until `resolveConflict` settles the copy;
+//   - boogie-versions.json is merged whole (versions/model mergeVersions: nothing to ask, whatever
+//     either side linked stays linked) and the copy goes to the store, one History group.
 // Questions are worked out again on every pass, from the files, never stored.
 import { constants } from 'node:fs';
 import { copyFile, mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
@@ -47,10 +49,12 @@ import {
   toResult,
   writeRoot,
 } from './group';
-import { isItemId } from '../eagle/ids';
+import { guid, isItemId } from '../eagle/ids';
 import { quoted } from './labels';
 import { skip, unchanged } from './skips';
 import { writeTagsFile } from './tagsFile';
+import { loadLibraryFiles } from './state';
+import { mergeVersions, parseVersions } from '../versions/model';
 import type { Session, Touch } from './types';
 import { plural } from './util';
 import * as edits from '../eagle/edits';
@@ -149,7 +153,7 @@ async function saveMerged(s: Session, st: State): Promise<void> {
 
 // ───────────────────────── paths ─────────────────────────
 
-type CopyKind = 'item' | 'root' | 'tags' | 'mtime' | 'thumbnail';
+type CopyKind = 'item' | 'root' | 'tags' | 'versions' | 'mtime' | 'thumbnail';
 
 interface CopyPath {
   kind: CopyKind;
@@ -175,9 +179,11 @@ function parseCopyPath(relPath: string): CopyPath {
         ? 'root'
         : base === 'tags.json'
           ? 'tags'
-          : base === 'mtime.json'
-            ? 'mtime'
-            : null;
+          : base === 'boogie-versions.json'
+            ? 'versions'
+            : base === 'mtime.json'
+              ? 'mtime'
+              : null;
     if (!base || !kind) throw new Error(NOT_A_COPY);
     return { kind, itemId: null, liveRel: base };
   }
@@ -634,6 +640,7 @@ async function handle(
     if (await hasLiveThumbnail(s, c)) tidy.push(c);
     return { retry: false, changed: false };
   }
+  if (c.kind === 'versions') return mergeVersionsCopy(s, st, c);
 
   const merged = await mergedCopies(s, st);
   const loaded = await load(s, c.path, !merged.has(c.path));
@@ -730,6 +737,43 @@ async function pass(s: Session, st: State): Promise<boolean> {
   });
   if (changed) s.env.statusChanged();
   return retry;
+}
+
+/**
+ * A copy of boogie-versions.json: what it adds is merged (versions/model mergeVersions) and the
+ * copy goes to the store, as one History group Undo reverses.
+ */
+async function mergeVersionsCopy(
+  s: Session,
+  st: State,
+  c: ConflictFile,
+): Promise<{ retry: boolean; changed: boolean }> {
+  const file = join(s.lib.root, c.path);
+  let text: string;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch {
+    forget(s, st, c.path);
+    return { retry: false, changed: true };
+  }
+  if (!parseObject(text)) return { retry: true, changed: false }; // damaged, or still arriving
+  const copy = parseVersions(text);
+  let moved = false;
+  await runGroup(
+    s,
+    BOOGIE,
+    `Merged ${whoseCopy(c.path)} of the version groups`,
+    'merge',
+    async (ctx) => {
+      await s.lib.updateVersions((live) => void mergeVersions(live, copy, guid), ctx);
+      await moveToStore(s, ctx, c.path, null);
+      moved = true;
+    },
+    { lock: false },
+  );
+  await loadLibraryFiles(s, 'versions');
+  if (moved) forget(s, st, c.path);
+  return { retry: false, changed: true };
 }
 
 // ───────────────────────── settling a copy by hand ─────────────────────────

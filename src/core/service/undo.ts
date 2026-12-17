@@ -195,14 +195,16 @@ async function applyUndo(
   return { groupId: entry?.groupId ?? null, reverted, conflicts };
 }
 
-/** tags.json and saved-filters.json (a starred tag, a tag rename's fix-up, a saved filter). */
+/** tags.json, saved-filters.json and boogie-versions.json (a starred tag, a saved filter, a version link). */
 async function undoSmallFiles(s: Session, ctx: ChangeContext, plan: UndoPlan): Promise<number> {
   let done = 0;
   if (plan.tagsFile) await settleSharedFile(s, 'tags.json');
   if (plan.tagsFile && (await s.lib.updateTagsFile(plan.tagsFile, ctx))) done++;
   if (plan.savedFilters && (await s.lib.updateSavedFilters(plan.savedFilters, ctx))) done++;
+  if (plan.versions && (await s.lib.updateVersions(plan.versions, ctx))) done++;
   if (plan.tagsFile) await loadLibraryFiles(s, 'tags');
   if (plan.savedFilters) await loadLibraryFiles(s, 'savedFilters');
+  if (plan.versions) await loadLibraryFiles(s, 'versions');
   return done;
 }
 

@@ -25,6 +25,7 @@ import History from '@lucide/svelte/icons/history';
 import Image from '@lucide/svelte/icons/image';
 import Inbox from '@lucide/svelte/icons/inbox';
 import Keyboard from '@lucide/svelte/icons/keyboard';
+import Layers from '@lucide/svelte/icons/layers';
 import Upload from '@lucide/svelte/icons/upload';
 import Bookmark from '@lucide/svelte/icons/bookmark';
 import Pause from '@lucide/svelte/icons/pause';
@@ -79,6 +80,7 @@ const ICONS: Record<string, Component<any>> = {
   image: Image,
   inbox: Inbox,
   keyboard: Keyboard,
+  layers: Layers,
   upload: Upload,
   bookmark: Bookmark,
   pause: Pause,

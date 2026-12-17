@@ -12,6 +12,7 @@ import { registerPlanTool } from './tools/plans';
 import { registerSmartTools } from './tools/smart';
 import { registerTagGroupTools } from './tools/tagGroups';
 import { registerUndoTool } from './tools/undo';
+import { registerVersionTools } from './tools/versions';
 
 /** Shown to every agent that connects. Plain rules first; tool descriptions repeat what matters. */
 const SERVER_INSTRUCTIONS = `Boogie Browser edits image libraries in place. Some libraries are shared: other people edit them too, so every write there is visible to them (library_info says whether a library is shared and with whom).
@@ -38,6 +39,7 @@ export function buildMcpServer(host: CoreHost, clientName = 'Agent', client = ''
   registerSmartTools(tool);
   registerImportTools(tool);
   registerJobTools(tool);
+  registerVersionTools(tool);
   registerUndoTool(tool);
   registerPlanTool(tool);
   return server;

@@ -18,6 +18,7 @@ import { ui } from '../../lib/stores/ui.svelte';
 import { view } from '../../lib/stores/view.svelte';
 import * as act from './actions';
 import * as edit from '../../lib/itemActions';
+import { linkVersions, showVersions } from '../../lib/versions';
 
 export type Move = 'left' | 'right' | 'up' | 'down' | 'home' | 'end' | 'pageUp' | 'pageDown';
 
@@ -234,6 +235,22 @@ export function registerGridCommands(nav: GridNav): () => void {
       group: 'Items',
       when: (c) => active(c) && selection.count >= 2 && selection.count <= 4,
       run: () => act.compare(),
+    },
+    {
+      id: 'grid.linkVersions',
+      title: 'Link as versions',
+      group: 'Items',
+      icon: 'layers',
+      when: (c) => active(c) && selection.count >= 2,
+      run: () => void linkVersions(ids()),
+    },
+    {
+      id: 'item.versions',
+      title: 'Show versions…',
+      group: 'Items',
+      icon: 'layers',
+      when: (c) => active(c) && selection.count === 1,
+      run: () => showVersions(ids()[0]!),
     },
     {
       id: 'grid.moveTo',

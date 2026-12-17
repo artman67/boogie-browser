@@ -65,10 +65,15 @@
     history.revealStale++;
   }
 
-  /** Imports and duplicate searches have a dialog with the details; clicking the job opens it. */
-  const hasDialog = (j: JobProgress) => j.kind === 'import' || j.kind === 'dupes';
+  /** Imports and duplicate and version searches have a dialog with the details; clicking the job opens it. */
+  const DIALOGS = {
+    import: 'import',
+    dupes: 'duplicates',
+    versions: 'versionSuggestions',
+  } as const;
+  const hasDialog = (j: JobProgress) => j.kind in DIALOGS;
   const openJob = (j: JobProgress) =>
-    ui.openDialog(j.kind === 'import' ? 'import' : 'duplicates', { jobId: j.jobId });
+    ui.openDialog(DIALOGS[j.kind as keyof typeof DIALOGS], { jobId: j.jobId });
 
   const pct = (done: number, total: number) =>
     total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null;

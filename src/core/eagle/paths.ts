@@ -9,6 +9,11 @@ export const ROOT_METADATA = 'metadata.json';
 export const MTIME_FILE = 'mtime.json';
 export const TAGS_FILE = 'tags.json';
 export const SAVED_FILTERS_FILE = 'saved-filters.json';
+/**
+ * Boogie's own file: version groups (core/versions). Eagle has no field for them and never reads
+ * root files it doesn't know. Its name must never contain "mtime": Eagle deletes those.
+ */
+export const VERSIONS_FILE = 'boogie-versions.json';
 
 export function imagesDir(root: string): string {
   return join(root, IMAGES_DIR);

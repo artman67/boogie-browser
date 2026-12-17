@@ -93,6 +93,12 @@ export const SearchInput = z.strictObject({
       'Default newest imported first (best match first with a query). name and ext sort A to Z, the others biggest or newest first; ascending flips that.',
     ),
   ascending: z.boolean().optional(),
+  one_per_version_group: z
+    .boolean()
+    .optional()
+    .describe(
+      'Show each version group once: its best version, or the first of its versions that matched.',
+    ),
   limit: z.number().int().min(1).max(500).optional().describe('Default 50.'),
   offset: z.number().int().min(0).optional(),
 });
@@ -187,7 +193,13 @@ export function buildQuery(
     : a.ascending !== undefined
       ? { by: 'IMPORT' as OrderBy, ascending: a.ascending }
       : null;
-  return { scope, filter, sort, ...(a.looks_like?.trim() && { looksLike: a.looks_like.trim() }) };
+  return {
+    scope,
+    filter,
+    sort,
+    ...(a.looks_like?.trim() && { looksLike: a.looks_like.trim() }),
+    ...(a.one_per_version_group && { oneVersion: true }),
+  };
 }
 
 /** A saved filter by name (or its position, as list_smart_folders shows it). */
@@ -265,7 +277,7 @@ export function registerItemTools(tool: Tool): void {
     {
       title: 'Get item',
       description:
-        'Everything about one item: full note, colors, comments, dates, and file_path (the original on disk; read-only for you).',
+        'Everything about one item: full note, colors, comments, dates, its version_group (find_versions for the others), and file_path (the original on disk; read-only for you).',
       input: z.strictObject({ library, id: itemId }),
       kind: 'read',
     },

@@ -6,10 +6,11 @@ import { type Change, previewMerge } from '../changes';
 import { UserError } from '../errors';
 import { FolderIndex } from '../folders';
 import { jobOut } from '../format';
-import { openLibrary, plural, type Tool, TWO_STEP, uniq, writableLibrary } from '../kit';
+import { type Call, openLibrary, plural, type Tool, TWO_STEP, uniq, writableLibrary } from '../kit';
 import { MAX_ITEMS_PER_APPLY } from '../plans';
 import { itemId, library, page, planIdField } from '../schemas';
 import { fetchItems, fromMutation, runWrite } from '../write';
+import { versionJobOut } from './versions';
 
 /** How long a tool call waits for a job before handing back a job id. Tests shorten it. */
 export const WAIT_MS = { dupes: 60_000, imports: 60_000 };
@@ -120,7 +121,7 @@ export function registerJobTools(tool: Tool): void {
         scope,
       });
       const job = await waitForJob(call.api, jobId, WAIT_MS.dupes);
-      return jobResult(job, jobId, idx, state.ref.id, offset ?? 0, limit ?? GROUPS_SHOWN);
+      return jobResult(call, job, jobId, idx, state.ref.id, offset ?? 0, limit ?? GROUPS_SHOWN);
     },
   );
 
@@ -129,7 +130,7 @@ export function registerJobTools(tool: Tool): void {
     {
       title: 'Job status',
       description:
-        'State, progress and result of a find_duplicates or import job. offset and limit page through duplicate groups.',
+        'State, progress and result of a find_duplicates, suggest_versions or import job. offset and limit page through duplicate groups and version suggestions.',
       input: z.strictObject({ library, job_id: z.string().min(1), ...page }),
       kind: 'read',
     },
@@ -137,6 +138,7 @@ export function registerJobTools(tool: Tool): void {
       const state = await openLibrary(call);
       const job = (await call.api.listJobs()).find((j) => j.jobId === job_id) ?? null;
       return jobResult(
+        call,
         job,
         job_id,
         new FolderIndex(state.folders),
@@ -228,14 +230,15 @@ export function registerJobTools(tool: Tool): void {
 }
 
 /** Shared by find_duplicates and job_status: what an agent should see of a job. */
-function jobResult(
+async function jobResult(
+  call: Call,
   job: JobProgress | null,
   jobId: string,
   folders: FolderIndex,
   libraryId: string,
   offset: number,
   limit: number,
-): Record<string, unknown> {
+): Promise<Record<string, unknown>> {
   if (!job)
     return {
       job_id: jobId,
@@ -264,6 +267,7 @@ function jobResult(
   }
   if (job.kind === 'import')
     return { ...base, ...importResultOut(job.result as ImportResult | undefined) };
+  if (job.kind === 'versions') return versionJobOut(call, job, folders, offset, limit);
   return { ...base, ...(job.result !== undefined ? { result: job.result } : {}) };
 }
 

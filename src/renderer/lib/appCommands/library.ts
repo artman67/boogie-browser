@@ -144,5 +144,13 @@ export function libraryCommands(): Command[] {
       icon: 'files',
       run: () => ui.openDialog('duplicates'),
     },
+    {
+      id: 'versions.find',
+      title: 'Find versions…',
+      group: 'Library',
+      icon: 'layers',
+      when: () => !!library.state,
+      run: () => ui.openDialog('versionSuggestions'),
+    },
   ];
 }

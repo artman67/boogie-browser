@@ -56,8 +56,8 @@ export interface WatchEvents {
   items(hint: { ids: string[]; listDir: boolean }): void;
   root(): void; // root metadata.json changed (modificationTime went up)
   conflicts(files: ConflictFile[]): void;
-  /** tags.json or saved-filters.json changed on disk. */
-  rootFiles(which: 'tags' | 'savedFilters'): void;
+  /** tags.json, saved-filters.json or boogie-versions.json changed on disk. */
+  rootFiles(which: 'tags' | 'savedFilters' | 'versions'): void;
   /** Someone else rewrote mtime.json (the other person's Eagle saving); `raisedByUs` = ids we
    *  raised in the last ~20 s. `values`: the rewrite's entries as read (what that Eagle's memory held). */
   foreignMtime(info: { at: number; raisedByUs: string[]; values: Record<string, number> }): void;
@@ -72,7 +72,11 @@ const MAX_PENDING = 5000;
 const ITEM_MAX_WAIT_MS = 8000;
 /** Our raises this recent are handed over with a foreign mtime.json rewrite (Eagle's lands ~3 s after its save). */
 const RAISED_WINDOW_MS = 20_000;
-const ROOT_FILES = { 'tags.json': 'tags', 'saved-filters.json': 'savedFilters' } as const;
+const ROOT_FILES = {
+  'tags.json': 'tags',
+  'saved-filters.json': 'savedFilters',
+  'boogie-versions.json': 'versions',
+} as const;
 type RootFile = keyof typeof ROOT_FILES;
 
 /** An id we reported before its file was what the report promised. */
@@ -559,7 +563,7 @@ class Session {
       );
   }
 
-  // ───────────────────────── tags.json, saved-filters.json ─────────────────────────
+  // ───────────────────────── tags.json, saved-filters.json, boogie-versions.json ─────────────────────────
 
   private async checkRootFiles(baseline: boolean): Promise<void> {
     for (const name of Object.keys(ROOT_FILES) as RootFile[]) {
