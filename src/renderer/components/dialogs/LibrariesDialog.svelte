@@ -11,6 +11,7 @@
   import { relativeTime } from '../../lib/format';
   import { library } from '../../lib/stores/library.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
+  import { shareBadge } from '../../../shared/sharing';
   import type { KnownLibrary } from '../../../shared/types';
   import { onEscape } from './escape';
   import { errorText } from '../../lib/edit';
@@ -27,7 +28,6 @@
   let busyPath = $state<string | null>(null);
   let errors = $state<Record<string, string>>({});
   let topError = $state<string | null>(null);
-  let partner = $state<{ path: string; value: string } | null>(null);
   let creating = $state(args.mode === 'create');
   let newName = $state('');
   let newDir = $state('');
@@ -48,10 +48,9 @@
   }
 
   $effect(() => {
-    if (!partner && !creating) return;
+    if (!creating) return;
     return onEscape(() => {
-      if (partner) partner = null;
-      else creating = false;
+      creating = false;
       return true;
     });
   });
@@ -113,32 +112,30 @@
     }
   }
 
-  async function savePartner() {
-    if (!partner) return;
-    const { path, value } = partner;
-    partner = null;
+  // Read-only and sharing are kept per library; the core applies them to the open one at once.
+  async function setOpt(k: KnownLibrary, opts: Parameters<typeof api.setLibraryOptions>[1]) {
+    errors = { ...errors, [k.path]: '' };
     try {
-      await api.setLibraryOptions(path, { sharedWith: value.trim() || null });
-      await refresh();
-    } catch (e) {
-      errors = { ...errors, [path]: errorText(e) };
-    }
-  }
-
-  // Remembered per library; the core re-decides the open library at once.
-  async function toggleReadOnly(k: KnownLibrary) {
-    try {
-      await api.setLibraryOptions(k.path, { readOnly: !k.readOnly });
+      await api.setLibraryOptions(k.path, opts);
       await refresh();
     } catch (e) {
       errors = { ...errors, [k.path]: errorText(e) };
     }
   }
 
-  async function toggleShared(k: KnownLibrary) {
+  // The library moved: point this entry at its new folder. The index and History are kept per
+  // folder, so the old History stays with the old one.
+  async function relocate(k: KnownLibrary) {
+    // Said before the folder picker, not after: the open library can't be pointed elsewhere.
+    const why = k.path === currentPath ? 'This library is open. Switch to another one first.' : '';
+    errors = { ...errors, [k.path]: why };
+    if (why) return;
     try {
-      await api.setLibraryOptions(k.path, { shared: !k.shared });
+      const picked = await api.pickLibraryFolder();
+      if (!picked || picked === k.path) return;
+      await api.relocateLibrary(k.path, picked);
       await refresh();
+      ui.toast('History from before the move stays with the old folder.', { kind: 'info' });
     } catch (e) {
       errors = { ...errors, [k.path]: errorText(e) };
     }
@@ -156,13 +153,7 @@
   function menu(e: MouseEvent, k: KnownLibrary) {
     const items: MenuItem[] = [
       { label: 'Open', disabled: !k.exists, run: () => openIt(k) },
-      { label: 'Read-only', checked: k.readOnly, run: () => toggleReadOnly(k) },
-      { separator: true },
-      {
-        label: 'Partner name…',
-        run: () => void (partner = { path: k.path, value: k.sharedWith ?? '' }),
-      },
-      { label: 'Shared over Dropbox', checked: k.shared, run: () => toggleShared(k) },
+      { label: 'Read-only', checked: k.readOnly, run: () => setOpt(k, { readOnly: !k.readOnly }) },
       { separator: true },
       {
         label: 'Remove from list',
@@ -180,9 +171,6 @@
     const two = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '?').slice(0, 2);
     return two.toUpperCase();
   }
-
-  const shareLabel = (k: KnownLibrary) =>
-    k.sharedWith ? `Dropbox · shared with ${k.sharedWith}` : 'Dropbox · shared';
 </script>
 
 <Modal
@@ -192,7 +180,7 @@
       ? 'Open a library'
       : 'Libraries'}
   subtitle={startup
-    ? 'Pick an Eagle library to start. Boogie edits it in place, so you can keep sharing it.'
+    ? 'Pick a library to start. Boogie edits it in place.'
     : 'Switch, add or create libraries. One is open at a time.'}
   width={640}
   dismissable={!startup}
@@ -218,7 +206,7 @@
                   <b>{k.name}</b>
                   {#if cur}<span class="dg-badge blue">Open now</span>{/if}
                   {#if k.readOnly}<span class="dg-badge">Read-only</span>{/if}
-                  {#if k.shared}<span class="dg-badge">{shareLabel(k)}</span>{/if}
+                  {#if k.shared}<span class="dg-badge">{shareBadge(k.sharedWith)}</span>{/if}
                   {#if !k.exists}<span class="dg-badge warn">Missing</span>{/if}
                 </span>
                 <span class="sub">
@@ -226,7 +214,7 @@
                     ><span class="head">{sp.head}</span><span class="tail">{sp.tail}</span></span
                   >
                   <span class="when">
-                    {#if k.source === 'eagle-settings' && !k.lastOpenedAt}Found in Eagle{:else if k.lastOpenedAt}Opened
+                    {#if k.source === 'eagle-settings' && !k.lastOpenedAt}Found on this computer{:else if k.lastOpenedAt}Opened
                       {relativeTime(k.lastOpenedAt)}{:else}Not opened yet{/if}
                   </span>
                 </span>
@@ -242,29 +230,63 @@
               onclick={(e) => menu(e, k)}><Ellipsis size={16} /></button
             >
           </div>
-          {#if partner?.path === k.path}
-            <form class="partner" onsubmit={(e) => (e.preventDefault(), savePartner())}>
-              <label for="pn-{k.id}">Who else uses this library?</label>
-              <input
-                id="pn-{k.id}"
-                class="dg-input"
-                placeholder="Name, like Sam"
-                bind:value={partner.value}
-                data-autofocus
-              />
-              <button class="dg-btn sm pri" type="submit">Save</button>
-              <button class="dg-btn sm" type="button" onclick={() => (partner = null)}
-                >Cancel</button
+          <div class="share">
+            <button
+              type="button"
+              class="tog"
+              role="switch"
+              aria-checked={k.shared}
+              aria-label="Shared library: {k.name}"
+              onclick={() => setOpt(k, { shared: !k.shared })}
+            >
+              <span class="switch" class:on={k.shared}></span><span class="lbl">Shared library</span
               >
-            </form>
-          {/if}
+              {#if !k.shared}<span class="what">Other people edit it too</span>{/if}
+            </button>
+            {#if k.shared}
+              <div class="fields">
+                <span class="flabel">Folder</span>
+                <div class="line">
+                  <span class="box dg-mid" title={k.path}
+                    ><span class="head">{sp.head}</span><span class="tail">{sp.tail}</span></span
+                  >
+                  <button class="dg-btn sm" type="button" onclick={() => relocate(k)}
+                    >Choose…</button
+                  >
+                </div>
+                <label class="flabel" for="sw-{k.id}">Shared with</label>
+                <div class="line">
+                  <input
+                    id="sw-{k.id}"
+                    class="dg-input name"
+                    autocomplete="off"
+                    value={k.sharedWith ?? ''}
+                    onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                    onchange={(e) => setOpt(k, { sharedWith: e.currentTarget.value })}
+                  /><span class="opt">optional</span>
+                </div>
+                <span></span>
+                <label class="dg-check">
+                  <input
+                    type="checkbox"
+                    checked={k.theyUseEagle}
+                    onchange={(e) => setOpt(k, { theyUseEagle: e.currentTarget.checked })}
+                  />
+                  <span
+                    >They use Eagle<span class="dg-sub">Extra checks so Eagle keeps your edits</span
+                    ></span
+                  >
+                </label>
+              </div>
+            {/if}
+          </div>
           {#if errors[k.path]}<p class="dg-err rowerr">{errors[k.path]}</p>{/if}
         </li>
       {/each}
     </ul>
   {:else}
     <div class="dg-empty">
-      <FolderOpen size={26} />No libraries yet. Open an Eagle library, or create a new one.
+      <FolderOpen size={26} />No libraries yet. Open a library, or create a new one.
     </div>
   {/if}
 
@@ -421,16 +443,104 @@
   .rowerr {
     margin: 0 10px 8px 56px;
   }
-  .partner {
+  /* "Shared library": a switch under the row, and its settings in an inset panel while on. */
+  .share {
+    margin: 0 10px 8px 56px;
+  }
+  .tog {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 10px 10px 56px;
+    max-width: 100%;
+    padding: 2px 0;
+    border-radius: 4px;
+    font-size: 12px;
+    color: var(--mu);
+    cursor: pointer;
   }
-  .partner label {
+  .tog .lbl {
+    color: var(--tx);
+  }
+  .tog .what {
+    color: var(--fa);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .switch {
+    flex: none;
+    position: relative;
+    width: 28px;
+    height: 16px;
+    border-radius: 8px;
+    background: var(--chip-line);
+    transition: background 120ms ease-out;
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--mu);
+    transition: transform 120ms ease-out;
+  }
+  .switch.on {
+    background: var(--bl);
+  }
+  .switch.on::after {
+    transform: translateX(12px);
+    background: var(--tx);
+  }
+  .fields {
+    margin-top: 8px;
+    padding: 10px 12px 12px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.14);
+    border: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px 12px;
+    align-items: center;
+  }
+  .flabel {
     font-size: 12px;
     color: var(--mu);
     white-space: nowrap;
+  }
+  .line {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+    align-items: center;
+  }
+  .box {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    align-items: center;
+    padding: 0 9px;
+    background: var(--fld);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-size: 12.5px;
+    color: var(--mu);
+  }
+  .name {
+    flex: 0 1 170px;
+    min-width: 0;
+  }
+  .opt {
+    font-size: 12px;
+    color: var(--fa);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .switch,
+    .switch::after {
+      transition: none;
+    }
   }
   .create {
     margin-top: 14px;

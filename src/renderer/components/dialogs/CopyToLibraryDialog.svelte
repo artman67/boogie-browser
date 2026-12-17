@@ -9,6 +9,7 @@
   import { plural } from '../../lib/format';
   import { library } from '../../lib/stores/library.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
+  import { shareBadge } from '../../../shared/sharing';
   import type { FolderNode } from '../../../shared/types';
   import Modal from './Modal.svelte';
 
@@ -91,7 +92,7 @@
           >
             <Library size={14} />
             <span class="nm">{k.name}</span>
-            {#if k.shared}<span class="dg-badge">Shared</span>{/if}
+            {#if k.shared}<span class="dg-badge">{shareBadge(k.sharedWith)}</span>{/if}
           </button>
         {/each}
       </div>

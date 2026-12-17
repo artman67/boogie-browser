@@ -3,7 +3,7 @@
   "productName": "Boogie Browser",
   "version": "0.1.0",
   "private": true,
-  "description": "Native Linux browser and editor for Eagle 4 libraries",
+  "description": "Linux browser and editor for Eagle-compatible picture libraries",
   "license": "MIT",
   "type": "module",
   "main": "out/main/index.js",

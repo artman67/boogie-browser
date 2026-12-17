@@ -500,7 +500,7 @@ describe('compiled SQL agrees with the evaluator', () => {
       tags: ['oil', 'sketch'],
       folders: [FA],
       url: 'https://dribbble.com/x',
-      annotation: 'Student of Côté',
+      annotation: 'Côté view',
       mtime: T0 - 400 * 24 * H,
       palettes: [
         { color: [220, 30, 30], ratio: 60 },

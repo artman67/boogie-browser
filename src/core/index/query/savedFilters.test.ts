@@ -29,7 +29,7 @@ function eagleSaved(patch: Record<string, unknown>): Record<string, unknown> {
 describe("Eagle's saved filter -> Boogie filter", () => {
   it('reads a typical filter-bar snapshot', () => {
     const rule = eagleSaved({
-      keyword: 'bargue -cast',
+      keyword: 'drawing -cast',
       tag: { no: false, includes: ['hands', 'feet'], excludes: ['wip'] },
       folder: {
         includes: {
@@ -63,7 +63,7 @@ describe("Eagle's saved filter -> Boogie filter", () => {
       'Tags: the saved filter shows items with an included tag OR without the excluded ones',
     ]);
     expect(filter).toEqual({
-      keywords: 'bargue -cast',
+      keywords: 'drawing -cast',
       types: { include: ['jpg', 'video'], exclude: [] },
       tags: { mode: 'any', include: ['hands', 'feet'], exclude: ['wip'] },
       unfiled: true,

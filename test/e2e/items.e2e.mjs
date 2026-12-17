@@ -64,9 +64,9 @@ describe('item edits', () => {
     const before = itemMeta(lib, id);
     await select(id);
     const notes = insp().getByRole('textbox', { name: 'Notes' });
-    await notes.fill('Date: 1880\nStudent of: Gerome');
+    await notes.fill('Date: 2024\nClient: Alex');
     await notes.blur();
-    await until(() => itemMeta(lib, id).annotation === 'Date: 1880\nStudent of: Gerome', 'notes');
+    await until(() => itemMeta(lib, id).annotation === 'Date: 2024\nClient: Alex', 'notes');
     const mid = await assertEagleWrite(lib, id, before);
     const url = insp().getByRole('textbox', { name: 'Source link' });
     await url.fill('https://example.com/blue');

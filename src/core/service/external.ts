@@ -238,8 +238,9 @@ export async function applyDelta(
   if (opts.journal) void checkItemConflicts(s, [...delta.added, ...delta.changed], delta.removed);
 }
 
-/** Dropbox conflicted copies inside these items' folders (they arrive with outside edits). */
+/** Conflicted copies inside these items' folders (they arrive with outside edits). Shared only. */
 async function checkItemConflicts(s: Session, ids: string[], gone: string[] = []): Promise<void> {
+  if (!s.sharing) return;
   let dirty = false;
   for (const id of gone) dirty = s.itemConflicts.delete(id) || dirty;
   if (ids.length) {

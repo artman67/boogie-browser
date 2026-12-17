@@ -2,11 +2,11 @@
 // the folder pickers, the tag inputs, the sidebar filter) and the word marks the keyword search
 // uses. Each word you type has to match a word in the name; letters scattered across a name never
 // count. From best to worst, a typed word matches:
-//   a whole word ("zorn" in "Anders Zorn"), the start of a word ("sarg"), the initials of the name
-//   ("jss" for "John Singer Sargent"), or, with 4+ letters, the inside of a word ("sargent" in
-//   "sargentnotes"). One typo is allowed only when nothing in the list matches without one.
+//   a whole word ("lee" in "Sam Lee"), the start of a word ("hart"), the initials of the name
+//   ("slh" for "Sam Lee Hartley"), or, with 4+ letters, the inside of a word ("hartley" in
+//   "hartleynotes"). One typo is allowed only when nothing in the list matches without one.
 // Words split at spaces and punctuation, at a lower-to-UPPER hump ("DraperyDrawing") and between
-// letters and digits ("8Sargent"). Case and accents don't matter.
+// letters and digits ("8Hartley"). Case and accents don't matter.
 
 /** One word of a label: its folded text and, per folded character, where it is in the label. */
 interface Word {
@@ -112,7 +112,7 @@ function matchWord(
   for (let k = 0, from = 0; k < ws.length; from += ws[k++].text.length)
     if (joined.startsWith(t, from))
       return { score: START, at: atAll().slice(from, from + t.length), word: k };
-  // Inside a word, or across words run together ("sargentnotes"), with 4+ letters.
+  // Inside a word, or across words run together ("hartleynotes"), with 4+ letters.
   if (t.length >= 4 || UNSPACED.test(t)) {
     const from = joined.indexOf(t);
     if (from >= 0) {
@@ -131,7 +131,7 @@ function matchWord(
 interface Hit {
   /** Higher is better: the match type of each typed word, added up. */
   score: number;
-  /** How much of the name the typed words cover, 0 to 1 ("Mucha" beats "Mucha Foundation"). */
+  /** How much of the name the typed words cover, 0 to 1 ("Hartley" beats "Hartley Foundation"). */
   cover: number;
   /** Matched only with a typo. */
   close: boolean;
@@ -147,8 +147,8 @@ interface MatchOptions {
 
 /**
  * How `query` matches `label`, or null. With `parents`, each typed word may match the label or a
- * folder above it, but at least one must match the label itself ("sargent drawing" finds the
- * folder "sargent drawing" inside "John Singer Sargent").
+ * folder above it, but at least one must match the label itself ("hartley drawing" finds the
+ * folder "Drawing" inside "Sam Lee Hartley").
  */
 export function match(query: string, label: string, opts: MatchOptions = {}): Hit | null {
   const typed = queryWords(query);
@@ -188,7 +188,7 @@ export function match(query: string, label: string, opts: MatchOptions = {}): Hi
       positions: [...new Set(positions)].sort((a, b) => a - b),
     };
   }
-  // Initials: "jss" for John Singer Sargent.
+  // Initials: "slh" for Sam Lee Hartley.
   const t = typed.join('');
   if (typed.length === 1 && t.length >= 2 && t.length <= 5 && own.length >= t.length) {
     if (own.every((w, k) => k >= t.length || w.text[0] === t[k]))

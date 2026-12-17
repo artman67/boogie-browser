@@ -154,7 +154,7 @@ class LibraryStore {
     return this.folders.get(id);
   }
 
-  /** The open library as the known-libraries list has it (shared or not, partner's name). */
+  /** The open library as the known-libraries list has it (with its sharing mode). */
   get current(): KnownLibrary | undefined {
     const path = this.#state?.ref.path;
     return path ? this.known.find((k) => k.path === path) : undefined;

@@ -19,6 +19,8 @@ describe('conflicted copy names', () => {
     ['metadata (Sam’s conflicted copy 2026-05-25).json', 'metadata.json'],
     ['Photo (Case Conflict).jpg', 'Photo.jpg'], // Dropbox's name clash that differs only in case
     ['Photo (Case Conflict 1).jpg', 'Photo.jpg'],
+    ['metadata.sync-conflict-20260101-101010-ABCDEFG.json', 'metadata.json'], // Syncthing
+    ['Wolf_thumbnail_conflict-20260101-101010.png', 'Wolf_thumbnail.png'], // older ownCloud
   ])('%s is a conflicted copy of %s', (name, base) => {
     expect(conflictedCopyBase(name)).toBe(base);
   });

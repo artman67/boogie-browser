@@ -42,10 +42,13 @@ async function storageProfile(s: Session): Promise<StorageProfile> {
   };
 }
 
-/** What the pass after this open should do. `pauseMs: 0` is host.refresh's full reload: everything. */
+/**
+ * What the pass after this open should do. `pauseMs: 0` is host.refresh's full reload: everything
+ * (the conflicted-copy scan still only for a shared library).
+ */
 export async function verifyPlan(s: Session, opts: { pauseMs?: number }): Promise<VerifyPlan> {
   const noop = () => undefined;
-  if (opts.pauseMs === 0) return { statPass: true, conflictScan: true, finished: noop };
+  if (opts.pauseMs === 0) return { statPass: true, conflictScan: !!s.sharing, finished: noop };
   const profile = await storageProfile(s);
   const conflictScan = profile.shared;
   if (profile.shared || (!profile.slow && !profile.readOnly))

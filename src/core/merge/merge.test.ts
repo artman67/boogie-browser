@@ -59,7 +59,7 @@ describe('copies that hold nothing new', () => {
   });
 
   it('an older snapshot, with the history that shows it is older, has nothing to apply or ask', () => {
-    const T = 1_790_000_000_000; // when the partner saved the copy
+    const T = 1_790_000_000_000; // when the copy was saved
     const min = 60_000;
     const fresh = item(); // as imported
     const live = item({
@@ -68,7 +68,7 @@ describe('copies that hold nothing new', () => {
       tags: ['hands'],
       folders: ['F1'],
     });
-    const copy = item({}, T); // the partner's save of the item as imported, before any of the edits
+    const copy = item({}, T); // saved as imported, before any of the edits
     const versions = [
       { at: T + 10 * min, text: JSON.stringify(live) }, // the edits came after the copy was saved
       { at: T - 60 * min, text: JSON.stringify(fresh) },
@@ -89,7 +89,7 @@ describe('the three-way decision', () => {
   const v1 = item();
   const v2 = item({ tags: ['x'] }); // we tagged it
 
-  it("takes the partner's rename, but asks about the tag their old copy lacks", () => {
+  it("takes the copy's rename, but asks about the tag the old copy lacks", () => {
     const live = v2;
     const copy = item({ name: 'Renamed' }, 4000); // saved from v1: no tag x
     const diffs = mergeItem(live, copy, [v2, v1], ctx());
@@ -120,7 +120,7 @@ describe('the three-way decision', () => {
 
   it('a version recorded after the copy was made is never a base', () => {
     const older = item({ name: 'Old name' });
-    const live = item({ name: 'New name' }); // we renamed it after the partner saved
+    const live = item({ name: 'New name' }); // we renamed it after the copy was saved
     const copy = item({ name: 'Old name' }, 2000);
     const versions = [
       { at: 2000 + SLACK_MS + 1, text: JSON.stringify(live) },
@@ -250,7 +250,7 @@ describe('the root metadata.json', () => {
       copy: '“Hand studies”',
     });
     expect(takeCertain(diffs, structuredClone(live))).toBe(false);
-    // The partner really did delete it (every base has it): still a question, never done by itself.
+    // The copy really did delete it (every base has it): still a question, never done by itself.
     const gone = mergeRoot(live, root([folder('F1', 'Hands')]), [live], { auto: true });
     expect(gone.map((d) => `${d.id}:${d.verdict}`)).toEqual(['F2:ask']);
   });

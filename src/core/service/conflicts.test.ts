@@ -1,14 +1,21 @@
-// Dropbox conflicted copies merged and tidied, on the REAL core against copies of the sample
-// library under .tmp/merge-core/. The partner is simulated by writing the
-// copy files Dropbox would leave. Nothing outside .tmp is touched.
+// Conflicted copies merged and tidied, on the REAL core against copies of the sample library under
+// .tmp/merge-core/, shared with Sam (no "They use Eagle"). Sam is simulated by writing the copy
+// files Dropbox would leave. Nothing outside .tmp is touched.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConflictFile } from '../../shared/types';
 import { createJournal } from '../journal';
+import { scanItemConflicts } from '../sync';
 import { VERSIONS } from './conflicts';
 import { SETTLE } from './group';
 import { openSandbox, type Sandbox } from './testSandbox';
+
+// Counts the item-folder scans, so the unshared test fails if one sneaks in.
+vi.mock('../sync', async (load) => {
+  const sync = await load<typeof import('../sync')>();
+  return { ...sync, scanItemConflicts: vi.fn(sync.scanItemConflicts) };
+});
 
 let sb: Sandbox | null = null;
 afterEach(async () => {
@@ -16,7 +23,7 @@ afterEach(async () => {
   sb = null;
 });
 const open = async (opts: Parameters<typeof openSandbox>[0] = {}) =>
-  (sb = await openSandbox({ area: 'merge-core', ...opts }));
+  (sb = await openSandbox({ area: 'merge-core', shared: true, sharedWith: 'Sam', ...opts }));
 
 const COPY = "metadata (Sam's conflicted copy 2026-09-28).json";
 const metaPath = (s: Sandbox, id: string) =>
@@ -25,7 +32,7 @@ const copyPath = (s: Sandbox, id: string) => join(s.libPath, 'images', `${id}.in
 const copyRel = (id: string) => `images/${id}.info/${COPY}`;
 const text = (path: string) => readFileSync(path, 'utf8');
 
-/** What the partner's Eagle leaves when it saves `rec` from an older copy: a conflicted copy file. */
+/** What the sync service leaves when Sam saves `rec` from an older copy: a conflicted copy file. */
 function leaveCopy(s: Sandbox, id: string, rec: object): void {
   writeFileSync(copyPath(s, id), JSON.stringify(rec));
 }
@@ -49,7 +56,7 @@ function stored(s: Sandbox): string[] {
   return out;
 }
 
-/** A tag we added (our edit, in the journal) and a rename the partner made from the copy without it. */
+/** A tag we added (our edit, in the journal) and a rename Sam made from the copy without it. */
 async function taggedAndRenamed(s: Sandbox, id: string) {
   const v1 = JSON.parse(text(metaPath(s, id)));
   await s.host.api.updateItems([id], { addTags: ['x'] });
@@ -58,8 +65,8 @@ async function taggedAndRenamed(s: Sandbox, id: string) {
 }
 
 describe('a conflicted copy of an item', () => {
-  it("takes the partner's rename, asks about the tag their copy lacks, and Undo puts the file back", async () => {
-    const s = await open({ shared: true, sharedWith: 'Sam' });
+  it("takes Sam's rename, asks about the tag their copy lacks, and Undo puts the file back", async () => {
+    const s = await open();
     const { api } = s.host;
     const [a] = s.itemIds;
     const v1 = await taggedAndRenamed(s, a);
@@ -113,7 +120,7 @@ describe('a conflicted copy of an item', () => {
     const [a] = s.itemIds;
     const v1 = JSON.parse(text(metaPath(s, a)));
     await api.updateItems([a], { addTags: ['x'] });
-    // The partner saw our tag but renamed the item from a copy that already had it.
+    // Sam saw our tag but renamed the item from a copy that already had it.
     leaveCopy(s, a, {
       ...JSON.parse(text(metaPath(s, a))),
       name: 'Renamed by Sam',
@@ -203,7 +210,7 @@ describe('a conflicted copy of an item', () => {
       const v0 = JSON.parse(text(metaPath(s, a)));
       await api.updateItems([a], { name: 'Renamed by us' });
       for (let i = 0; i < 12; i++) await api.updateItems([a], { addTags: [`t${i}`] });
-      // The partner's Eagle saves the item from the copy it has held all along (the old name),
+      // Sam's app saves the item from the copy it has held all along (the old name),
       // with a tag of its own. Every version still in sight has our name.
       leaveCopy(s, a, { ...v0, tags: [...v0.tags, 'theirs'], lastModified: Date.now() });
       const live = text(metaPath(s, a));
@@ -248,7 +255,7 @@ describe('a conflicted copy of an item', () => {
     const [a] = s.itemIds;
     await api.updateItems([a], { addTags: ['x'] });
     const live = s.read(a);
-    // The partner renamed it to a name a file in the item's folder already has.
+    // Sam renamed it to a name a file in the item's folder already has.
     writeFileSync(join(s.libPath, 'images', `${a}.info`, `Taken.${live.ext}`), 'another file');
     leaveCopy(s, a, { ...live, name: 'Taken', lastModified: Date.now() });
     const entries = (await api.listHistory()).length;
@@ -313,6 +320,34 @@ describe('a conflicted copy of an item', () => {
     expect(text(metaPath(s, a))).toBe(live);
     expect((await conflictsOf(s)).find((c) => c.path === copyRel(a))?.questions).toBeUndefined();
   });
+
+  it('in a library that is not shared, copies are neither looked for, listed nor merged', async () => {
+    const dropbox = { check: vi.fn(), fileStatus: vi.fn() };
+    const s = await open({ shared: false, sharedWith: null, deps: { dropbox } });
+    const { api } = s.host;
+    const [a] = s.itemIds;
+    vi.mocked(scanItemConflicts).mockClear();
+    leaveCopy(s, a, {
+      ...JSON.parse(text(metaPath(s, a))),
+      name: 'Renamed by Sam',
+      lastModified: Date.now(),
+    });
+    const rootCopy = join(s.libPath, "mtime (Sam's conflicted copy 2026-09-28).json");
+    writeFileSync(rootCopy, '{"all":0}');
+    const live = text(metaPath(s, a));
+    const entries = (await api.listHistory()).length;
+
+    await api.refresh(); // the watcher's poll
+    await api.refresh({ full: true }); // the full reload, which scans item folders when shared
+
+    expect(await conflictsOf(s)).toEqual([]);
+    expect(text(metaPath(s, a))).toBe(live);
+    expect(existsSync(copyPath(s, a)) && existsSync(rootCopy)).toBe(true);
+    expect((await api.listHistory()).length).toBe(entries);
+    expect(scanItemConflicts).not.toHaveBeenCalled();
+    expect(dropbox.check).not.toHaveBeenCalled();
+    expect(dropbox.fileStatus).not.toHaveBeenCalled();
+  });
 });
 
 describe('a conflicted copy of the root and of tags.json', () => {
@@ -322,7 +357,7 @@ describe('a conflicted copy of the root and of tags.json', () => {
     const before = (await api.getLibraryState())!.folders.map((f) => `${f.id}=${f.name}`);
     const { id: hands } = await api.createFolder('Hands', null);
     const { id: feet } = await api.createFolder('Feet', null);
-    // The partner's copy: saved from the root with only Hands, which it renamed, plus a folder of its own.
+    // Sam's copy: saved from the root with only Hands, which it renamed, plus a folder of its own.
     const root = JSON.parse(text(join(s.libPath, 'metadata.json')));
     const copy = structuredClone(root);
     copy.folders = copy.folders.filter((f: { id: string }) => f.id !== feet);
@@ -369,7 +404,7 @@ describe('a conflicted copy of the root and of tags.json', () => {
     const { id: b } = await api.createFolder('B', null);
     const base = JSON.parse(text(join(s.libPath, 'metadata.json')));
     await api.moveFolder(b, a, 0); // we put B inside A
-    // The partner, from the same start, put A inside B.
+    // Sam, from the same start, put A inside B.
     const copy = structuredClone(base);
     const movedA = copy.folders.find((f: { id: string }) => f.id === a);
     copy.folders = copy.folders.filter((f: { id: string }) => f.id !== a);
@@ -431,8 +466,6 @@ describe('tidying copies that hold nothing', () => {
     let busy = true;
     const asked: string[][] = [];
     const s = await open({
-      shared: true,
-      sharedWith: 'Sam',
       deps: {
         dropbox: {
           check: async () => ({ state: 'idle', detail: 'Up to date' }),
@@ -500,7 +533,7 @@ describe('copies that only differ in noise', () => {
     });
     const { api } = s.host;
     const [a, b] = s.itemIds;
-    // a: the partner's save of exactly what we have, with its own stamps and palette.
+    // a: Sam's save of exactly what we have, with its own stamps and palette.
     leaveCopy(s, a, {
       ...s.read(a),
       lastModified: Date.now(),
@@ -508,7 +541,7 @@ describe('copies that only differ in noise', () => {
       palettes: [],
       processingPalette: true,
     });
-    // b: saved by the partner after our first edit, and before the second one (ten minutes
+    // b: saved by Sam after our first edit, and before the second one (ten minutes
     // later, so that edit is no base for it). The copy lacks only what came after.
     const clock = Date.now();
     vi.useFakeTimers({ toFake: ['Date'], now: clock });
@@ -538,8 +571,6 @@ describe('a write to the root files of a shared library', () => {
   let calls: string[] = [];
   const shared = () =>
     open({
-      shared: true,
-      sharedWith: 'Sam',
       deps: {
         dropbox: {
           check: async () => ({ state: 'idle', detail: 'Up to date' }),

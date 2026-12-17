@@ -1,10 +1,11 @@
 <script lang="ts">
-  // One history entry: who, what, when, and the buttons (Show them, Undo; for a change the
-  // partner's Eagle may have written an old copy over: Put my change back, or Keep theirs).
+  // One history entry: who, what, when, and the buttons (Show them, Undo; for a change the other
+  // person may have written an old copy over: Put my change back, or Keep theirs).
   import Bot from '@lucide/svelte/icons/bot';
   import Cog from '@lucide/svelte/icons/cog';
   import UserIcon from '@lucide/svelte/icons/user';
   import Users from '@lucide/svelte/icons/users';
+  import { personName } from '../../../shared/sharing';
   import type { HistoryEntry } from '../../../shared/types';
   import { api } from '../../lib/api';
   import { fail, readOnlyTip, undo as undoGroup } from '../../lib/edit';
@@ -21,28 +22,20 @@
   const undone = $derived(history.reversed.has(entry.groupId));
   const when = $derived(today ? relativeTime(entry.at, history.now) : clock(entry.at));
   let busy = $state(false);
-  // The partner's Eagle may have saved an old copy of an item over your newer change (Dropbox
-  // sync), or the partner changed it on purpose: the files can't tell, so you decide. "Put my change
+  // With "They use Eagle", their copy may have saved an old version of an item over your newer
+  // change, or they changed it on purpose: the files can't tell, so you decide. "Put my change
   // back" undoes the entry; "Keep theirs" leaves their version and marks the entry resolved. Until
   // then the row is tinted and counted in the status strip.
   const stale = $derived(!!entry.staleOverwrite);
   const kept = $derived(!!entry.keptTheirs);
   const waiting = $derived(stale && !undone && !kept);
   const parts = $derived(rowParts(entry, history.entries));
-  // A shared library without a partner name gets "Dropbox" as the actor: never call that a person.
-  const partner = $derived(library.current?.sharedWith?.trim() || null);
-  // An outside change nobody is named for ("Outside Boogie", "Dropbox") gets the same people icon
-  // as the status strip, not initials that read like a person ("OB").
-  const anonymous = $derived(kind === 'external' && entry.actor.name !== partner);
-  // Whose version stays: "Keep Sam’s", "Keep the other computer’s", or "Keep theirs". The entry
-  // names its writer (the core knows the partner's name even when this window's list doesn't yet);
-  // the core's stand-ins for "nobody named" aren't a name.
-  const whose = $derived.by(() => {
-    const who = entry.actor.name;
-    if (who === 'Boogie on another computer') return 'the other computer’s';
-    if (who && !['Your partner', 'Dropbox', 'Outside Boogie'].includes(who)) return `${who}’s`;
-    return partner ? `${partner}’s` : null;
-  });
+  // The entry names its writer; the core's stand-ins ("Someone else", "Outside Boogie") are not a
+  // person, so they get the people icon (as in the status strip), not initials like "OB".
+  const name = $derived(personName(entry.actor));
+  const anonymous = $derived(kind === 'external' && !name);
+  // Whose version stays: "Keep Sam’s", or "Keep theirs".
+  const whose = $derived(name ? `${name}’s` : null);
 
   async function keepTheirs() {
     busy = true;
@@ -63,9 +56,9 @@
       const r = await undoGroup(
         entry.groupId,
         stale
-          ? partner
-            ? `${partner}’s old copy`
-            : 'the old copy from your partner’s Eagle'
+          ? name
+            ? `${name}’s old copy`
+            : 'the old copy'
           : chainRoot(entry, history.entries).root.label,
         redo ? 'Redid' : 'Undid',
       );
@@ -136,7 +129,7 @@
   .hev.undone {
     opacity: 0.55;
   }
-  /* Waiting for you to decide: the partner's Eagle may have written an old copy over your change. */
+  /* Waiting for you to decide: the other person may have written an old copy over your change. */
   .hev.stale {
     margin: 0 -8px;
     padding: 10px 8px;

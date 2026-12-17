@@ -222,15 +222,20 @@ export async function readSmallJson<T>(
 // ───────────────────────── finding the files inside an item folder ─────────────────────────
 
 /**
- * Dropbox's marker on a conflicted copy: "x (Sam's conflicted copy 2026-05-25).json",
- * "x (conflicted copy 2026-05-25 (2)).json", "x (conflicted copy 2026-05-25) (2).json", and the
- * case-only clash "x (Case Conflict).jpg" / "x (Case Conflict 1).jpg". The one pattern used everywhere.
+ * A sync service's marker on a conflicted copy. The one pattern used everywhere.
+ * - Dropbox (and Nextcloud): "x (Sam's conflicted copy 2026-05-25).json",
+ *   "x (conflicted copy 2026-05-25 (2)).json", "x (conflicted copy 2026-05-25) (2).json", and the
+ *   case-only clash "x (Case Conflict).jpg" / "x (Case Conflict 1).jpg".
+ * - Syncthing: "x.sync-conflict-20260525-101010-ABCDEFG.json" (the last part names the device).
+ * - Older ownCloud clients: "x_conflict-20260525-101010.json".
+ * Not OneDrive ("x-PC.jpg"), iCloud ("x 2.jpg") or Google Drive ("x (1).jpg"): those look too
+ * much like names people give files themselves.
  */
 const CONFLICT_MARKER =
-  /\s?\((?:[^()]*?conflicted copy[^()]*?(?: \(\d+\))?|case conflict(?: \d+)?)\)(?: \(\d+\))?/i;
+  /\s?\((?:[^()]*?conflicted copy[^()]*?(?: \(\d+\))?|case conflict(?: \d+)?)\)(?: \(\d+\))?|\.sync-conflict-\d{8}-\d{6}-[A-Z0-9]{7}(?=\.[^.]*$|$)|_conflict-\d{8}-\d{6}(?=\.[^.]*$|$)/i;
 const SKIP_NAMES = new Set(['metadata.json', '.ds_store', 'desktop.ini', 'thumbs.db']);
 
-/** If `fileName` is a Dropbox conflicted copy, the name it is a copy of; otherwise null. */
+/** If `fileName` is a sync service's conflicted copy, the name it is a copy of; otherwise null. */
 export function conflictedCopyBase(fileName: string): string | null {
   const m = CONFLICT_MARKER.exec(fileName);
   return m ? fileName.slice(0, m.index) + fileName.slice(m.index + m[0].length) : null;

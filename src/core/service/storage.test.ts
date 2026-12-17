@@ -61,10 +61,10 @@ describe('the pass after an open, by where the library lives', () => {
     writeFileSync(join(root, 'mtime.json'), '{"X":1}'); // an Eagle wrote
     expect((await verifyPlan(s, {})).statPass).toBe(true);
 
-    // A reload the user asked for always does everything.
+    // A reload the user asked for always re-reads everything (copies are looked for when shared).
     expect(await verifyPlan(s, { pauseMs: 0 })).toMatchObject({
       statPass: true,
-      conflictScan: true,
+      conflictScan: false,
     });
   });
 });

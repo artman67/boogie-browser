@@ -143,7 +143,7 @@ describe('triage', () => {
     const items = await ctx.call('getItems', all.ids);
     const byName = (n) => items.find((i) => i.name === n).id;
     const [red, green] = [byName('red'), byName('green')];
-    await ctx.call('updateItems', [red, green], { annotation: 'Student of: Sam' });
+    await ctx.call('updateItems', [red, green], { annotation: 'Client: Sam' });
     await start();
     for (let i = 0; i < 7 && (await current()) !== red; i++) await press('ArrowRight');
     assert.equal(await current(), red);

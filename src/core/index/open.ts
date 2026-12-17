@@ -12,7 +12,7 @@ import { registerFunctions, SEARCH_SQL } from './statements';
 /**
  * The version is written in schema.sql's header comment: "schema_version ('6')". Bumping it there
  * rebuilds every index, and a rebuild is a first scan: whatever changed in a library while Boogie
- * was closed (a partner's edits, an old copy written over ours) is then taken in without a History
+ * was closed (someone else's edits, an old copy written over ours) is then taken in without a History
  * entry, that one time (and an 85k-item library takes ~14 minutes over USB). So an older version with an entry
  * in MIGRATIONS is upgraded in place instead.
  */

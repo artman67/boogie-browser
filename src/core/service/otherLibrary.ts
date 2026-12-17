@@ -1,6 +1,6 @@
 // Another library than the open one, read or added to in the background ("Add to other library",
 // the duplicate finder's other libraries). Syncing its index takes in whatever changed there
-// while it was closed (the partner's edits, an old copy their Eagle wrote back), so the index
+// while it was closed (someone else's edits, an old copy written back), so the index
 // would match the files and opening the library later would log nothing. Those outside changes go
 // in that library's History here instead, the way opening it would have logged them.
 import type { EagleRootRecord, LibraryRef } from '../../shared/types';

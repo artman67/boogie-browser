@@ -1,14 +1,17 @@
 // DropboxStatus: asks the Dropbox command line client what the daemon is doing, so the status
-// strip can say "Syncing 12 files" or "Dropbox is offline". Read-only: `status` never changes anything.
+// strip can say "Syncing 12 files" or "Dropbox is offline". Only for a library inside one of the
+// folders Dropbox itself reports. Read-only: `status` never changes anything.
 import { spawn } from 'node:child_process';
-import { access, constants, open } from 'node:fs/promises';
+import { access, constants, open, readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import type { DropboxStatus } from '../contracts';
 
-type State = Awaited<ReturnType<DropboxStatus['check']>>;
+type State = NonNullable<Awaited<ReturnType<DropboxStatus['check']>>>;
 
 interface DropboxStatusOptions {
+  /** Where ~/.dropbox/info.json is looked for. Tests point it at a made-up home. */
+  home?: string;
   /** Folders to look for the client in. Default: $PATH plus the usual places a desktop launch may lack. */
   binDirs?: string[];
   timeoutMs?: number; // default 2000
@@ -17,6 +20,20 @@ interface DropboxStatusOptions {
 }
 
 const UNAVAILABLE: State = { state: 'unknown', detail: 'Dropbox status unavailable' };
+
+/** Dropbox writes where its folders are (personal and team) to ~/.dropbox/info.json. */
+export async function dropboxFolders(home: string): Promise<string[]> {
+  try {
+    const info = JSON.parse(await readFile(join(home, '.dropbox/info.json'), 'utf8'));
+    return Object.values(info as Record<string, { path?: unknown } | null>)
+      .map((account) => account?.path)
+      .filter((p): p is string => typeof p === 'string' && p.startsWith('/'));
+  } catch {
+    return [];
+  }
+}
+
+const real = (p: string) => realpath(p).catch(() => p);
 
 async function isExecutable(file: string): Promise<boolean> {
   try {
@@ -144,17 +161,33 @@ export function createDropboxStatus(opts: DropboxStatusOptions = {}): DropboxSta
       '/usr/bin',
     ];
 
-  let cached: { at: number; value: Promise<State> } | null = null;
+  let cached: { at: number; value: Promise<State | null> } | null = null;
+  let folders: { at: number; value: Promise<string[]> } | null = null;
 
-  async function look(): Promise<State> {
+  /** Dropbox's folders as real paths, read at most once per `ttlMs`. */
+  function roots(): Promise<string[]> {
+    if (folders && now() - folders.at < ttlMs) return folders.value;
+    const value = dropboxFolders(opts.home ?? homedir()).then((d) => Promise.all(d.map(real)));
+    folders = { at: now(), value };
+    return value;
+  }
+
+  async function inDropbox(libraryPath: string): Promise<boolean> {
+    const [path, dirs] = await Promise.all([real(libraryPath), roots()]);
+    return dirs.some((d) => path === d || path.startsWith(d.endsWith('/') ? d : d + '/'));
+  }
+
+  /** null without a client; a client that fails or hangs is "unavailable". */
+  async function look(): Promise<State | null> {
     const client = await findClient(dirs());
-    if (!client) return UNAVAILABLE;
+    if (!client) return null;
     const out = await runClient(client, ['status'], timeoutMs);
     return out === null ? UNAVAILABLE : parseDropboxStatus(out);
   }
 
   return {
-    check() {
+    async check(libraryPath) {
+      if (!(await inDropbox(libraryPath).catch(() => false))) return null;
       if (cached && now() - cached.at < ttlMs) return cached.value;
       const value = look().catch(() => UNAVAILABLE);
       cached = { at: now(), value };

@@ -1,6 +1,6 @@
 // Undo / redo and the History tab in the real app, checked on disk: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
 // for item edits, folder changes, tag renames, imports and reorders; the History tab's entries,
-// "Undo" and "Show them"; a change made by someone else (the partner's Eagle, simulated by writing the
+// "Undo" and "Show them"; a change made by Sam (shared, "They use Eagle", simulated by writing the
 // files the way Eagle does) showing up in History and the status strip, including one that may
 // have put an old copy over your change ("Keep Sam's" / "Put my change back"); and the strip.
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ import {
   until,
   withShots,
 } from './lib/harness.mjs';
-import { nav, shownCount, tile, waitCount, waitToast } from './lib/ui.mjs';
+import { menu, nav, shownCount, tile, waitCount, waitToast } from './lib/ui.mjs';
 
 describe('undo, redo, history, status strip', () => {
   let ctx;
@@ -40,6 +40,11 @@ describe('undo, redo, history, status strip', () => {
       sharedWith: 'Sam',
       theyUseEagle: true,
     });
+    // Set over IPC, so the window hasn't read the list again; the Libraries dialog does that.
+    await ctx.win.locator('button.lib').click();
+    await menu(ctx.win, 'Manage libraries');
+    await ctx.win.locator('.dg-badge', { hasText: 'Shared with Sam' }).waitFor();
+    await ctx.win.keyboard.press('Escape');
     ids = await importFiles(ctx, [f('red.png'), f('blue.png')]);
     await waitCount(ctx.win, 5);
   });
@@ -142,7 +147,7 @@ describe('undo, redo, history, status strip', () => {
     await until(async () => (await same.innerText()).includes('Undone'), '"Undone" mark');
   });
 
-  it("a change from the partner's Eagle shows up in History and the status strip, and can be undone", async () => {
+  it("a change from Sam's Eagle shows up in History and the status strip, and can be undone", async () => {
     const { win } = ctx;
     // Eagle's way: rewrite the item's metadata.json with a higher lastModified, then mtime.json.
     // Boogie's own stamps end in a fixed millisecond; + 5001 keeps this one from looking like a
@@ -175,10 +180,10 @@ describe('undo, redo, history, status strip', () => {
     );
   });
 
-  it("a change the partner's Eagle may have written an old copy over: Keep Sam's, or put mine back", async () => {
+  it("a change Sam's Eagle may have written an old copy over: Keep Sam's, or put mine back", async () => {
     const { win } = ctx;
     await win.locator('.strip .btn', { hasText: 'History' }).click();
-    // The partner's Eagle still shows the old copy of an item (a cached start), and rates it: its save
+    // Sam's Eagle still shows the old copy of an item (a cached start), and rates it: its save
     // writes that old copy over a tag of yours. Eagle stamps with its own clock (+ 7001: never one
     // above a value Boogie knows, and not Boogie's millisecond mark).
     const oldCopy = async (id, tag, star) => {
@@ -199,6 +204,7 @@ describe('undo, redo, history, status strip', () => {
     const kept = await oldCopy(ids[0], 'alex keeps?', 2);
     const notice = win.locator('.strip .grp.old');
     await notice.waitFor({ timeout: 5_000 });
+    assert.match(await notice.innerText(), /may have been overwritten by Sam/);
     await kept.getByRole('button', { name: 'Keep Sam’s' }).click();
     const resolved = win.locator('.insp .hev', { hasText: 'Kept Sam’s version' }).first();
     await resolved.waitFor();
@@ -214,7 +220,7 @@ describe('undo, redo, history, status strip', () => {
     await until(async () => (await notice.count()) === 0, 'no notice left');
   });
 
-  it('an item the partner adds (a new .info folder + mtime.json, as Dropbox delivers it) appears with the new dot', async () => {
+  it('an item Sam adds (a new .info folder + mtime.json, as Dropbox delivers it) appears with the new dot', async () => {
     const { win } = ctx;
     await nav(win, 'All');
     const n0 = (await ctx.call('getCounts')).all;
@@ -256,7 +262,7 @@ describe('undo, redo, history, status strip', () => {
     assert.match(await win.locator('.strip .grp.ext').innerText(), /Sam/);
   });
 
-  it('status strip: no Dropbox state for a private library, conflicted copies, ports tooltip', async () => {
+  it('status strip: no Dropbox state outside Dropbox, conflicted copies, ports tooltip', async () => {
     const { win } = ctx;
     // A Dropbox conflicted copy of the root file.
     writeFileSync(
@@ -270,7 +276,7 @@ describe('undo, redo, history, status strip', () => {
     const dlg = win.locator('.dg-panel');
     assert.match(await dlg.innerText(), /conflicted copy/i);
     await win.keyboard.press('Escape');
-    // Dropbox's state shows only for a library marked shared; this private copy isn't.
+    // Dropbox's state shows only for a shared library inside a Dropbox folder; this one isn't in one.
     assert.equal(await win.locator('.strip .grp.sync').count(), 0);
     const tip = await win.locator('#ports-tip').innerText();
     assert.ok(tip.length > 0, 'the ports tooltip is empty');

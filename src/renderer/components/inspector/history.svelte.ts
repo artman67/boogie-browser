@@ -18,7 +18,7 @@ class HistoryModel {
   /** Entries whose effect is reversed right now (undone, and not brought back by a redo). */
   reversed = $derived(reversedIds(this.entries));
 
-  /** Set by the status strip's "Review": the History tab brings the changes the partner's Eagle
+  /** Set by the status strip's "Review": the History tab brings the changes the other person
    *  may have overwritten into view, then clears it. */
   revealStale = $state(0);
 

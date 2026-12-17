@@ -7,7 +7,7 @@
 
   const days = $derived(groupByDay(history.entries, history.now));
 
-  // "Review" in the status strip: scroll to the newest change the partner's Eagle may have
+  // "Review" in the status strip: scroll to the newest change the other person may have
   // overwritten (those rows are tinted, so the rest are easy to spot below it).
   let listEl = $state<HTMLDivElement | null>(null);
   $effect(() => {
@@ -25,7 +25,7 @@
   <div class="note empty">
     {#if history.error}Could not load history: {history.error}
     {:else if history.loading}Loading history&hellip;
-    {:else}No changes yet. Edits made by you, an agent or a partner will show up here.{/if}
+    {:else}No changes yet. Edits made by you, an agent or someone else will show up here.{/if}
   </div>
 {:else}
   <div bind:this={listEl}>

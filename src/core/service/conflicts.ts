@@ -1,4 +1,5 @@
-// Dropbox conflicted copies get merged, not just listed.
+// Conflicted copies (a sync service's) get merged, not just listed. Only in a shared library:
+// anywhere else none of this runs and the status lists none.
 //
 // When the watcher or the verify pass finds a copy in a library that may be edited, and both the
 // copy and its live file have settled (Dropbox says "up to date", or can't say):
@@ -98,6 +99,7 @@ function stateOf(s: Session): State {
 
 /** The ConflictFiles for the status: the library's copies, each with its questions when it has some. */
 export function conflictFiles(s: Session): ConflictFile[] {
+  if (!s.sharing) return [];
   const all = [...s.conflicts, ...[...s.itemConflicts.values()].flat()];
   const q = states.get(s)?.questions;
   if (!q?.size) return all;
@@ -189,7 +191,7 @@ function parseCopyPath(relPath: string): CopyPath {
   throw new Error(NOT_A_COPY);
 }
 
-/** "Sam's conflicted copy", from Dropbox's file name; "the conflicted copy" when it names nobody. */
+/** "Sam's conflicted copy" when the name says whose (Dropbox's do); else "the conflicted copy". */
 function whoseCopy(relPath: string): string {
   const who = /\(([^()]+?)'s conflicted copy/i.exec(relPath)?.[1]?.trim();
   return who ? `${who}'s conflicted copy` : 'the conflicted copy';
@@ -495,6 +497,7 @@ function setQuestions(st: State, path: string, asks: Row[]): boolean {
  * call from anywhere, any number of times: calls that overlap are folded into one more pass.
  */
 export function runConflictPass(s: Session, opts: { retry?: boolean } = {}): Promise<void> {
+  if (!s.sharing) return Promise.resolve();
   const st = stateOf(s);
   if (!opts.retry) {
     // A fresh look starts the retry backoff over.

@@ -18,7 +18,7 @@ describe('tags.json', () => {
     const { lib, journal } = await openLib(path);
     const doc = await lib.readTagsFile();
     expect(doc?.value.starredTags).toEqual([]);
-    // The partner's Eagle (or anyone) wrote it after we read it.
+    // Something outside Boogie wrote it after we read it.
     await writeText(
       join(path, 'tags.json'),
       JSON.stringify({ historyTags: ['Hands'], starredTags: ['Sam'], extra: 1 }),

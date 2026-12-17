@@ -71,7 +71,7 @@ Terminal=false
 Categories=Graphics;
 MimeType=x-scheme-handler/eagle;
 StartupNotify=true
-# The window class Electron reports (src/app/main.ts pins it): what Hyprland window rules match.
+# The window class Electron reports (src/app/main.ts pins it): what window manager rules match.
 StartupWMClass=boogie-browser
 `;
 mkdirSync(applications, { recursive: true });

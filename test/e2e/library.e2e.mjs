@@ -1,5 +1,6 @@
 // Library management in the real app: the startup picker, open, switch, recent order, create,
-// "Open other library…", remove from list, and what a restart brings back.
+// "Open other library…", remove from list, the "Shared library" switch, and what a restart brings
+// back.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -127,6 +128,37 @@ describe('library management', () => {
     assert.ok(existsSync(join(libA, 'metadata.json')), 'removing from the list touched the files');
     const saved = JSON.parse(readFileSync(join(ctx.home, 'config/libraries.json'), 'utf8'));
     assert.ok(!saved.some((k) => k.path === realpathSync(libA)));
+  });
+
+  it('marks a library shared with Sam who uses Eagle, then turns sharing off', async () => {
+    const { win } = ctx;
+    await win.locator('button.lib').click();
+    await menu(win, 'Manage libraries');
+    const dlg = win.locator('.dg-panel');
+    const row = dlg.locator('li.item', { hasText: 'lib-b' });
+    const sw = row.getByRole('switch');
+    const saved = () =>
+      JSON.parse(readFileSync(join(ctx.home, 'config/libraries.json'), 'utf8')).find(
+        (k) => k.path === realpathSync(libB),
+      );
+    assert.equal(await sw.getAttribute('aria-checked'), 'false');
+    await sw.click();
+    const name = row.getByLabel('Shared with');
+    await name.fill('Sam');
+    await name.press('Enter');
+    await row.getByLabel(/They use Eagle/).check();
+    await until(() => saved().theyUseEagle === true, 'the tick to be saved');
+    assert.deepEqual(
+      (({ shared, sharedWith, theyUseEagle }) => ({ shared, sharedWith, theyUseEagle }))(saved()),
+      { shared: true, sharedWith: 'Sam', theyUseEagle: true },
+    );
+    assert.equal(await row.locator('.dg-badge', { hasText: 'Shared with Sam' }).count(), 1);
+    await sw.click();
+    await until(() => saved().shared === false, 'sharing off to be saved');
+    assert.equal(await sw.getAttribute('aria-checked'), 'false');
+    assert.equal(await row.locator('.dg-badge', { hasText: 'Shared' }).count(), 0);
+    assert.equal(await row.getByLabel('Shared with').count(), 0, 'the panel stayed open');
+    await win.keyboard.press('Escape');
   });
 
   it('reopens the last library after a restart', async () => {

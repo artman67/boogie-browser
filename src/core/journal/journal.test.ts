@@ -117,7 +117,7 @@ describe('undo of item changes', () => {
     const entry = lib.act('Tagged 1 item', (g) => lib.edit(g, 'A', (r) => r.tags.push('ours')), [
       'A',
     ]);
-    // The partner adds a tag afterwards, outside the journal.
+    // Someone else adds a tag afterwards, outside the journal.
     const cur = lib.item('A')!;
     cur.tags.push('by-sam');
     lib.put('A', cur);
@@ -360,7 +360,7 @@ describe('external changes', () => {
   });
 });
 
-describe("a partner's Eagle writing an old copy back (stale overwrite)", () => {
+describe("the other person's Eagle writing an old copy back (stale overwrite)", () => {
   const SAM = { kind: 'external', name: 'Sam' } as const;
 
   it('pending items keep the copy from before the first pending change; new items are never pending', () => {
@@ -378,10 +378,10 @@ describe("a partner's Eagle writing an old copy back (stale overwrite)", () => {
     expect(journal.partnerPendingBase(LIB, 'A')).toBeUndefined();
   });
 
-  it("undo puts back only what the old copy reverted and keeps the partner's own new edits", async () => {
+  it("undo puts back only what the old copy reverted and keeps the other person's own new edits", async () => {
     lib.put('A', item('A', { tags: ['keep', 'drop-me'], star: 1, annotation: 'base note' }));
     const base = lib.files.get(lib.path('A'))!;
-    // Your change, which the partner's Eagle never showed: +mine, -drop-me, 4 stars, a note.
+    // Your change, which their Eagle never showed: +mine, -drop-me, 4 stars, a note.
     lib.act('Edit', (g) =>
       lib.edit(g, 'A', (r) => {
         r.tags = ['keep', 'mine'];
@@ -559,7 +559,7 @@ describe('undo of tags.json, saved-filters.json and thumbnails', () => {
     ]);
   });
 
-  it('undoing a filter edit after the partner edited it again reports it, never adds the old one beside theirs', async () => {
+  it('undoing a filter edit after someone else edited it again reports it, never adds the old one beside theirs', async () => {
     const A = { name: 'Refs', rule: { tags: ['ref'] } };
     const X = { name: 'Hands', rule: { tags: ['hand'] } };
     const X1 = { name: 'Hands', rule: { tags: ['hand', 'arm'] } }; // yours

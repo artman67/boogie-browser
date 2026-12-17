@@ -9,8 +9,8 @@
 
   const ref = $derived(library.state?.ref ?? null);
   const readOnly = $derived(!!library.state?.readOnly);
-  // Dropbox's state is only shown for a library that's shared over it.
-  const sync = $derived(library.current?.shared ? (library.status?.sync ?? null) : null);
+  // The core sends Dropbox's state only for a shared library in a Dropbox folder.
+  const sync = $derived(library.status?.sync?.state ? library.status.sync : null);
   const syncWord = $derived(
     sync?.state
       ? (

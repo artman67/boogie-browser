@@ -92,7 +92,7 @@ describe('undoRoot: folders', () => {
   });
 
   it('one group that deletes, moves and reorders (with a folder added since) restores the order', () => {
-    // What a debounced root write or two of the partner's edits between polls look like.
+    // What a debounced root write or two outside edits between polls look like.
     const b = root([
       folder('X', 'X'),
       folder('Y', 'Y'),

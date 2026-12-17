@@ -66,7 +66,7 @@ class ImporterImpl implements Importer {
     const extra = await this.target({ folderIds: opts.folderIds });
     const base = await this.target({ folderId: opts.folderId });
     // New folders go into the root BEFORE any item, so every item is newer than the root change
-    // and the partner's Eagle doesn't "repair" items back to unfiled.
+    // and an Eagle that has the library open doesn't "repair" items back to unfiled.
     await this.prepareFolders(plan.roots, opts, ctx);
 
     const total = plan.files.length;
@@ -334,7 +334,7 @@ class ImporterImpl implements Importer {
   /** Create every folder the batch needs in ONE root write, under the target folder. */
   private async prepareFolders(roots: Plan['roots'], opts: ImportOptions, ctx: ChangeContext) {
     if (!roots.length) return;
-    // Work from the fresh root the adapter hands us, so the partner's folder edits are kept.
+    // Work from the fresh root the adapter hands us, so folder edits made elsewhere are kept.
     const written = await this.deps.lib.updateRoot(
       (root) => ensureFolders(root, opts.folderId ?? null, roots) > 0,
       ctx,

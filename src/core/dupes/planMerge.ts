@@ -1,5 +1,5 @@
 // Pure merge planning: how one keeper absorbs its duplicates. The service applies the returned
-// mutate function to a FRESH read of the keeper (the partner may have edited it since the scan), so
+// mutate function to a FRESH read of the keeper (someone may have edited it since the scan), so
 // every union is computed against `rec`, and the plan is safe to apply twice.
 import type { EagleItemRecord, MergeOptions } from '../../shared/types';
 

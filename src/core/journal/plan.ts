@@ -124,7 +124,7 @@ async function planItem(
   const now = await current.readItem(id);
 
   if (c.before === null) {
-    // The group created this item (an import, or one the partner added): undo trashes it, never deletes.
+    // The group created this item (an import, or one added from outside): undo trashes it, never deletes.
     if (!now || now.value.isDeleted) return { conflicts: [] };
     return {
       item: {

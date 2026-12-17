@@ -59,7 +59,7 @@ beforeAll(() => {
       width: 800,
       height: 600,
       star: 5,
-      annotation: 'Student of Côté',
+      annotation: 'Côté view',
       size: 20000,
       mtime: 1_600_000_000_000,
     }),
@@ -274,11 +274,11 @@ describe('keyword search by word starts', () => {
     w = new Fixture();
     for (const r of [
       { name: 'Arm of Eve' },
-      { name: 'Little Girl in a Blue Armchair' },
-      { name: 'Jose De Charmoy' },
-      { name: 'Farmhouse in Provence' },
+      { name: 'Blue Armchair photo' },
+      { name: 'Corner Pharmacy' },
+      { name: 'Farmhouse at noon' },
       { name: '02 DraperyDrawingFromTheLibrary' },
-      { name: '8Sargent Ornament Drawing' },
+      { name: '8Hartley Ornament Drawing' },
       { name: 'Study', annotation: 'arm raised' }, // a hit in the note
     ])
       w.add(r);
@@ -286,23 +286,19 @@ describe('keyword search by word starts', () => {
   const names = (keywords: string) => run(w, all, { keywords });
 
   it('a term starts a word: words run together and digits split too', () => {
-    expect(sorted(names('arm').names)).toEqual([
-      'Arm of Eve',
-      'Little Girl in a Blue Armchair',
-      'Study',
-    ]);
+    expect(sorted(names('arm').names)).toEqual(['Arm of Eve', 'Blue Armchair photo', 'Study']);
     expect(sorted(names('drawing').names)).toEqual([
       '02 DraperyDrawingFromTheLibrary',
-      '8Sargent Ornament Drawing',
+      '8Hartley Ornament Drawing',
     ]);
-    expect(names('sargent').names).toEqual(['8Sargent Ornament Drawing']);
-    expect(names('ar').names).not.toContain('Jose De Charmoy'); // short terms too
-    expect(names('"armoy"').names).toEqual(['Jose De Charmoy']); // a quoted phrase matches anywhere
+    expect(names('hartley').names).toEqual(['8Hartley Ornament Drawing']);
+    expect(names('ar').names).not.toContain('Corner Pharmacy'); // short terms too
+    expect(names('"armac"').names).toEqual(['Corner Pharmacy']); // a quoted phrase matches anywhere
   });
 
   it('falls back to the inside of words, and says so, when no word starts with the term', () => {
     const r = names('harm');
-    expect(r.names).toEqual(['Jose De Charmoy']);
+    expect(r.names).toEqual(['Corner Pharmacy']);
     expect(r.res.partialKeywords).toBe(true);
     expect(names('arm').res.partialKeywords).toBeUndefined();
   });
@@ -311,7 +307,7 @@ describe('keyword search by word starts', () => {
     const r = names('arm');
     expect(r.res.bestMatch).toBe(true);
     // The whole word in a name, then the start of a word in a name, then the note.
-    expect(r.names).toEqual(['Arm of Eve', 'Little Girl in a Blue Armchair', 'Study']);
+    expect(r.names).toEqual(['Arm of Eve', 'Blue Armchair photo', 'Study']);
     const byName = run(w, all, { keywords: 'arm' }, { by: 'NAME', ascending: false });
     expect(byName.res.bestMatch).toBeUndefined();
     expect(byName.names[0]).toBe('Study');

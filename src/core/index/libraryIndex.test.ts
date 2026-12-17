@@ -297,7 +297,7 @@ describe('refresh, upsert and the unreadable list', () => {
       removed: [],
     });
 
-    // The partner edits b; c vanishes; d arrives. One refresh with the hint the watcher would send.
+    // Someone else edits b; c vanishes; d arrives. One refresh with the hint the watcher would send.
     lib.records.set('b', makeItem('b', { star: 3, lastModified: 1700000005000 }));
     lib.records.delete('c');
     lib.records.set('d', makeItem('d'));
@@ -364,7 +364,7 @@ describe('refresh, upsert and the unreadable list', () => {
   });
 
   it('keeps checking an item that mtime.json says is newer until its file arrives', async () => {
-    // Dropbox has no order: the partner's mtime.json can land before their item file. Until the file
+    // A sync service keeps no order: the other person's mtime.json can land before their item file. Until the file
     // catches up, this mtime.json is not "handled", or a restart would never look again.
     const lib = new MemoryLibrary();
     lib.records.set('a', makeItem('a', { lastModified: 1000 }));

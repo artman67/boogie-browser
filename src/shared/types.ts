@@ -640,7 +640,7 @@ export interface AppStatus {
     eagleApi: number | null; // 41595 when we own it
     extension: number | null; // 41593
     mcp: number | null;
-    reason: string | null; // e.g. "Eagle is using 41595"
+    reason: string | null; // e.g. "Another app is using port(s) 41595"
   };
   agents: AgentActivity[];
   lastExternal: HistoryEntry | null;

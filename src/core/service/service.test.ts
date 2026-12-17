@@ -405,25 +405,20 @@ describe('outside changes', () => {
     expect((await history())[0]).toBe('Changed outside Boogie: moved 1 item to trash');
   });
 
-  it('a full refresh catches an edit that never raised mtime.json, and lists conflicted copies and unreadable items', async () => {
+  // Conflicted copies are looked for only in a shared library: conflicts.test.ts.
+  it('a full refresh catches an edit that never raised mtime.json, and lists unreadable items', async () => {
     const s = await open();
-    const [a, b] = s.itemIds;
+    const [a] = s.itemIds;
     const rec = s.read(a);
     rec.annotation = 'edited by hand';
     writeFileSync(join(s.libPath, 'images', `${a}.info`, 'metadata.json'), JSON.stringify(rec));
-    writeFileSync(
-      join(s.libPath, 'images', `${b}.info`, "metadata (Sam's conflicted copy 2026-09-28).json"),
-      '{}',
-    );
     mkdirSync(join(s.libPath, 'images', 'MZZZZZZZZZZZZ.info'));
     writeFileSync(join(s.libPath, 'images', 'MZZZZZZZZZZZZ.info', 'metadata.json'), '\0\0\0\0');
 
     await s.host.api.refresh({ full: true });
     expect((await s.host.api.getItem(a))?.annotation).toBe('edited by hand');
     expect((await history())[0]).toBe('Changed outside Boogie: edited 1 item');
-    const status = await s.host.api.getStatus();
-    expect(status.sync.conflicts).toEqual([expect.objectContaining({ itemId: b, kind: 'item' })]);
-    expect(status.unreadableItems).toBe(1);
+    expect((await s.host.api.getStatus()).unreadableItems).toBe(1);
   });
 
   it('an interrupted first scan is finished on the next open without being logged as outside changes', async () => {

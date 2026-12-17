@@ -1,5 +1,6 @@
 // App-wide commands on the library: folders, imports, the trash, reload, duplicates.
 import { tick } from 'svelte';
+import { deleteWarning, sharingOf } from '../../../shared/sharing';
 import { api } from '../api';
 import { commands, type Command } from '../commands.svelte';
 import { canEdit, fail, mutate } from '../edit';
@@ -35,14 +36,11 @@ export async function newFolder(): Promise<void> {
 export async function emptyTrash(): Promise<void> {
   const n = library.counts?.trash ?? 0;
   if (!n || !canEdit()) return;
-  // A running Eagle on another computer never notices items leaving.
-  const lib = library.current;
-  const partner = lib?.shared
-    ? `\n\n${lib.sharedWith ? `${lib.sharedWith}’s Eagle` : 'Your partner’s Eagle'} will keep showing them until it restarts.`
-    : '';
+  // In a shared library they leave for the other person too.
+  const shared = deleteWarning(sharingOf(library.current));
   const ok = await ui.confirm(
     'Empty the trash?',
-    `${plural(n, 'item')} leave the library. Boogie keeps a recoverable copy outside it, but they will not show up in Eagle anymore.${partner}`,
+    `${plural(n, 'item')} leave the library. Boogie keeps a recoverable copy outside it.${shared ? `\n\n${shared}` : ''}`,
     'Empty trash',
     true,
   );

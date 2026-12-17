@@ -40,7 +40,7 @@ export const SearchInput = z.strictObject({
     .string()
     .optional()
     .describe(
-      'Keywords over names, tags, notes, URLs and folder names. Each word matches the start of a word ("arm" finds "Armchair", not "Charmoy"); a "quoted phrase" matches anywhere. space = AND, -word excludes, OR, ( ). Results come best match first unless sort_by or ascending is given.',
+      'Keywords over names, tags, notes, URLs and folder names. Each word matches the start of a word ("arm" finds "Armchair", not "Pharmacy"); a "quoted phrase" matches anywhere. space = AND, -word excludes, OR, ( ). Results come best match first unless sort_by or ascending is given.',
     ),
   looks_like: z
     .string()

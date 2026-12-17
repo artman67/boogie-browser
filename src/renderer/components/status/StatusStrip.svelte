@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The 32 px strip along the bottom: sync state, what the partner did last, running jobs, agents,
-  // the History button and the ports tooltip. Reads library.status (kept fresh by on('status')).
+  // The 32 px strip along the bottom: sync state, the last change made outside Boogie, running
+  // jobs, agents, the History button and the ports tooltip. Reads library.status (kept fresh by
+  // on('status')).
   import { onMount } from 'svelte';
   import Bot from '@lucide/svelte/icons/bot';
   import Cloud from '@lucide/svelte/icons/cloud';
@@ -22,7 +23,8 @@
   import type { JobProgress } from '../../../shared/types';
   import { history } from '../inspector/history.svelte';
   import { jobs, jobText } from './jobs.svelte';
-  import { oldCopiesText, partnerText, portLines, syncText, externalText } from './strip';
+  import { OUTSIDE_BOOGIE, personName, sharingOf, whose } from '../../../shared/sharing';
+  import { oldCopiesText, protectionText, portLines, syncText, externalText } from './strip';
 
   const status = $derived(library.status);
   const sync = $derived(status?.sync ?? null);
@@ -32,11 +34,13 @@
   const agents = $derived(status?.agents ?? []);
   const running = $derived(jobs.running);
   const ports = $derived(portLines(status?.ports ?? null));
-  // Dropbox's state only means something for a library that's shared over it.
-  const shared = $derived(!!library.current?.shared);
-  const partnerName = $derived(library.current?.sharedWith?.trim() || null);
-  const partner = $derived(partnerText(status?.protection, partnerName));
-  const oldCopies = $derived(oldCopiesText(status?.protection, partnerName));
+  // The core sends a sync state only for a shared library in a Dropbox folder, and protection only
+  // with "They use Eagle"; the name is whoever the library is shared with, if given.
+  const syncState = $derived(sync?.state ?? null);
+  const name = $derived(sharingOf(library.current)?.with ?? null);
+  const protection = $derived(protectionText(status?.protection, name));
+  const oldCopies = $derived(oldCopiesText(status?.protection, name));
+  const extName = $derived(external ? personName(external.actor) : null);
 
   // "5 min ago" needs a clock, but not a poll of the app.
   let now = $state(Date.now());
@@ -80,25 +84,25 @@
 </script>
 
 <div class="strip">
-  {#if shared}
-    <span class="grp sync" class:warn={sync?.state === 'offline' || sync?.state === 'unknown'}>
-      {#if sync?.state === 'syncing'}
+  {#if sync && syncState}
+    <span class="grp sync" class:warn={syncState === 'offline' || syncState === 'unknown'}>
+      {#if syncState === 'syncing'}
         <RefreshCw size={14} class="spin" />
-      {:else if sync?.state === 'offline'}
+      {:else if syncState === 'offline'}
         <CloudOff size={14} />
-      {:else if sync?.state === 'idle'}
+      {:else if syncState === 'idle'}
         <Cloud size={14} class="okc" />
       {:else}
         <CloudAlert size={14} />
       {/if}
-      <span class="txt">{syncText(sync)}</span>
+      <span class="txt">{syncText({ state: syncState, detail: sync.detail })}</span>
     </span>
   {/if}
 
-  {#if partner}
-    <span class="grp partner" title="Seen through the library’s shared files">
+  {#if protection}
+    <span class="grp prot" title="Seen through the library’s shared files">
       <span class="dot" class:on={status?.protection?.active}></span><span class="txt"
-        >{partner}</span
+        >{protection}</span
       >
     </span>
   {/if}
@@ -116,7 +120,7 @@
   {#if oldCopies}
     <span
       class="grp old"
-      title={`Boogie can’t be sure it wasn’t ${partnerName ? `${partnerName}’s` : 'your partner’s'} own edit. Each one is in History: put your change back, or keep theirs.`}
+      title={`Boogie can’t be sure it wasn’t ${whose(name)} own edit. Each one is in History: put your change back, or keep theirs.`}
     >
       <RotateCcw size={13} class="rmc" /><span class="txt">{oldCopies}</span>
       <button class="link" onclick={reviewOldCopies}>Review</button>
@@ -137,13 +141,11 @@
   {#if external}
     <span class="vs"></span>
     <span class="grp ext">
-      <span class="av" title={partnerName ?? 'Your partner'}
-        >{#if partnerName}{partnerName.slice(0, 1).toUpperCase()}{:else}<Users
-            size={11}
-          />{/if}</span
+      <span class="av" title={extName ?? OUTSIDE_BOOGIE}
+        >{#if extName}{extName.slice(0, 1).toUpperCase()}{:else}<Users size={11} />{/if}</span
       >
       <span class="txt"
-        >{externalText(external, partnerName)}
+        >{externalText(external)}
         <span class="when">· {relativeTime(external.at, now)}</span></span
       >
       {#if external.itemIds.length}<button class="link" onclick={showExternal}>Show</button>{/if}
@@ -231,17 +233,17 @@
   .grp.sync {
     flex: none;
   }
-  .grp.partner {
+  .grp.prot {
     flex: 0 2 auto;
   }
-  .partner .dot {
+  .prot .dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
     flex: none;
     background: var(--fa);
   }
-  .partner .dot.on {
+  .prot .dot.on {
     background: var(--ok);
   }
   .when {

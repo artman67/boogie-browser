@@ -94,7 +94,7 @@ describe('importing files', () => {
     expect(Number(b.modificationTime)).toBe(Number(a.modificationTime) + 1);
     expect(Number(c.modificationTime)).toBe(Number(a.modificationTime) + 2);
     expect(env.index.getRecord(res.added[1])?.name).toBe('big');
-    // The partner's Eagle only notices new items through mtime.json, so the adapter must have raised them.
+    // Eagle only notices new items through mtime.json, so the adapter must have raised them.
     const mtimes = await env.mtimeIndex();
     for (const [id, r] of [
       [res.added[0], a],
