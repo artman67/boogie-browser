@@ -153,9 +153,18 @@ describe('library management', () => {
       { shared: true, sharedWith: 'Sam', theyUseEagle: true },
     );
     assert.equal(await row.locator('.dg-badge', { hasText: 'Shared with Sam' }).count(), 1);
+    // Opened again: the panel is folded into one line, and the keyboard is not in a field.
+    await win.keyboard.press('Escape');
+    await win.locator('button.lib').click();
+    await menu(win, 'Manage libraries');
+    assert.equal(await row.getByLabel('Shared with').count(), 0, 'the panel opened by itself');
+    assert.match(await row.locator('.what').innerText(), /Shared with Sam · They use Eagle/);
+    assert.equal(await win.evaluate(() => document.activeElement?.tagName), 'DIV');
+    await row.getByRole('button', { name: /Sharing details/ }).click();
+    assert.equal(await row.getByLabel('Shared with').count(), 1, 'Details did not open the panel');
     await sw.click();
     await until(() => saved().shared === false, 'sharing off to be saved');
-    assert.equal(await sw.getAttribute('aria-checked'), 'false');
+    await until(async () => (await sw.getAttribute('aria-checked')) === 'false', 'switch off');
     assert.equal(await row.locator('.dg-badge', { hasText: 'Shared' }).count(), 0);
     assert.equal(await row.getByLabel('Shared with').count(), 0, 'the panel stayed open');
     await win.keyboard.press('Escape');

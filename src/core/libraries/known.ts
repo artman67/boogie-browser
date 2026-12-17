@@ -70,23 +70,27 @@ export function createKnownStore(opts: KnownStoreOptions): KnownStore {
         // id/path/name come from the real path every time: caches are keyed by it.
         const entry = { ...make(e.path, e.source ?? 'user'), ...e, ...libraryRef(e.path) };
         // An older list: "shared" meant shared with someone using Eagle, named by partnerName.
-        if ('partnerName' in e || !('theyUseEagle' in e)) {
-          entry.sharedWith = e.sharedWith ?? e.partnerName ?? null;
-          entry.theyUseEagle = !!e.shared;
-          delete (entry as { partnerName?: unknown }).partnerName;
-          migrated = true;
+        if (!('theyUseEagle' in e)) entry.theyUseEagle = !!e.shared;
+        if ('partnerName' in e) {
+          entry.sharedWith = e.sharedWith || e.partnerName || null;
+          delete entry.partnerName;
         }
+        migrated ||= !('theyUseEagle' in e) || 'partnerName' in e;
         entries.push(entry);
       }
     }
-    if (migrated) await save();
     if (entries.length === 0) {
       for (const d of await discoverLibraries({ home, ...opts.discovery })) {
         const entry = make(d.path, d.source);
         if (!entries.some((x) => x.id === entry.id)) entries.push(entry);
       }
-      await save();
+      migrated = true;
     }
+    // An unwritable config folder must not fail the first call: the list works from memory.
+    if (migrated)
+      await save().catch((e: unknown) =>
+        console.error('[boogie] saving the library list failed', e),
+      );
     return entries;
   }
 

@@ -372,7 +372,7 @@ describe('re-sending never loses an outside write', () => {
     expect(resent).toBe(3);
     expect(s.read(a).lastModified).toBe(ours);
     expect((await s.host.api.getStatus()).writeProblem).toBe(
-      'Sam isn’t picking up 1 of your changes. Ask Sam to restart their app.',
+      'Sam’s Eagle isn’t picking up 1 of your changes. Ask Sam to restart Eagle.',
     );
   });
 

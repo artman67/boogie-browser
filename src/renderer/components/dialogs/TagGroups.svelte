@@ -96,7 +96,8 @@
   <div class="dg-note-box">
     <TriangleAlert size={14} />
     <span
-      >Tag groups don’t reach {who(m.with)} while they have the library open, and they may undo them.</span
+      >If {who(m.with)} has the library open, they won’t see tag group changes until they reopen it, and
+      their copy may undo them.</span
     >
   </div>
 {/if}

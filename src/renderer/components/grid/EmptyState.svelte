@@ -45,7 +45,9 @@
   {:else if locked}
     <Lock size={30} />
     <h3>Locked folder</h3>
-    <p>Boogie doesn’t unlock password-protected folders, so what’s inside stays hidden.</p>
+    <p>
+      This folder was locked with a password in another app. Unlock it there to see what’s inside.
+    </p>
   {:else if view.filtered}
     <SearchX size={30} />
     <h3>No matches</h3>

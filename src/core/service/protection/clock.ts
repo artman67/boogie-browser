@@ -9,7 +9,7 @@
 // estimate is trusted only once several samples arrived spread over a couple of minutes, and only
 // while their stamps span about as much time as the arrivals: a backlog squeezes an evening of
 // saves into a few minutes of downloading. Only the last day counts (clocks drift, and get fixed).
-import { whose } from '../../../shared/sharing';
+import { who, whose } from '../../../shared/sharing';
 
 export const CLOCK_RULES = {
   keepMs: 24 * 60 * 60_000,
@@ -69,6 +69,6 @@ export class TheirClock {
         : behind < 90 * 60_000
           ? `${Math.round(behind / 60_000)} minutes`
           : `${Math.round(behind / 3_600_000)} hours`;
-    return `${whose(name, true)} computer clock seems about ${amount} behind yours, so your edits may not reach them. Ask ${name ?? 'them'} to set their clock automatically.`;
+    return `${whose(name, true)} computer clock seems about ${amount} behind yours, so their Eagle may miss your edits. Ask ${who(name)} to set their clock automatically.`;
   }
 }

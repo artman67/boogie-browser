@@ -4,8 +4,8 @@ A Linux desktop app for browsing and organizing a library of pictures, videos an
 files. It opens Eagle-compatible libraries (version 4 `.library` folders) and edits them in
 place, so a library stays usable by Eagle.
 
-Built with Electron, Svelte 5 and TypeScript, with a SQLite index so large libraries (85,000 items
-and up) stay fast.
+Built with Electron, Svelte 5 and TypeScript, with a SQLite index so large libraries stay fast
+(tested with 85,000 items).
 
 This is an independent project. It is not made by or affiliated with the makers of Eagle.
 
@@ -27,7 +27,8 @@ This is an independent project. It is not made by or affiliated with the makers 
   background.
 - Folders, tags, tag groups, starred tags, trash, and import from files and the clipboard.
 - A duplicate finder (exact and visually similar), and a triage mode for sorting new items quickly.
-- Every change goes into a history kept outside the library, and any change can be undone.
+- Every change goes into a history kept outside the library for 90 days, and most changes can be
+  undone from there.
 - Optional sharing for a library that other people edit too (see below).
 - A local web API on ports 41595 and 41593, so Eagle's browser extension, and other tools written
   for its API, can save to the library.
@@ -49,11 +50,12 @@ people at the same time. Sharing is off by default. To switch it on, open Librar
 
 If the other person uses Eagle, also tick "They use Eagle". That adds checks so their app doesn't
 write an older copy over your edits, and if it may have, History lets you put your change back
-or keep theirs.
+or keep theirs. Boogie can't tell another computer running Boogie from one running Eagle, so tick
+it only when the other person really uses Eagle, and leave it off when everyone uses Boogie.
 
 ## Safety
 
-Libraries open for editing, and every change can be undone from History. To keep one untouched,
+Libraries open for editing, and most changes can be undone from History. To keep one untouched,
 tick "Read-only" in its menu under Libraries; AI agents and the web API can't change that. Boogie
 also opens a library read-only by itself when it can't safely write to it, for example when the
 system won't let it write to the folder; a banner says why. Keep a backup of any library you care

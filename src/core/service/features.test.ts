@@ -364,15 +364,6 @@ describe('thumbnails', () => {
 });
 
 describe('small things', () => {
-  it('emptying the trash of a shared library says the other person loses those items too', async () => {
-    const s = await open({ shared: true, sharedWith: 'Sam' });
-    await s.host.api.trashItems([s.itemIds[0]]);
-    const r = await s.host.api.emptyTrash();
-    expect(r.warning).toBe(
-      'Sam loses these items too once the library syncs. Undo brings them back.',
-    );
-  });
-
   it('only you pause agents; the status and the MCP see it', async () => {
     const s = await open();
     const { host } = s;

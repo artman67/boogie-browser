@@ -5,7 +5,7 @@
   import Cog from '@lucide/svelte/icons/cog';
   import UserIcon from '@lucide/svelte/icons/user';
   import Users from '@lucide/svelte/icons/users';
-  import { personName } from '../../../shared/sharing';
+  import { personName, whose as possessive } from '../../../shared/sharing';
   import type { HistoryEntry } from '../../../shared/types';
   import { api } from '../../lib/api';
   import { fail, readOnlyTip, undo as undoGroup } from '../../lib/edit';
@@ -35,7 +35,7 @@
   const name = $derived(personName(entry.actor));
   const anonymous = $derived(kind === 'external' && !name);
   // Whose version stays: "Keep Sam’s", or "Keep theirs".
-  const whose = $derived(name ? `${name}’s` : null);
+  const whose = $derived(name ? possessive(name) : null);
 
   async function keepTheirs() {
     busy = true;
@@ -55,11 +55,7 @@
       const redo = isRedo(entry, history.entries);
       const r = await undoGroup(
         entry.groupId,
-        stale
-          ? name
-            ? `${name}’s old copy`
-            : 'the old copy'
-          : chainRoot(entry, history.entries).root.label,
+        stale ? `${possessive(name)} old copy` : chainRoot(entry, history.entries).root.label,
         redo ? 'Redid' : 'Undid',
       );
       if (r?.reverted) await history.refreshTop();

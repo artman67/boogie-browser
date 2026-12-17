@@ -159,12 +159,14 @@ describe('discovery and the known list', () => {
   it('a list from an older build: a shared library keeps its name and gets the Eagle checks', async () => {
     const cfg = join(dir, 'cfg-old');
     mkdirSync(cfg, { recursive: true });
-    const [a, b] = ['Alpha', 'Bravo'].map((n) => join(dir, 'old', `${n}.library`));
+    const [a, b, c] = ['Alpha', 'Bravo', 'Charlie'].map((n) => join(dir, 'old', `${n}.library`));
     writeFileSync(
       join(cfg, 'libraries.json'),
       JSON.stringify([
         { path: a, source: 'user', shared: true, partnerName: 'Sam' },
         { path: b, source: 'user', shared: false },
+        // Already migrated with the tick off, then saved by an older build: stays off.
+        { path: c, source: 'user', shared: true, theyUseEagle: false, partnerName: 'Alex' },
       ]),
     );
     const known = createKnownStore({ configDir: cfg, discovery: { home: join(dir, 'none') } });
@@ -178,6 +180,7 @@ describe('discovery and the known list', () => {
       sharedWith: null,
       theyUseEagle: false,
     });
+    expect(await known.find(c)).toMatchObject({ sharedWith: 'Alex', theyUseEagle: false });
     expect(readFileSync(join(cfg, 'libraries.json'), 'utf8')).not.toContain('partnerName');
   });
 

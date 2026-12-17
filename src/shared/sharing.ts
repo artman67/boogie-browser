@@ -10,6 +10,7 @@ export interface Sharing {
   eagle: boolean;
 }
 
+/** The actor History shows for an outside change in a shared library with no name given. */
 export const SOMEONE_ELSE = 'Someone else';
 export const OUTSIDE_BOOGIE = 'Outside Boogie';
 
@@ -21,9 +22,9 @@ export function sharingOf(
   return { with: k.sharedWith?.trim() || null, eagle: !!k.theyUseEagle };
 }
 
-/** "Sam" / "someone else"; capital: "Someone else". */
+/** "Sam" / "the other person"; capital: "The other person". */
 export function who(name: string | null, capital = false): string {
-  return name ?? (capital ? SOMEONE_ELSE : 'someone else');
+  return name ?? (capital ? 'The other person' : 'the other person');
 }
 
 /** "Sam’s" / "the other person’s"; capital: "The other person’s". */

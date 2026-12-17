@@ -154,12 +154,28 @@ describe('smart folders, quick access, tags', () => {
       'tag in the group',
     );
     // Not shared: no warning about the other person's open copy.
-    assert.doesNotMatch(await dlg.innerText(), /don.t reach/);
+    assert.doesNotMatch(await dlg.innerText(), /won.t see tag group changes/);
     await win.keyboard.press('Escape');
     // The sidebar's tag list shows the group as a heading.
     const tags = win.locator('section[aria-label="All tags"]');
     await tags.locator('.sb-sec-toggle').click();
     await until(async () => (await tags.innerText()).includes('Finishes'), 'group heading');
     await waitToast(win, /./).catch(() => {});
+    // With "They use Eagle" on, the note is there.
+    await win.locator('button.lib').click();
+    await menu(win, 'Manage libraries');
+    const cur = dlg.locator('li.item.cur');
+    await cur.getByRole('switch').click();
+    await cur.getByLabel(/They use Eagle/).check();
+    await until(
+      async () => (await cur.locator('.what').innerText()).includes('They use Eagle'),
+      'the tick to be saved',
+    );
+    await win.keyboard.press('Escape');
+    await win.getByRole('button', { name: 'Manage tags' }).click();
+    await until(
+      async () => /won.t see tag group changes/.test(await dlg.innerText()),
+      'the tag group note',
+    );
   });
 });

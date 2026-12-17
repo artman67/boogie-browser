@@ -234,8 +234,13 @@ export class CoreService {
     if (!entry) return;
     const s = this.sessionById(entry.id);
     if (s && opts.readOnly !== undefined) await this.recheckOne(s);
-    if (s && !s.closed) applySharing(s, entry);
-    else if (wasEagle !== !!sharingOf(entry)?.eagle) {
+    if (s && !s.closed) {
+      const wasShared = s.sharing !== null;
+      applySharing(s, entry);
+      // Just shared: look in the item folders for conflicted copies now, as a full refresh would,
+      // or only the root's would show until then.
+      if (!wasShared && s.sharing) void startVerify(s);
+    } else if (wasEagle !== !!sharingOf(entry)?.eagle) {
       // Not open: the Eagle checks turned on or off, so clear the pending list now (as an open
       // library's applySharing would), or the next open would reuse it.
       const journal = this.deps.createJournal({ dir: join(this.paths.data, 'journal') });
@@ -259,7 +264,11 @@ export class CoreService {
       const ref = libraryRef(newPath);
       await this.needLibraryFolder(ref);
       if (ref.id !== old.id && this.sessionById(old.id))
-        throw new Error('Close the library first.');
+        throw new Error(
+          this.session?.ref.id === old.id
+            ? 'Close the library first.'
+            : 'An AI agent is using this library. Try again in a few minutes.',
+        );
       return { ...(await this.known.relocate(path, ref.path)), exists: true };
     });
   }

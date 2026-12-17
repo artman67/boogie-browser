@@ -348,6 +348,18 @@ describe('a conflicted copy of an item', () => {
     expect(dropbox.check).not.toHaveBeenCalled();
     expect(dropbox.fileStatus).not.toHaveBeenCalled();
   });
+
+  it('sharing the open library lists the copies already in item folders, with no reload', async () => {
+    const s = await open({ shared: false, sharedWith: null });
+    const [a] = s.itemIds;
+    await taggedAndRenamed(s, a);
+    await s.host.api.setLibraryOptions(s.libPath, { shared: true, sharedWith: 'Sam' });
+    const end = Date.now() + 10_000;
+    while (!(await conflictsOf(s)).some((c) => c.path === copyRel(a))) {
+      if (Date.now() > end) throw new Error('the copy was never listed');
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  });
 });
 
 describe('a conflicted copy of the root and of tags.json', () => {

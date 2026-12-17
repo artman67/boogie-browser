@@ -31,7 +31,7 @@
 //   that hasn't arrived.
 // - RE-CHECKS. Items we wrote are read again a few seconds later and after a minute, so a save of
 //   theirs that raced ours without raising mtime.json is seen.
-import { who } from '../../../shared/sharing';
+import { who, whose } from '../../../shared/sharing';
 import type { Actor, AppStatus, EagleItemRecord, HistoryEntry } from '../../../shared/types';
 import type { IndexDelta } from '../../contracts';
 import { ItemNotFoundError, isSkippableItemError } from '../../eagle';
@@ -143,7 +143,7 @@ export class EagleProtection {
     if (clock) return clock;
     if (!this.stuck.size) return null;
     const n = this.stuck.size;
-    return `${who(this.name, true)} isn’t picking up ${n === 1 ? '1 of your changes' : `${n} of your changes`}. Ask ${this.name ?? 'them'} to restart their app.`;
+    return `${whose(this.name, true)} Eagle isn’t picking up ${n === 1 ? '1 of your changes' : `${n} of your changes`}. Ask ${who(this.name)} to restart Eagle.`;
   }
 
   /**
@@ -380,7 +380,8 @@ export class EagleProtection {
   /** Runs in the session lock, like any write. */
   private async sendAll(batch: { id: string; urgent: Urgent | null }[]): Promise<void> {
     const s = this.s;
-    if (s.closed || s.readOnly || !batch.length) return;
+    // stopped: the tick went off while this batch waited for the lock.
+    if (this.stopped || s.closed || s.readOnly || !batch.length) return;
     // Read them again first, so an outside write waiting there is logged and judged, never
     // re-sent as ours. A running index sync re-reads them afterwards anyway.
     if (!s.syncPromise) await this.io.refreshAndLog(batch.map((b) => b.id));

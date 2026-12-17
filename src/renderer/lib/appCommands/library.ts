@@ -32,17 +32,27 @@ export async function newFolder(): Promise<void> {
   await commands.run('sidebar.newFolder');
 }
 
+/**
+ * The confirm before anything is deleted for good. In a shared library the items leave for the
+ * other person too, so it says so here, while the user can still say no (the core doesn't repeat it).
+ */
+export function confirmDeleteForever(
+  title: string,
+  body: string,
+  button: string,
+): Promise<boolean> {
+  const shared = deleteWarning(sharingOf(library.current));
+  return ui.confirm(title, shared ? `${body}\n\n${shared}` : body, button, true);
+}
+
 /** Empty the trash (the toolbar in Trash, the sidebar's Trash menu, the palette), after asking. */
 export async function emptyTrash(): Promise<void> {
   const n = library.counts?.trash ?? 0;
   if (!n || !canEdit()) return;
-  // In a shared library they leave for the other person too.
-  const shared = deleteWarning(sharingOf(library.current));
-  const ok = await ui.confirm(
+  const ok = await confirmDeleteForever(
     'Empty the trash?',
-    `${plural(n, 'item')} leave the library. Boogie keeps a recoverable copy outside it.${shared ? `\n\n${shared}` : ''}`,
+    `${plural(n, 'item')} leave the library. Boogie keeps a recoverable copy outside it.`,
     'Empty trash',
-    true,
   );
   if (ok) await mutate(() => api.emptyTrash(), `Emptied the trash (${plural(n, 'item')})`);
 }

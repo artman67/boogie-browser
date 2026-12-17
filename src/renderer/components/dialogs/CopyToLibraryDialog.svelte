@@ -92,7 +92,9 @@
           >
             <Library size={14} />
             <span class="nm">{k.name}</span>
-            {#if k.shared}<span class="dg-badge">{shareBadge(k.sharedWith)}</span>{/if}
+            {#if k.shared}<span class="dg-badge cut" title={shareBadge(k.sharedWith)}
+                >{shareBadge(k.sharedWith)}</span
+              >{/if}
           </button>
         {/each}
       </div>

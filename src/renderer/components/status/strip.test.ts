@@ -62,7 +62,7 @@ describe('they use Eagle', () => {
       'Sam has it open · 3 of your changes not picked up yet',
     );
     expect(protectionText(p(false, 1), null)).toBe(
-      'Someone else doesn’t have it open · 1 of your changes not picked up yet',
+      'The other person doesn’t have it open · 1 of your changes not picked up yet',
     );
     expect(protectionText(p(false, 0), 'Sam')).toBeNull();
     expect(protectionText(undefined, 'Sam')).toBeNull();
@@ -73,7 +73,7 @@ describe('they use Eagle', () => {
       '3 of your changes may have been overwritten by Sam',
     );
     expect(oldCopiesText({ ...p, oldCopies: 1 }, null)).toBe(
-      '1 of your changes may have been overwritten by someone else',
+      '1 of your changes may have been overwritten by the other person',
     );
     expect(oldCopiesText(p, 'Sam')).toBeNull();
   });

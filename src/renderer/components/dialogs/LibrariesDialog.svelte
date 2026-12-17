@@ -1,17 +1,19 @@
 <script lang="ts">
   // The library manager. Also the first thing you see when no library is open, and then it
   // can't be closed until one opens.
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Plus from '@lucide/svelte/icons/plus';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { api } from '../../lib/api';
   import { openContextMenu, type MenuItem } from '../../lib/contextMenu.svelte';
-  import { relativeTime } from '../../lib/format';
+  import { plural, relativeTime } from '../../lib/format';
   import { library } from '../../lib/stores/library.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
-  import { shareBadge } from '../../../shared/sharing';
+  import { shareBadge, who } from '../../../shared/sharing';
   import type { KnownLibrary } from '../../../shared/types';
   import { onEscape } from './escape';
   import { errorText } from '../../lib/edit';
@@ -112,16 +114,96 @@
     }
   }
 
+  type Opts = Parameters<typeof api.setLibraryOptions>[1];
+
   // Read-only and sharing are kept per library; the core applies them to the open one at once.
-  async function setOpt(k: KnownLibrary, opts: Parameters<typeof api.setLibraryOptions>[1]) {
+  // False when the save failed (the error shows under the row).
+  async function setOpt(k: KnownLibrary, opts: Opts): Promise<boolean> {
     errors = { ...errors, [k.path]: '' };
     try {
       await api.setLibraryOptions(k.path, opts);
       await refresh();
+      return true;
     } catch (e) {
       errors = { ...errors, [k.path]: errorText(e) };
+      return false;
     }
   }
+
+  // Sharing settings: one summary line per shared library, the panel only on request. Opens by
+  // itself when the user turns sharing on. Forgotten when the dialog closes.
+  let expanded = $state<Record<string, boolean>>({});
+
+  function summary(k: KnownLibrary): string {
+    const parts = [
+      k.sharedWith ? shareBadge(k.sharedWith) : '',
+      k.theyUseEagle ? 'They use Eagle' : '',
+    ];
+    return parts.filter(Boolean).join(' · ') || 'Other people edit it too';
+  }
+
+  async function toggleShared(k: KnownLibrary) {
+    if (k.shared && (await stopProtection(k, { shared: false }))) return;
+    if (!k.shared) expanded = { ...expanded, [k.path]: true };
+    await setOpt(k, { shared: !k.shared });
+  }
+
+  async function setEagle(el: HTMLInputElement, k: KnownLibrary) {
+    if (!el.checked && (await stopProtection(k, { theyUseEagle: false }))) {
+      el.checked = true; // until the user says yes
+      return;
+    }
+    if (!(await setOpt(k, { theyUseEagle: el.checked }))) el.checked = k.theyUseEagle;
+  }
+
+  async function setName(el: HTMLInputElement, k: KnownLibrary) {
+    if (!(await setOpt(k, { sharedWith: el.value }))) el.value = k.sharedWith ?? '';
+  }
+
+  // Turning protection off drops the list of the user's edits the other person's Eagle hasn't
+  // picked up yet. Ask first when there is such a list (only the open library has one).
+  let stopping = $state<{ k: KnownLibrary; opts: Opts; n: number } | null>(null);
+  let keepBtn = $state<HTMLButtonElement | null>(null);
+
+  async function stopProtection(k: KnownLibrary, opts: Opts): Promise<boolean> {
+    const n =
+      k.path === currentPath && k.theyUseEagle ? (library.status?.protection?.pending ?? 0) : 0;
+    if (n <= 0) return false;
+    stopping = { k, opts, n };
+    await tick();
+    keepBtn?.focus();
+    return true;
+  }
+
+  async function confirmStop() {
+    if (!stopping) return;
+    const { k, opts } = stopping;
+    stopping = null;
+    await setOpt(k, opts);
+  }
+
+  $effect(() => {
+    if (!stopping) return;
+    return onEscape(() => ((stopping = null), true));
+  });
+
+  // Escape in the name field puts the saved name back and keeps the dialog open; a second one
+  // (nothing left to undo) closes the dialog as usual.
+  let offNameEscape: (() => void) | null = null;
+  function nameFocus(el: HTMLInputElement, k: KnownLibrary) {
+    offNameEscape?.();
+    offNameEscape = onEscape(() => {
+      const saved = k.sharedWith ?? '';
+      if (el.value === saved) return false;
+      el.value = saved;
+      return true;
+    });
+  }
+  function nameBlur() {
+    offNameEscape?.();
+    offNameEscape = null;
+  }
+  onMount(() => () => offNameEscape?.());
 
   // The library moved: point this entry at its new folder. The index and History are kept per
   // folder, so the old History stays with the old one.
@@ -135,7 +217,14 @@
       if (!picked || picked === k.path) return;
       await api.relocateLibrary(k.path, picked);
       await refresh();
-      ui.toast('History from before the move stays with the old folder.', { kind: 'info' });
+      // The list of edits waiting for the other person's Eagle is kept per folder too.
+      const waiting =
+        k.shared && k.theyUseEagle
+          ? ` The list of your changes waiting for ${who(k.sharedWith ?? null)} starts over too.`
+          : '';
+      ui.toast(`History from before the move stays with the old folder.${waiting}`, {
+        kind: 'info',
+      });
     } catch (e) {
       errors = { ...errors, [k.path]: errorText(e) };
     }
@@ -185,6 +274,7 @@
   width={640}
   dismissable={!startup}
   backdropClose={!startup}
+  focusFirstField={false}
 >
   {#if topError}<p class="dg-err" style="margin:6px 0 8px">{topError}</p>{/if}
 
@@ -206,7 +296,9 @@
                   <b>{k.name}</b>
                   {#if cur}<span class="dg-badge blue">Open now</span>{/if}
                   {#if k.readOnly}<span class="dg-badge">Read-only</span>{/if}
-                  {#if k.shared}<span class="dg-badge">{shareBadge(k.sharedWith)}</span>{/if}
+                  {#if k.shared}<span class="dg-badge cut" title={shareBadge(k.sharedWith)}
+                      >{shareBadge(k.sharedWith)}</span
+                    >{/if}
                   {#if !k.exists}<span class="dg-badge warn">Missing</span>{/if}
                 </span>
                 <span class="sub">
@@ -231,27 +323,73 @@
             >
           </div>
           <div class="share">
-            <button
-              type="button"
-              class="tog"
-              role="switch"
-              aria-checked={k.shared}
-              aria-label="Shared library: {k.name}"
-              onclick={() => setOpt(k, { shared: !k.shared })}
-            >
-              <span class="switch" class:on={k.shared}></span><span class="lbl">Shared library</span
+            <div class="togline">
+              <button
+                type="button"
+                class="tog"
+                role="switch"
+                aria-checked={k.shared}
+                aria-label="Shared library: {k.name}"
+                aria-describedby="sh-{k.id}"
+                onclick={() => toggleShared(k)}
               >
-              {#if !k.shared}<span class="what">Other people edit it too</span>{/if}
-            </button>
-            {#if k.shared}
-              <div class="fields">
+                <span class="switch" class:on={k.shared}></span><span class="lbl"
+                  >Shared library</span
+                >
+              </button>
+              <span class="what" id="sh-{k.id}"
+                >{k.shared ? summary(k) : 'Other people edit it too'}</span
+              >
+              {#if k.shared}
+                <button
+                  type="button"
+                  class="more"
+                  class:open={expanded[k.path]}
+                  aria-expanded={!!expanded[k.path]}
+                  aria-controls="sp-{k.id}"
+                  aria-label="Sharing details for {k.name}"
+                  onclick={() => (expanded = { ...expanded, [k.path]: !expanded[k.path] })}
+                  >Details<ChevronDown size={13} /></button
+                >
+              {/if}
+            </div>
+            {#if stopping?.k.path === k.path}
+              <div class="dg-note-box stop" role="alertdialog" aria-labelledby="st-{k.id}">
+                <TriangleAlert size={14} />
+                <div>
+                  <span id="st-{k.id}"
+                    >{plural(stopping.n, 'change')} of yours {stopping.n === 1
+                      ? 'hasn’t'
+                      : 'haven’t'}
+                    reached {who(k.sharedWith ?? null)} yet. If you turn this off, Boogie stops making
+                    sure {stopping.n === 1 ? 'it arrives' : 'they arrive'}.</span
+                  >
+                  <div class="dg-row" style="margin-top:6px">
+                    <button class="dg-btn sm danger" type="button" onclick={confirmStop}
+                      >Turn off</button
+                    >
+                    <button
+                      class="dg-btn sm"
+                      type="button"
+                      bind:this={keepBtn}
+                      onclick={() => (stopping = null)}>Keep it on</button
+                    >
+                  </div>
+                </div>
+              </div>
+            {/if}
+            {#if k.shared && expanded[k.path]}
+              <div class="fields" id="sp-{k.id}">
                 <span class="flabel">Folder</span>
                 <div class="line">
                   <span class="box dg-mid" title={k.path}
                     ><span class="head">{sp.head}</span><span class="tail">{sp.tail}</span></span
                   >
-                  <button class="dg-btn sm" type="button" onclick={() => relocate(k)}
-                    >Choose…</button
+                  <button
+                    class="dg-btn sm"
+                    type="button"
+                    aria-label="Choose the folder of {k.name}"
+                    onclick={() => relocate(k)}>Choose…</button
                   >
                 </div>
                 <label class="flabel" for="sw-{k.id}">Shared with</label>
@@ -260,9 +398,13 @@
                     id="sw-{k.id}"
                     class="dg-input name"
                     autocomplete="off"
+                    maxlength="40"
+                    aria-label="Shared with: {k.name}"
                     value={k.sharedWith ?? ''}
+                    onfocus={(e) => nameFocus(e.currentTarget, k)}
+                    onblur={nameBlur}
                     onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                    onchange={(e) => setOpt(k, { sharedWith: e.currentTarget.value })}
+                    onchange={(e) => setName(e.currentTarget, k)}
                   /><span class="opt">optional</span>
                 </div>
                 <span></span>
@@ -270,7 +412,7 @@
                   <input
                     type="checkbox"
                     checked={k.theyUseEagle}
-                    onchange={(e) => setOpt(k, { theyUseEagle: e.currentTarget.checked })}
+                    onchange={(e) => setEagle(e.currentTarget, k)}
                   />
                   <span
                     >They use Eagle<span class="dg-sub">Extra checks so Eagle keeps your edits</span
@@ -443,29 +585,57 @@
   .rowerr {
     margin: 0 10px 8px 56px;
   }
-  /* "Shared library": a switch under the row, and its settings in an inset panel while on. */
+  /* "Shared library": a switch under the row with one line of what is set; the settings in an
+     inset panel on request. */
   .share {
     margin: 0 10px 8px 56px;
   }
-  .tog {
+  .togline {
     display: flex;
     align-items: center;
     gap: 8px;
-    max-width: 100%;
+    min-width: 0;
+    font-size: 12px;
+  }
+  .tog {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     padding: 2px 0;
     border-radius: 4px;
-    font-size: 12px;
-    color: var(--mu);
+    color: var(--tx);
     cursor: pointer;
   }
-  .tog .lbl {
-    color: var(--tx);
-  }
-  .tog .what {
+  .what {
+    min-width: 0;
     color: var(--fa);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .more {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    color: var(--mu);
+    cursor: pointer;
+  }
+  .more:hover {
+    color: var(--tx);
+    background: var(--hov);
+  }
+  .more :global(svg) {
+    transition: transform 120ms ease-out;
+  }
+  .more.open :global(svg) {
+    transform: rotate(180deg);
+  }
+  .stop {
+    margin-top: 8px;
   }
   .switch {
     flex: none;
@@ -538,7 +708,8 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .switch,
-    .switch::after {
+    .switch::after,
+    .more :global(svg) {
       transition: none;
     }
   }

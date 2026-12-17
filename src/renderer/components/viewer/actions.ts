@@ -2,6 +2,7 @@
 // so in a toast (with Undo where there is something to undo). An item that leaves the view (trash,
 // remove from this folder) also leaves the list the viewer steps through, and the next one shows.
 import { api, inElectron } from '../../lib/api';
+import { confirmDeleteForever } from '../../lib/appCommands/library';
 import { canEdit, editItems, fail, mutate } from '../../lib/edit';
 import { leaveFolders } from '../../lib/folders';
 import { items } from '../../lib/stores/items.svelte';
@@ -48,11 +49,10 @@ export async function trashOrDelete(id: string): Promise<void> {
 
 export async function deleteForever(id: string): Promise<void> {
   if (!canEdit()) return;
-  const ok = await ui.confirm(
+  const ok = await confirmDeleteForever(
     'Delete this item permanently?',
     'It leaves the library. Boogie keeps a recoverable copy outside it.',
     'Delete',
-    true,
   );
   if (!ok) return;
   const r = await mutate(() => api.deletePermanently([id]), 'Deleted 1 item');

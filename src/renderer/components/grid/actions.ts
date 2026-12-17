@@ -1,6 +1,7 @@
 // What the grid does to items, shared by the keyboard commands, the right-click menu and the
 // selection bar. The guards, confirms and toasts come from lib/edit; files in and out from lib/files.
 import { api } from '../../lib/api';
+import { confirmDeleteForever } from '../../lib/appCommands/library';
 import { canEdit, confirmBulk, editItems, fail, mutate } from '../../lib/edit';
 import { currentFolderId, openDefault, openReference } from '../../lib/files';
 import { leaveFolders } from '../../lib/folders';
@@ -64,11 +65,10 @@ export async function restore(ids: string[]): Promise<void> {
 
 export async function deleteForever(ids: string[]): Promise<void> {
   if (!ids.length || !canEdit()) return;
-  const ok = await ui.confirm(
+  const ok = await confirmDeleteForever(
     `Delete ${plural(ids.length, 'item')} permanently?`,
     'They leave the library. Boogie keeps a recoverable copy outside it.',
     'Delete',
-    true,
   );
   if (ok) await mutate(() => api.deletePermanently(ids), `Deleted ${plural(ids.length, 'item')}`);
 }

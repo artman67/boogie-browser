@@ -129,7 +129,6 @@ describe('createDropboxStatus', () => {
 });
 
 describe('fileStatus', () => {
-  const lib = '/sync/Dropbox/Shared.library';
   const a = `${lib}/metadata.json`;
   const b = `${lib}/images/X.info/metadata (Sam's conflicted copy 2026-09-28).json`;
   const c = `${lib}/images/Y.info/Y_thumbnail.png`;
@@ -153,17 +152,28 @@ describe('fileStatus', () => {
     const bin = fakeBin(
       'for p in "$@"; do [ "$p" = filestatus ] && continue; case "$p" in *copy*) echo "$p:   syncing";; *) echo "$p:   up to date";; esac; done',
     );
-    const dropbox = createDropboxStatus({ binDirs: [bin] });
+    const dropbox = status({ binDirs: [bin] });
     expect(await dropbox.fileStatus!([a, b])).toEqual({ [a]: 'upToDate', [b]: 'syncing' });
     expect(await dropbox.fileStatus!([])).toEqual({});
   });
 
+  it('is unknown outside a Dropbox folder, and never runs the tool there', async () => {
+    const counter = join(scratch, 'filestatus-calls');
+    writeFileSync(counter, '');
+    const bin = fakeBin(`echo x >> "${counter}"; echo "$2:   up to date"`);
+    const outside = join(scratch, 'Dropbox-old', 'Other.library', 'metadata.json');
+    expect(await status({ binDirs: [bin] }).fileStatus!([outside])).toEqual({
+      [outside]: 'unknown',
+    });
+    expect(readFileSync(counter, 'utf8')).toBe('');
+  });
+
   it('is unknown with no client, a failing client, and a hanging one (and does not wait for it)', async () => {
-    const none = createDropboxStatus({ binDirs: [join(scratch, 'empty')] });
+    const none = status({ binDirs: [join(scratch, 'empty')] });
     expect(await none.fileStatus!([a])).toEqual({ [a]: 'unknown' });
-    const failing = createDropboxStatus({ binDirs: [fakeBin('exit 3')] });
+    const failing = status({ binDirs: [fakeBin('exit 3')] });
     expect(await failing.fileStatus!([a])).toEqual({ [a]: 'unknown' });
-    const hang = createDropboxStatus({ binDirs: [fakeBin('sleep 31')], timeoutMs: 300 });
+    const hang = status({ binDirs: [fakeBin('sleep 31')], timeoutMs: 300 });
     const t0 = Date.now();
     expect(await hang.fileStatus!([a])).toEqual({ [a]: 'unknown' });
     expect(Date.now() - t0).toBeLessThan(1500);

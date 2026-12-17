@@ -2,7 +2,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { deleteWarning } from '../../shared/sharing';
 import type { Actor, EagleItemRecord, ItemPatch, MutationResult, Scope } from '../../shared/types';
 import { applyWrites, editItems, ensureWritable, runGroup, toResult, writeRoot } from './group';
 import { isItemId } from '../eagle/ids';
@@ -178,9 +177,9 @@ export async function deletePermanently(
         }
         await t.pause();
       }
+      // No warning here: only the interface deletes for good, and it warns in its confirm, where the
+      // user can still say no (deleteWarning).
       t.label = makeLabel(t.removed.size);
-      // In a shared library the other person loses them too, once the folders' removal syncs.
-      if (t.removed.size) t.warning = deleteWarning(s.sharing);
     },
   );
   return toResult(entry, t);

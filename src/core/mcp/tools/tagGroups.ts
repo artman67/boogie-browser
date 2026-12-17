@@ -9,8 +9,9 @@ import { plural, type Tool, TWO_STEP, uniq, writableLibrary } from '../kit';
 import { colorOrNone, library, planFields, planIdField, tagList } from '../schemas';
 import { fromMutation, runWrite } from '../write';
 
+// The exact words (with the other person's name) come from shared/sharing.ts in the result's warning.
 const SHARED_NOTE =
-  ' In a shared library, someone who has it open may not see this until they reopen it, and may undo it (the result says so when it applies).';
+  ' In a shared library the result may carry a warning: the other person may not see this until they reopen the library, and may undo it.';
 
 function findGroup(lib: LibraryState, ref: string): TagGroup {
   const want = ref.trim().toLowerCase();

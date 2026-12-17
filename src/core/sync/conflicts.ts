@@ -1,6 +1,7 @@
-// Dropbox "conflicted copy" detection. Eagle ignores these files (and Boogie must never index them
-// as items), but they mean two people changed the same file before Dropbox synced, so the user should
-// hear about them.
+// Finds sync services' conflict copies in a library (Dropbox's "conflicted copy", Syncthing's and
+// older ownCloud clients' names: see conflictedCopyBase), at the root and in item folders. Eagle
+// ignores these files (and Boogie must never index them as items), but they mean two people changed
+// the same file before it synced, so the user should hear about them.
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ConflictFile } from '../../shared/types';
@@ -27,7 +28,7 @@ async function listNames(dir: string): Promise<string[]> {
   try {
     return await readdir(dir);
   } catch {
-    return []; // missing folder, unmounted drive, or a folder Dropbox is mid-way through replacing
+    return []; // missing folder, unmounted drive, or a folder the sync service is mid-way through replacing
   }
 }
 

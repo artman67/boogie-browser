@@ -149,28 +149,28 @@ describe('filterFolders', () => {
       { node: { name: path[path.length - 1] }, path },
     ]);
   const lib = entries([
-    ['1', ['References', 'Unsorted', 'Alfons_Mucha']],
-    ['2', ['References', 'alphonse Mucha']],
-    ['3', ['References', 'alphonse Mucha', 'Mucha Posters_files']],
-    ['4', ['Mucha']],
+    ['1', ['References', 'Unsorted', 'Hanne_Brindle']],
+    ['2', ['References', 'hannah Brindle']],
+    ['3', ['References', 'hannah Brindle', 'Brindle Posters_files']],
+    ['4', ['Brindle']],
     ['5', ['Sketches']],
   ]);
   it('puts the exact name first, then shallower ones, any case', () => {
-    const { hits, total } = filterFolders(lib, ' MUCHA ');
+    const { hits, total } = filterFolders(lib, ' BRINDLE ');
     expect(total).toBe(4);
     // The exact name first, then the shallower folder, then the shorter name.
     expect(hits.map((h) => h.id)).toEqual(['4', '2', '1', '3']);
     expect(hits[1]).toMatchObject({ parents: ['References'] });
     expect(hits[2].segs).toEqual([
-      { text: 'Alfons_', hit: false },
-      { text: 'Mucha', hit: true },
+      { text: 'Hanne_', hit: false },
+      { text: 'Brindle', hit: true },
     ]);
     // Item counts break ties.
-    expect(filterFolders(lib, 'mucha', 50, (id) => (id === '3' ? 9 : 0)).hits[1].id).toBe('3');
+    expect(filterFolders(lib, 'brindle', 50, (id) => (id === '3' ? 9 : 0)).hits[1].id).toBe('3');
   });
   it('caps the list but counts every match', () => {
-    expect(filterFolders(lib, 'mucha', 2)).toMatchObject({ total: 4 });
-    expect(filterFolders(lib, 'mucha', 2).hits).toHaveLength(2);
+    expect(filterFolders(lib, 'brindle', 2)).toMatchObject({ total: 4 });
+    expect(filterFolders(lib, 'brindle', 2).hits).toHaveLength(2);
     expect(filterFolders(lib, '  ').total).toBe(0);
   });
 });

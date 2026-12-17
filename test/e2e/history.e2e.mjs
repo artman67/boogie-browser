@@ -226,7 +226,7 @@ describe('undo, redo, history, status strip', () => {
     const n0 = (await ctx.call('getCounts')).all;
     await waitCount(win, n0);
     // Build the new item the way Eagle writes one: its folder first, then mtime.json.
-    const id = 'MPARTNER00001';
+    const id = 'MSAMADDED0001';
     const dir = join(lib, 'images', `${id}.info`);
     mkdirSync(dir);
     copyFileSync(makeFixtures()('wide.png'), join(dir, 'from sam.png'));
@@ -264,17 +264,26 @@ describe('undo, redo, history, status strip', () => {
 
   it('status strip: no Dropbox state outside Dropbox, conflicted copies, ports tooltip', async () => {
     const { win } = ctx;
-    // A Dropbox conflicted copy of the root file.
+    // A Dropbox conflicted copy of the root file without a folder the library has. Taking a
+    // folder away is never automatic, so the copy waits for a decision instead of being tidied.
+    await ctx.call('createFolder', 'Kept here', null);
+    await until(() => rootMeta(lib).folders.some((x) => x.name === 'Kept here'), 'the folder');
+    const root = rootMeta(lib);
+    const copyName = "metadata (Sam Lee's conflicted copy 2026-09-29).json";
     writeFileSync(
-      join(lib, "metadata (Sam Lee's conflicted copy 2026-09-29).json"),
-      JSON.stringify(rootMeta(lib)),
+      join(lib, copyName),
+      JSON.stringify({ ...root, folders: root.folders.filter((x) => x.name !== 'Kept here') }),
     );
     await ctx.call('refresh', { full: true });
     const link = win.locator('.strip .link.amber');
     await until(async () => (await link.count()) > 0, 'the conflicted copies link', 15_000);
     await link.click();
     const dlg = win.locator('.dg-panel');
-    assert.match(await dlg.innerText(), /conflicted copy/i);
+    await until(
+      async () => /Kept here/.test(await dlg.innerText()),
+      'the question about the folder',
+    );
+    assert.ok(existsSync(join(lib, copyName)), 'the copy was tidied away');
     await win.keyboard.press('Escape');
     // Dropbox's state shows only for a shared library inside a Dropbox folder; this one isn't in one.
     assert.equal(await win.locator('.strip .grp.sync').count(), 0);

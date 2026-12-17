@@ -387,6 +387,16 @@
   white-space: nowrap;
   flex: none;
 }
+/* A badge with free text in it (a person's name): shrinks with an ellipsis instead of pushing out. */
+.dg-badge.cut {
+  display: block;
+  line-height: 18px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(100%, 240px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .dg-badge.warn {
   background: color-mix(in srgb, var(--warn) 15%, transparent);
   color: var(--warn);
@@ -508,9 +518,20 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* A cut path always shows an ellipsis, or it looks like a whole one: the head never squeezes to
+   nothing, and the tail is cut at its end only once the head can't give any more room. */
+.dg-mid .head:not(:empty) {
+  min-width: 2.5em;
+}
 .dg-mid .tail {
   flex: none;
+  max-width: 100%;
+  overflow: hidden;
   white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dg-mid .head:not(:empty) + .tail {
+  max-width: calc(100% - 2.5em);
 }
 .dg-swatches {
   display: flex;

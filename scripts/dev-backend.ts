@@ -101,7 +101,7 @@ export function devBackend(): Plugin {
       // Discovery looks only in this private home, never in your real one.
       const host: CoreHost = await createCoreHost({ discovery: { home } });
       g.__boogieDevHost = host;
-      host.setPorts({ reason: 'Web dev server: no Eagle API or MCP' });
+      host.setPorts({ reason: 'Web dev server: no extension API or MCP' });
       for (const lib of [mainCopy, ...otherCopies]) await host.api.addLibrary(lib);
       await host.api.openLibrary(mainCopy);
       console.log(

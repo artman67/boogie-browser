@@ -1,6 +1,6 @@
 // DropboxStatus: asks the Dropbox command line client what the daemon is doing, so the status
 // strip can say "Syncing 12 files" or "Dropbox is offline". Only for a library inside one of the
-// folders Dropbox itself reports. Read-only: `status` never changes anything.
+// folders Dropbox itself reports. Read-only: `status` and `filestatus` never change anything.
 import { spawn } from 'node:child_process';
 import { access, constants, open, readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -198,6 +198,8 @@ export function createDropboxStatus(opts: DropboxStatusOptions = {}): DropboxSta
       const unknown = () => Object.fromEntries(paths.map((p) => [p, 'unknown' as const]));
       if (!paths.length) return {};
       try {
+        // Same rule as check(): never run the tool for a library some other service syncs.
+        if (!(await Promise.all(paths.map(inDropbox))).every(Boolean)) return unknown();
         const client = await findClient(dirs());
         if (!client) return unknown();
         const out = await runClient(client, ['filestatus', ...paths], timeoutMs);
