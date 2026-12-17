@@ -114,9 +114,9 @@
   .tabs button {
     flex: 1;
     height: 28px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     color: var(--mu);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -128,7 +128,7 @@
     color: var(--tx);
   }
   .badge {
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     color: var(--fa);
   }
   .lock {
@@ -136,7 +136,7 @@
     align-items: center;
     gap: 6px;
     margin: 10px 0 0;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--warn);
   }
   .body {

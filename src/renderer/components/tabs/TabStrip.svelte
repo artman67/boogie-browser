@@ -6,6 +6,7 @@
   import { onMount } from 'svelte';
   import AppWindow from '@lucide/svelte/icons/app-window';
   import X from '@lucide/svelte/icons/x';
+  import { withShortcut } from '../../lib/keyLabel';
   import { tabItem, tabs } from '../../lib/stores/tabs.svelte';
   import { view } from '../../lib/stores/view.svelte';
   import { whereYouAre } from '../toolbar/where';
@@ -98,7 +99,7 @@
     class:on={!tabs.active}
     role="tab"
     aria-selected={!tabs.active}
-    title="The library (Ctrl+1)"
+    title={withShortcut('The library', 'tabs.library')}
     onclick={() => tabs.show(null)}
     oncontextmenu={libraryTabMenu}
   >
@@ -134,7 +135,7 @@
         type="button"
         class="x"
         aria-label="Close tab"
-        title="Close tab (Ctrl+W)"
+        title={tabs.active === tab.key ? withShortcut('Close tab', 'tabs.close') : 'Close tab'}
         onpointerdown={(e) => e.stopPropagation()}
         onclick={() => tabs.close(tab.key)}><X size={13} /></button
       >
@@ -159,7 +160,7 @@
     padding: 6px 8px 0;
     background: var(--strip);
     border-bottom: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     color: var(--mu);
     user-select: none;
     -webkit-app-region: drag;
@@ -212,7 +213,7 @@
   .ct {
     flex: none;
     color: var(--fa);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     font-variant-numeric: tabular-nums;
   }
   .x {
@@ -242,7 +243,7 @@
     background: var(--panel);
     border: 1px solid var(--panel-line);
     color: var(--tx);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     pointer-events: none;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
   }

@@ -1,10 +1,26 @@
 // What an outside change to the root metadata.json did, in a few words for History
 // ("added folder “Hands”", "renamed folder “A” to “B”", "deleted tag group “Poses”").
-import type { EagleRootRecord } from '../../shared/types';
+import type { LibraryRecord } from '../../shared/types';
 import { quoted } from './labels';
 
 /** Children are their own records; the rest are Eagle's runtime keys, which its first root save drops. */
 const IGNORED = new Set(['children', 'extendTags', 'pinyin', 'isExpand']);
+
+/**
+ * The value with keys sorted at every level (and IGNORED keys left out), so two records that
+ * differ only in key order compare equal: Eagle writes every folder back in its own key order.
+ */
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (!v || typeof v !== 'object') return v;
+  const o = v as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.keys(o)
+      .filter((k) => !IGNORED.has(k))
+      .sort()
+      .map((k) => [k, canonical(o[k])]),
+  );
+}
 
 interface Node {
   id: string;
@@ -17,7 +33,7 @@ function flatten(list: unknown, parent: string | null = null, out = new Map<stri
   if (!Array.isArray(list)) return out;
   for (const f of list as Record<string, unknown>[]) {
     if (!f || typeof f !== 'object' || typeof f.id !== 'string') continue;
-    const own = JSON.stringify(f, (k, v) => (IGNORED.has(k) ? undefined : v));
+    const own = JSON.stringify(canonical(f));
     out.set(f.id, { id: f.id, name: String(f.name ?? ''), parent, own });
     flatten(f.children, f.id, out);
   }
@@ -57,17 +73,20 @@ function describe(kind: string, before: Map<string, Node>, after: Map<string, No
 
 /** Empty when nothing a person would call a change happened (say only modificationTime moved). */
 export function rootChangeParts(
-  before: EagleRootRecord | null,
-  after: EagleRootRecord | null,
+  before: LibraryRecord | null,
+  after: LibraryRecord | null,
 ): string[] {
-  const b = (before ?? {}) as Partial<EagleRootRecord>;
-  const a = (after ?? {}) as Partial<EagleRootRecord>;
+  const b = (before ?? {}) as Partial<LibraryRecord>;
+  const a = (after ?? {}) as Partial<LibraryRecord>;
   const parts = [
     ...describe('folder', flatten(b.folders), flatten(a.folders)),
     ...describe('smart folder', flatten(b.smartFolders), flatten(a.smartFolders)),
     ...describe('tag group', flatten(b.tagsGroups), flatten(a.tagsGroups)),
   ];
-  if (JSON.stringify(b.quickAccess ?? []) !== JSON.stringify(a.quickAccess ?? []))
+  if (
+    JSON.stringify(canonical(b.quickAccess ?? [])) !==
+    JSON.stringify(canonical(a.quickAccess ?? []))
+  )
     parts.push('changed quick access');
   return parts;
 }

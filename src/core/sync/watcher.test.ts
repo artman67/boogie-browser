@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, utimesSync } from 'node:fs
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { collector, externalWrite, fakeLib, makeLibrary, sleep, waitFor } from './testUtil';
-import { createWatcher, type PokeableWatcher, type WatcherOptions } from './watcher';
+import { createWatcher, type LibraryWatcher, type WatcherOptions } from './watcher';
 
 const FAST: WatcherOptions = { pollMs: 100, itemDebounceMs: 100, rootDebounceMs: 30 };
 const A = 'MKG8VYYQTA5SW';
@@ -23,14 +23,15 @@ async function setup(
   selfWrites = new Map<string, number>(),
   mtime: Record<string, number> = { [A]: 1000, [B]: 2000, all: 3 },
   raises: string[] = [],
+  values = new Map<string, number>(), // the mtime.json values "we" wrote
 ) {
   const lib = makeLibrary();
   cleanups.push(lib.cleanup);
   externalWrite(join(lib.root, 'mtime.json'), JSON.stringify(mtime));
   const c = collector();
-  const w: PokeableWatcher = createWatcher(opts);
+  const w: LibraryWatcher = createWatcher(opts);
   cleanups.push(() => w.stop());
-  w.start(fakeLib(lib.root, selfWrites, raises), c.events);
+  w.start(fakeLib(lib.root, selfWrites, raises, values), c.events);
   await w.poke(); // waits for the baseline, then one poll
   const writeMtime = (m: Record<string, number>) =>
     externalWrite(join(lib.root, 'mtime.json'), JSON.stringify(m));
@@ -42,7 +43,7 @@ async function setup(
       rootPath,
       text.replace(`"modificationTime":${rootMod}}`, `"modificationTime":${mod}}`),
     );
-  return { lib, c, w, writeMtime, writeRoot, rootMod, rootText, rootPath, selfWrites };
+  return { lib, c, w, writeMtime, writeRoot, rootMod, rootText, rootPath, selfWrites, values };
 }
 
 describe('mtime.json', () => {
@@ -207,6 +208,7 @@ describe('our own writes', () => {
 
     // item: adapter wrote A at T and raised mtime.json to T
     self.set(`images/${A}.info/metadata.json`, T);
+    t.values.set(A, T);
     t.writeMtime({ [A]: T, [B]: 2000, all: 3 });
     await t.w.poke();
     expect(t.c.items).toEqual([]);
@@ -224,6 +226,7 @@ describe('our own writes', () => {
     await waitFor(() => t.c.roots() === 1);
 
     // a new item folder we created (plus its mtime.json entry and item count)
+    t.values.set(NEW_ID, T);
     self.set(`images/${NEW_ID}.info/metadata.json`, T);
     mkdirSync(join(t.lib.root, 'images', `${NEW_ID}.info`));
     t.writeMtime({ [A]: T + 4000, [B]: 2000, [NEW_ID]: T, all: 4 });
@@ -247,6 +250,7 @@ describe('an Eagle elsewhere', () => {
     self.set(`images/${A}.info/metadata.json`, T);
     self.set(`images/${NEW_ID}.info/metadata.json`, T);
     self.set('mtime.json', T);
+    t.values.set(A, T).set(NEW_ID, T);
     t.writeMtime({ [A]: T, [B]: 2000, [NEW_ID]: T, all: 4 });
     await t.w.poke();
     expect(t.c.foreign).toEqual([]);
@@ -268,6 +272,7 @@ describe('an Eagle elsewhere', () => {
     const T = Date.now();
     self.set(`images/${A}.info/metadata.json`, T);
     self.set('mtime.json', T);
+    t.values.set(A, T);
     t.writeMtime({ [A]: T, [B]: 2000, all: 3 });
     await t.w.poke();
     expect(t.c.foreign).toEqual([]);

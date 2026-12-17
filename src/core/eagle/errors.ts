@@ -1,6 +1,6 @@
 // Typed errors of the Eagle adapter. The service maps these to plain-English messages.
 // (WriteBlockedError lives in src/core/safety/writeGuard.ts and is thrown by every write.)
-import type { ItemWrite } from '../contracts';
+import type { ItemWrite } from './library';
 
 /** The library's root metadata.json is missing or won't parse (after retries). Never repaired. */
 export class LibraryUnreadableError extends Error {

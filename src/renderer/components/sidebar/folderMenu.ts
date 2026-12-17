@@ -1,7 +1,7 @@
 // The right-click menu of a folder row.
 import { api } from '../../lib/api';
 import type { MenuItem } from '../../lib/contextMenu.svelte';
-import { canEdit, mutate, readOnlyTip } from '../../lib/edit';
+import { canEdit, mutate } from '../../lib/edit';
 import { folderSortMenu } from '../../lib/sorts';
 import { ui } from '../../lib/stores/ui.svelte';
 import { FOLDER_COLORS, type FolderColor, type FolderNode } from '../../../shared/types';
@@ -33,15 +33,13 @@ export function folderMenu(
     focus: (id: string | null) => void;
   },
 ): MenuItem[] {
-  const lock = readOnlyTip();
-  /** Changes the library: disabled, with the reason, while read-only. */
-  const edit = (item: MenuItem): MenuItem => ({ ...item, disabled: !!lock, title: lock });
   const current = node.iconColor && FOLDER_COLORS[node.iconColor] ? node.iconColor : null;
   return [
-    edit({ label: 'New subfolder', run: on.newSub }),
-    edit({ label: 'Rename', keys: 'F2', run: on.rename }),
-    edit({
+    { label: 'New subfolder', edits: true, run: on.newSub },
+    { label: 'Rename', edits: true, keys: 'F2', run: on.rename },
+    {
       label: 'Color',
+      edits: true,
       submenu: [
         ...COLOR_NAMES.map(([c, label]): MenuItem => ({
           label,
@@ -58,11 +56,15 @@ export function folderMenu(
           run: () => setColor(node.id, null),
         },
       ],
-    }),
-    edit({ label: 'Edit folder…', run: () => ui.openDialog('folderEdit', { id: node.id }) }),
-    edit({ label: 'Sort this folder by', submenu: folderSortMenu(node) }),
+    },
+    {
+      label: 'Edit folder…',
+      edits: true,
+      run: () => ui.openDialog('folderEdit', { id: node.id }),
+    },
+    { label: 'Sort this folder by', edits: true, submenu: folderSortMenu(node) },
     ...(node.children.length > 1
-      ? [edit({ label: 'Sort subfolders A to Z', run: () => void sortFoldersAZ(node.id) })]
+      ? [{ label: 'Sort subfolders A to Z', edits: true, run: () => void sortFoldersAZ(node.id) }]
       : []),
     { separator: true },
     { label: 'Copy link', run: () => void copyLink('folder', node.id) },
@@ -72,16 +74,18 @@ export function folderMenu(
       : []),
     ...(on.focusedId ? [{ label: 'Show all folders', run: () => on.focus(null) }] : []),
     { separator: true },
-    edit({
+    {
       label: inQuickAccess('folder', node.id) ? 'Remove from Quick Access' : 'Add to Quick Access',
+      edits: true,
       run: () => void toggleQuickAccess('folder', node.id),
-    }),
+    },
     { separator: true },
-    edit({
+    {
       label: 'Delete folder…',
-      keys: 'Del',
+      edits: true,
+      command: 'sidebar.delete',
       danger: true,
       run: () => void deleteFolder(node.id),
-    }),
+    },
   ];
 }

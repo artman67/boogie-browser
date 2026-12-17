@@ -3,7 +3,7 @@
 import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, sep } from 'node:path';
-import type { CoreHost } from '../contracts';
+import type { CoreHost } from '../service';
 import { pathExists } from '../libraries/fsutil';
 
 /** Why a path was refused, written to be shown to the caller as is. */

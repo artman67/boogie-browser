@@ -4,7 +4,7 @@
 // keepTheirs). Nothing is ever repaired by itself.
 import { who } from '../../../shared/sharing';
 import type { Actor, HistoryEntry } from '../../../shared/types';
-import type { IndexDelta } from '../../contracts';
+import type { IndexDelta } from '../../index';
 import { itemsText, quoted } from '../labels';
 import type { Session } from '../types';
 import { judgeOutsideWrite } from './judge';
@@ -41,7 +41,7 @@ export function sortOutside(s: Session, delta: IndexDelta): OutsideSort {
     const theirs = parse(c.after);
     if (!theirs) continue;
     stamp(theirs);
-    const state = s.journal.partnerPendingState?.(s.ref.id, c.id);
+    const state = s.journal.partnerPendingState(s.ref.id, c.id);
     if (!state) continue;
     out.delivered.push(c.id);
     const ours = parse(c.before);

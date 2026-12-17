@@ -355,11 +355,11 @@
   }
   .and,
   .unit {
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--fa);
   }
   .odd {
-    font: 12px/1.4 var(--mono);
+    font: var(--fs-body)/1.4 var(--mono);
     color: var(--mu);
     flex: 1;
     min-width: 0;
@@ -369,7 +369,7 @@
     width: 32px;
     height: 30px;
     padding: 2px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--fld);
     border: 1px solid var(--line);
     cursor: pointer;

@@ -1,21 +1,7 @@
 // App settings at <config>/settings.json.
 import { join } from 'node:path';
-import type { AppSettings } from '../../shared/types';
+import { DEFAULT_SETTINGS, type AppSettings } from '../../shared/types';
 import { readJsonFile, writeFileAtomic } from './fsutil';
-
-export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'dark',
-  layout: 'justified',
-  thumbSize: 190,
-  showNames: true,
-  showMeta: true,
-  showSubfolderContents: false,
-  doubleClickAction: 'detail',
-  eagleCompatApi: true,
-  mcpEnabled: true,
-  mcpPort: 41597,
-  bulkConfirmThreshold: 500,
-};
 
 type Check = (v: unknown) => unknown; // returns the cleaned value, or undefined when invalid
 
@@ -32,7 +18,6 @@ const int =
       : undefined;
 
 const CHECKS: { [K in keyof AppSettings]-?: Check } = {
-  theme: oneOf('dark', 'light', 'system'),
   layout: oneOf('justified', 'masonry', 'grid', 'list'),
   thumbSize: int(60, 1000),
   showNames: bool,
@@ -77,6 +62,7 @@ export interface SettingsStore {
 export function createSettingsStore(configDir: string): SettingsStore {
   const file = join(configDir, 'settings.json');
   let current: AppSettings = { ...DEFAULT_SETTINGS };
+  let saving: Promise<unknown> = Promise.resolve();
   return {
     get: () => current,
     async load() {
@@ -84,10 +70,20 @@ export function createSettingsStore(configDir: string): SettingsStore {
       return current;
     },
     async update(patch) {
+      const prev = current;
       const next = mergeSettings(current, patch, true);
-      await writeFileAtomic(file, JSON.stringify(next, null, 2) + '\n');
+      // Set before the write, so a save that overlaps this one builds on it instead of losing it.
+      // Writes go one at a time, so the file ends up with the last one.
       current = next;
-      return current;
+      const write = saving.then(() => writeFileAtomic(file, JSON.stringify(next, null, 2) + '\n'));
+      saving = write.catch(() => {});
+      try {
+        await write;
+      } catch (e) {
+        if (current === next) current = prev;
+        throw e;
+      }
+      return next;
     },
   };
 }

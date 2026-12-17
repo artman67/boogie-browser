@@ -79,7 +79,7 @@
     align-items: baseline;
     gap: 12px;
     min-height: 27px;
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   dt {
     color: var(--fa);

@@ -4,13 +4,13 @@ import type { DateField, PopoverKind } from './chips';
 import { filterUi } from './filterUi.svelte';
 
 /** The filters you can add, for the + Filter menu and the saved filters popover. */
-export const MENU: { kind: PopoverKind; label: string; keys?: string; field?: DateField }[] = [
-  { kind: 'tags', label: 'Tags', keys: 'Alt T' },
-  { kind: 'color', label: 'Color', keys: 'Alt C' },
-  { kind: 'shape', label: 'Shape and aspect ratio', keys: 'Alt S' },
-  { kind: 'rating', label: 'Rating', keys: 'Alt R' },
-  { kind: 'type', label: 'File type', keys: 'Alt E' },
-  { kind: 'date', label: 'Date imported', keys: 'Alt D' },
+export const MENU: { kind: PopoverKind; label: string; command?: string; field?: DateField }[] = [
+  { kind: 'tags', label: 'Tags', command: 'filter.tags' },
+  { kind: 'color', label: 'Color', command: 'filter.color' },
+  { kind: 'shape', label: 'Shape and aspect ratio', command: 'filter.shape' },
+  { kind: 'rating', label: 'Rating', command: 'filter.rating' },
+  { kind: 'type', label: 'File type', command: 'filter.type' },
+  { kind: 'date', label: 'Date imported', command: 'filter.date' },
   { kind: 'date', label: 'Date modified', field: 'modifiedAt' },
   { kind: 'size', label: 'File size' },
   { kind: 'dimensions', label: 'Dimensions' },
@@ -24,7 +24,7 @@ export function openFilterMenu(): void {
     filterUi.menuAnchor(),
     MENU.map((m) => ({
       label: m.label,
-      keys: m.keys,
+      command: m.command,
       run: () => filterUi.openPopover(m.kind, filterUi.menuAnchor(), m.field),
     })),
   );

@@ -11,7 +11,7 @@ import {
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixtureLibrary } from '../../../test/libraries';
-import type { EagleLibrary, WatchEvents } from '../contracts';
+import type { WatchedLibrary, WatchEvents } from './watcher';
 import { assertWritable, setWritableRoots } from '../safety/writeGuard';
 import type { ConflictFile } from '../../shared/types';
 
@@ -48,23 +48,22 @@ export function externalWrite(path: string, text: string, opts: { atomic?: boole
 }
 
 /**
- * The bit of EagleLibrary the watcher uses. `selfWrites` is the map the adapter would report,
+ * The bit of the library the watcher uses. `selfWrites` is the map the adapter would report,
  * `raises` the ids it would say it raised lately.
  */
 export function fakeLib(
   root: string,
   selfWrites: Map<string, number> = new Map(),
   raises: string[] = [],
-  /** The mtime.json values the adapter says it wrote (leave out: an adapter without raisedValue). */
-  values?: Map<string, number>,
-): EagleLibrary {
+  /** The mtime.json values the library says it wrote. */
+  values: Map<string, number> = new Map(),
+): WatchedLibrary {
   return {
     root,
-    readOnly: false,
     recentSelfWrites: () => selfWrites,
     recentRaises: () => raises,
-    ...(values ? { raisedValue: (id: string) => values.get(id) } : {}),
-  } as unknown as EagleLibrary;
+    raisedValue: (id: string) => values.get(id),
+  };
 }
 
 export function collector() {

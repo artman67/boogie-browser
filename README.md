@@ -21,17 +21,15 @@ This is an independent project. It is not made by or affiliated with the makers 
   for tags, ratings, notes, links and folders.
 - Search by keyword, tag, color, date, size and type. Smart folders and saved filters are stored
   in the library itself.
-- Picture search: describe what a picture shows ("woman in a red dress") and pictures that look
-  like it come after the keyword matches, best first. It runs on your computer, using Google's
-  SigLIP 2 model (about 690 MB to download). Each picture in the open library is read once in the
-  background.
+- Picture search: type what a picture shows and find it. Turn it on in Settings (a one-time 690 MB
+  download). It runs on your computer.
 - Folders, tags, tag groups, starred tags, trash, and import from files and the clipboard.
 - A duplicate finder (exact and visually similar), and a triage mode for sorting new items quickly.
 - Every change goes into a history kept outside the library for 90 days, and most changes can be
   undone from there.
 - Optional sharing for a library that other people edit too (see below).
-- A local web API on ports 41595 and 41593, so Eagle's browser extension, and other tools written
-  for its API, can save to the library.
+- A local web API on ports 41595 and 41593, so Eagle's browser extension can save to the library,
+  and other tools written for its API can add, list and read items.
 - An MCP server for AI agents (port 41597, bearer token). Renames, moves, deletes and other
   changes to what is already there, and anything touching many items, come back as a dry run
   first and are applied with a second call.

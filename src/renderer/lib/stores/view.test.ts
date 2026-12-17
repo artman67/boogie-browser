@@ -1,10 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LibraryState, QueryResult } from '../../../shared/types';
+import {
+  DEFAULT_SETTINGS,
+  type AppSettings,
+  type LibraryState,
+  type QueryResult,
+} from '../../../shared/types';
 
 // The core, faked: the index grows by 1,000 items per query while a scan runs.
 const handlers = new Map<string, (payload: unknown) => void>();
 let indexed = 0;
 let queries = 0;
+const disk = { ...DEFAULT_SETTINGS };
+const saves: Partial<AppSettings>[] = [];
+let failSave = false;
 vi.mock('../api', () => ({
   on: (name: string, fn: (payload: unknown) => void) => (handlers.set(name, fn), () => {}),
   api: {
@@ -13,10 +21,17 @@ vi.mock('../api', () => ({
       const ids = Array.from({ length: indexed }, (_, i) => `I${i}`);
       return { total: ids.length, ids, aspects: ids.map(() => 1) } as unknown as QueryResult;
     },
+    setSettings: async (patch: Partial<AppSettings>) => {
+      if (failSave) throw new Error('Disk full');
+      saves.push(patch);
+      return { ...Object.assign(disk, patch) };
+    },
   },
 }));
 
 const { view } = await import('./view.svelte');
+const { library } = await import('./library.svelte');
+const { setThumbSize } = await import('../prefs');
 view.subscribe();
 const libraryEvent = (indexing: LibraryState['indexing']) =>
   handlers.get('library')!({ indexing } as LibraryState);
@@ -90,5 +105,38 @@ describe('back and forward', () => {
     expect(view.filter).toEqual({ keywords: 'alex' });
     view.goForward();
     expect(view.filter).toEqual({});
+  });
+
+  it('the lock keeps a filter across folders, but a jump to where an item lives clears it', () => {
+    const a = { kind: 'folder', id: 'A', includeSubfolders: false } as const;
+    view.reset('lib');
+    view.setFilter({ keywords: 'sam' });
+    view.keepFilter = true;
+    view.setScope(a);
+    expect(view.filter).toEqual({ keywords: 'sam' });
+    view.showUnfiltered({ ...a, id: 'B' });
+    expect(view.filter).toEqual({});
+    expect(view.keepFilter).toBe(false); // nothing left to keep
+    view.setFilter({ keywords: 'alex' });
+    view.setScope(a);
+    expect(view.filter).toEqual({});
+  });
+});
+
+describe('settings', () => {
+  it('a change made while the zoom waits to save keeps the zoom; a failed save goes back', async () => {
+    vi.useFakeTimers();
+    setThumbSize(300);
+    expect(view.thumbSize).toBe(300);
+    expect(await library.updateSettings({ showNames: false })).toBe(true);
+    expect(saves).toEqual([{ thumbSize: 300, showNames: false }]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saves).toHaveLength(1);
+    expect(view.thumbSize).toBe(300);
+
+    failSave = true;
+    expect(await library.updateSettings({ layout: 'grid' })).toBe(false);
+    expect(view.layout).toBe('justified');
+    vi.useRealTimers();
   });
 });

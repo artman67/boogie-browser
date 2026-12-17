@@ -3,9 +3,10 @@
   import Star from '@lucide/svelte/icons/star';
   import type { Item } from '../../../shared/types';
   import { fileKind } from '../../lib/fileKinds';
-  import { dateTime, duration, fileSize, plural } from '../../lib/format';
+  import { dateTime, duration, fileSize } from '../../lib/format';
+  import { rate as rateItems } from '../../lib/itemActions';
   import { history } from './history.svelte';
-  import { editSelected } from './edit';
+  import { selected } from './model.svelte';
   import { commonValue, dateOnly, lastActor } from './logic';
 
   let { items, ids, readonly }: { items: Item[]; ids: string[]; readonly: boolean } = $props();
@@ -15,16 +16,9 @@
   const rating = $derived(common.mixed ? 0 : Number(common.value));
   let hover = $state<number | null>(null);
 
-  function rate(star: number) {
-    const next = star === rating ? 0 : star;
-    return editSelected(
-      ids,
-      { star: next },
-      {
-        what: `${next ? `set the rating to ${plural(next, 'star')} on` : 'clear the rating on'} ${plural(ids.length, 'item')}`,
-      },
-    );
-  }
+  // Clicking the rating it already has clears it.
+  const rate = (star: number) =>
+    rateItems(ids, star === rating ? 0 : star, { after: (ids) => selected.refresh(ids) });
 
   const by = $derived(one ? lastActor(history.entries, one.id) : null);
   const hasDuration = $derived(
@@ -104,7 +98,7 @@
     align-items: center;
     gap: 12px;
     min-height: 27px;
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   dt {
     color: var(--fa);

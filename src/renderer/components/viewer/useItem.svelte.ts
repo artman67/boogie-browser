@@ -4,9 +4,13 @@ import { untrack } from 'svelte';
 import { items } from '../../lib/stores/items.svelte';
 import type { Item } from '../../../shared/types';
 
-/** Call during component setup. `.value`: undefined while loading, null when the item is gone. */
+/**
+ * Call during component setup. `.value`: undefined while loading, null when the item is gone or
+ * could not be loaded; `.error` says which (empty when it is gone).
+ */
 export function useItem(getId: () => string | undefined) {
   let item = $state.raw<Item | null | undefined>(undefined);
+  let error = $state('');
 
   $effect(() => {
     const id = getId();
@@ -25,8 +29,16 @@ export function useItem(getId: () => string | undefined) {
     }
     let live = true;
     items.loadFull(id).then(
-      (it) => live && (item = it),
-      () => live && (item = null),
+      (it) => {
+        if (!live) return;
+        item = it;
+        error = '';
+      },
+      (e: unknown) => {
+        if (!live) return;
+        item = null;
+        error = e instanceof Error ? e.message : String(e);
+      },
     );
     return () => {
       live = false;
@@ -38,6 +50,9 @@ export function useItem(getId: () => string | undefined) {
       // Right after the id changes, and before the effect above catches up, `item` is still the
       // previous record. Callers render in that gap, so hide it here rather than trusting timing.
       return item && item.id !== getId() ? undefined : item;
+    },
+    get error() {
+      return error;
     },
   };
 }

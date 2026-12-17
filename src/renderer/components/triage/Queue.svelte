@@ -138,7 +138,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
   }
   .nm {
     font-family: var(--mono);

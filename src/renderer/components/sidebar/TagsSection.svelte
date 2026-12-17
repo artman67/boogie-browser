@@ -4,7 +4,6 @@
   import { view } from '../../lib/stores/view.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
   import { openContextMenu } from '../../lib/contextMenu.svelte';
-  import { readOnlyTip } from '../../lib/edit';
   import Star from '@lucide/svelte/icons/star';
   import { groupColor, isStarred, setStarred, starredTags } from '../../lib/tags';
   import type { TagInfo } from '../../../shared/types';
@@ -17,7 +16,6 @@
 
   let query = $state('');
   let renaming = $state<string | null>(null);
-  const ro = $derived(library.readOnly);
   const groups = $derived(library.state?.tagGroups ?? []);
 
   const matches = $derived.by(() => {
@@ -95,21 +93,18 @@
     openContextMenu(e, [
       {
         label: starred ? 'Unstar' : 'Star',
-        disabled: ro,
-        title: readOnlyTip(),
+        edits: true,
         run: () => setStarred([name], !starred),
       },
       {
         label: 'Rename…',
-        disabled: ro,
-        title: readOnlyTip(),
+        edits: true,
         run: () => void (renaming = name),
       },
       {
         label: 'Delete tag…',
         danger: true,
-        disabled: ro,
-        title: readOnlyTip(),
+        edits: true,
         run: () => deleteTag(name),
       },
       { separator: true },

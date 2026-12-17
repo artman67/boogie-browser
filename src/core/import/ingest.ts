@@ -5,15 +5,12 @@ import { randomUUID } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import { mkdir, open, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-import type { EagleItemRecord, ImportOptions, Palette } from '../../shared/types';
-import type {
-  ChangeContext,
-  EagleThumbResult,
-  ImportDeps,
-  NewItemInit,
-  ProbeResult,
-} from '../contracts';
-import { addFolders, addTags } from '../eagle';
+import type { ItemRecord, ImportOptions, Palette } from '../../shared/types';
+import { addFolders, addTags, type NewItemInit } from '../eagle';
+import type { LibraryIndex } from '../index';
+import type { ChangeContext } from '../journal';
+import type { ProbeResult, ThumbnailResult } from '../media';
+import type { ImportDeps } from './importer';
 import { wholeSecond } from '../eagle/newItem';
 import { eagleCanPreview } from '../media/formats';
 import { isInside, isPartialExt, reasonOf, stripKnownExt } from './util';
@@ -126,7 +123,7 @@ export class Pipeline {
       },
       ctx,
     );
-    if (write?.after) this.indexRecord(JSON.parse(write.after) as EagleItemRecord);
+    if (write?.after) this.indexRecord(JSON.parse(write.after) as ItemRecord);
     return { kind: 'added', id: existingId };
   }
 
@@ -143,7 +140,7 @@ export class Pipeline {
     // Eagle keeps a txt file's text instead of a picture: no thumbnail, size or palette.
     const text = probe.ext === 'txt' ? await readText(job.src) : null;
 
-    let thumb: EagleThumbResult | null = null;
+    let thumb: ThumbnailResult | null = null;
     let thumbSrc = job.src;
     if (text === null && job.thumb !== 'none') {
       const from = job.thumb === 'auto' ? { src: job.src, probe } : job.thumb;
@@ -151,7 +148,7 @@ export class Pipeline {
       thumbSrc = from.src;
       // A bookmark's screenshot always needs a real thumbnail file: the .url can't be shown.
       thumb = await media
-        .eagleThumbnail(from.src, from.probe, undefined, screenshot ? { force: true } : undefined)
+        .makeThumbnail(from.src, from.probe, undefined, screenshot ? { force: true } : undefined)
         .catch(() => null);
     }
     // No thumbnail and none needed is fine; no thumbnail when one was needed is an icon-only item.
@@ -202,8 +199,6 @@ export class Pipeline {
       if (probe.animated && (probe.ext === 'webp' || probe.ext === 'avif')) extra.animated = true;
     }
     if (Object.keys(extra).length) init.extra = extra;
-    // `duration` is a named field: the adapter writes it after `extra`, which puts a video's keys
-    // in Eagle's order (width, height, resolutionWidth, resolutionHeight, duration).
     if ((probe.kind === 'video' || probe.kind === 'audio') && probe.duration != null)
       init.duration = probe.duration;
 
@@ -227,7 +222,7 @@ export class Pipeline {
    */
   private async palette(
     probe: ProbeResult,
-    thumb: EagleThumbResult | null,
+    thumb: ThumbnailResult | null,
     thumbSrc: string,
   ): Promise<Palette[] | null> {
     if (probe.kind === 'audio') return null;
@@ -252,7 +247,7 @@ export class Pipeline {
     }
   }
 
-  private indexRecord(record: EagleItemRecord): void {
+  private indexRecord(record: ItemRecord): void {
     try {
       this.deps.index.upsertRecords([record]);
     } catch {
@@ -275,21 +270,15 @@ export function extAliases(ext: string): string[] {
 }
 
 /** Live items with this byte size and type (the index has `items(size)`, so this is instant). */
-export function sameSizeAndType(index: ImportDeps['index'], size: number, ext: string): string[] {
-  const exts = extAliases(ext);
-  const rows = index.db
-    .prepare(
-      `SELECT id FROM items WHERE size = ? AND ext IN (${exts.map(() => '?').join(',')}) AND is_deleted = 0`,
-    )
-    .all(size, ...exts) as { id: string }[];
-  return rows.map((r) => r.id);
+export function sameSizeAndType(index: LibraryIndex, size: number, ext: string): string[] {
+  return index.liveIdsWithSize(size, extAliases(ext));
 }
 
 /** The hash cache is best effort: a failure here must not fail the caller. */
 export function saveHash(
-  index: ImportDeps['index'],
+  index: LibraryIndex,
   id: string,
-  h: Parameters<ImportDeps['index']['setHash']>[1],
+  h: Parameters<LibraryIndex['setHash']>[1],
 ): void {
   try {
     index.setHash(id, h);

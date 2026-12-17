@@ -79,7 +79,6 @@ const PICTURES = [
   'orange-brown',
 ];
 
-process.env.BOOGIE_PICTURE_SEARCH = 'off';
 mkdirSync(join(ROOT, '.tmp'), { recursive: true });
 const work = mkdtempSync(join(ROOT, '.tmp', 'fixtures-'));
 const pics = join(work, 'pics');
@@ -125,10 +124,8 @@ const host = await createCoreHost({
     data: join(work, 'home/data'),
     tmp: join(work, 'home/cache/tmp'),
   },
-  deps: {
-    eagleMonitor: { check: async () => ({ running: false, openLibraryPath: null }) },
-    dropbox: { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
-  },
+  eagleMonitor: { check: async () => ({ running: false, openLibraryPath: null }) },
+  dropbox: { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
   discovery: { home: join(work, 'no-home') },
 });
 
@@ -158,7 +155,8 @@ const sample = await build('sample', sampleFiles, [TAG]);
 // Its root and backups as Eagle leaves them (one folder; the backup from before it was made).
 writeFileSync(join(sample, 'metadata.json'), JSON.stringify(SAMPLE_ROOT));
 const backups = join(sample, 'backup');
-for (const f of readdirSync(backups)) rmSync(join(backups, f)); // ours, just made by createLibrary
+mkdirSync(backups, { recursive: true }); // only there if a root write already made a backup
+for (const f of readdirSync(backups)) rmSync(join(backups, f));
 writeFileSync(join(backups, 'backup-2026-01-15 18.08.01.280.json'), JSON.stringify(EMPTY_ROOT));
 writeFileSync(join(backups, 'backup-2026-01-15 19.49.04.483.json'), JSON.stringify(SAMPLE_ROOT));
 const images = join(sample, 'images');

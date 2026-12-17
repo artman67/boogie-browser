@@ -1,6 +1,6 @@
 // What every route handler shares: the host, who is calling, waiting for import jobs, and the
 // little bit of "recent folders/tags" memory that Eagle's pickers expect.
-import type { CoreHost } from '../contracts';
+import type { CoreHost } from '../service';
 import type { CoreApi } from '../../shared/api';
 import type { Actor, JobProgress, LibraryState } from '../../shared/types';
 import type { Args } from './util';
@@ -93,8 +93,8 @@ export async function requireFolder(ctx: Ctx, id: string): Promise<LibraryState>
 const TERMINAL = new Set<JobProgress['state']>(['done', 'failed', 'cancelled']);
 const isTerminal = (j: JobProgress) => TERMINAL.has(j.state);
 
-/** Imports run as jobs. A few routes (v2 item/add, addFromPath) must answer with the new item
- * id, so they wait here for the job to finish, with a cap. */
+/** Imports run as jobs. addFromPath must answer with the new item id, so it waits here for the
+ * job to finish, with a cap. */
 export class JobTracker {
   private seen = new Map<string, JobProgress>();
   private wakers = new Set<() => void>();

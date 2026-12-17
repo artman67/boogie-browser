@@ -141,7 +141,7 @@
     align-items: center;
     gap: 8px;
     padding: 9px 12px 0;
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .ttl {
     font-weight: 600;
@@ -175,7 +175,7 @@
   }
   .th {
     height: 116px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--thumb-bg);
     overflow: hidden;
     display: grid;
@@ -190,7 +190,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     margin-top: 3px;
     cursor: pointer;
     color: var(--mu);
@@ -206,18 +206,18 @@
   .pick.left {
     cursor: default;
     color: var(--warn);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     line-height: 1.3;
   }
   .nm {
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .meta {
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
     white-space: nowrap;
     overflow: hidden;
@@ -259,7 +259,7 @@
   .what {
     flex: 1;
     min-width: 0;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
     line-height: 1.4;
   }
@@ -270,7 +270,7 @@
     padding: 9px 12px;
     border-radius: 10px;
     border: 1px dashed var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     color: var(--mu);
   }
 </style>

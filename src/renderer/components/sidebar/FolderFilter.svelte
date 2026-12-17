@@ -3,6 +3,7 @@
   // while there is a query. The tree reads `query` to know it is hidden and to keep its own keys off.
   import { library } from '../../lib/stores/library.svelte';
   import { view } from '../../lib/stores/view.svelte';
+  import { ListNav } from '../../lib/ui/listNav.svelte';
   import FolderGlyph from './FolderGlyph.svelte';
   import * as act from './actions';
   import { filterFolders, shorten } from './tree';
@@ -16,28 +17,21 @@
     oncleared: () => void;
   } = $props();
 
-  let hi = $state(0);
   let resultsEl = $state<HTMLElement | null>(null);
   const filtering = $derived(!!query.trim());
   const found = $derived(
     filterFolders(library.folders, query, 50, (id) => library.counts?.folders[id]?.deep ?? 0),
   );
+  const nav = new ListNav({ count: () => found.hits.length, list: () => resultsEl });
   const scopeId = $derived(view.scope.kind === 'folder' ? view.scope.id : null);
 
   function filterKey(e: KeyboardEvent) {
-    const hits = found.hits;
-    if (e.key === 'ArrowDown') hi = Math.min(hi + 1, hits.length - 1);
-    else if (e.key === 'ArrowUp') hi = Math.max(hi - 1, 0);
-    else if (e.key === 'Enter') {
-      if (hits[hi]) act.openFolder(hits[hi].id);
-    } else if (e.key === 'Escape') {
-      if (!query) return;
-      query = '';
-      hi = 0;
-      oncleared();
-    } else return;
+    if (nav.key(e, (i) => found.hits[i] && act.openFolder(found.hits[i].id))) return;
+    if (e.key !== 'Escape' || !query) return;
     e.preventDefault();
-    queueMicrotask(() => resultsEl?.querySelector('.hi')?.scrollIntoView({ block: 'nearest' }));
+    query = '';
+    nav.hi = 0;
+    oncleared();
   }
 </script>
 
@@ -50,11 +44,13 @@
     aria-expanded={filtering}
     aria-autocomplete="list"
     aria-controls="ff-list"
-    aria-activedescendant={filtering && found.hits[hi] ? `ff-${found.hits[hi].id}` : undefined}
+    aria-activedescendant={filtering && found.hits[nav.at]
+      ? `ff-${found.hits[nav.at].id}`
+      : undefined}
     autocomplete="off"
     spellcheck="false"
     bind:value={query}
-    oninput={() => (hi = 0)}
+    oninput={() => (nav.hi = 0)}
     onkeydown={filterKey}
   />
 {/if}
@@ -73,14 +69,14 @@
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <div
         class="res"
-        class:hi={i === hi}
+        class:hi={i === nav.at}
         class:sel={scopeId === h.id}
         id="ff-{h.id}"
         role="option"
         tabindex="-1"
-        aria-selected={i === hi}
+        aria-selected={i === nav.at}
         title={[...h.parents, h.name].join(' › ')}
-        onmousemove={() => (hi = i)}
+        onmousemove={() => (nav.hi = i)}
         onmousedown={(e) => e.preventDefault()}
         onclick={() => act.openFolder(h.id)}
       >

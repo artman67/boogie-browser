@@ -17,10 +17,10 @@ import type {
   Actor,
   ConflictFile,
   ConflictQuestion,
-  EagleRootRecord,
+  LibraryRecord,
   MutationResult,
 } from '../../shared/types';
-import type { ChangeContext } from '../contracts';
+import type { ChangeContext } from '../journal';
 import { conflictedCopyBase } from '../eagle';
 import {
   basesUntil,
@@ -50,10 +50,11 @@ import {
 import { isItemId } from '../eagle/ids';
 import { quoted } from './labels';
 import { skip, unchanged } from './skips';
-import { itemIdsInFolders } from './sql';
 import { writeTagsFile } from './tagsFile';
 import type { Session, Touch } from './types';
 import { plural } from './util';
+import * as edits from '../eagle/edits';
+import * as tree from '../eagle/root';
 
 // ───────────────────────── what a pass remembers ─────────────────────────
 
@@ -294,7 +295,7 @@ export const VERSIONS = { max: 500 };
 
 /** The journal's versions of the live file that existed by the time of the copy. */
 function basesFor(s: Session, liveRel: string, copyTime: number | null): Rec[] {
-  if (copyTime === null || !s.journal.versionsOf) return [];
+  if (copyTime === null) return [];
   const versions = s.journal.versionsOf(s.ref.id, liveRel, {
     until: basesUntil(copyTime),
     limit: VERSIONS.max,
@@ -357,7 +358,7 @@ async function load(s: Session, relPath: string, auto: boolean): Promise<Loading
     if (copy.id !== id) return 'waiting';
     const live = doc.value as Rec;
     const bases = basesFor(s, where.liveRel, finite(copy.lastModified) ?? fileTime);
-    const folderName = (fid: string) => s.env.deps.helpers.tree.findFolder(s.root, fid)?.name;
+    const folderName = (fid: string) => tree.findFolder(s.root, fid)?.name;
     const compute = (rec: Rec) => mergeItem(rec, copy, bases, { folderName, auto });
     return {
       subject: quoted(String(live.name ?? id)),
@@ -399,15 +400,14 @@ async function load(s: Session, relPath: string, auto: boolean): Promise<Loading
       s,
       where.liveRel,
       finite(copy.modificationTime) ?? fileTime,
-    ) as unknown as EagleRootRecord[];
-    const copyRoot = copy as unknown as EagleRootRecord;
+    ) as unknown as LibraryRecord[];
+    const copyRoot = copy as unknown as LibraryRecord;
     // Only asked for two folders with one name. (A folder only the copy has isn't counted by the
     // index: its items are looked up.)
     let counts: Record<string, { deep: number }> | undefined;
     const itemCount = (fid: string) =>
-      (counts ??= s.index.counts().folders)[fid]?.deep ?? itemIdsInFolders(s.index, [fid]).length;
-    const compute = (root: EagleRootRecord) =>
-      mergeRoot(root, copyRoot, bases, { auto, itemCount });
+      (counts ??= s.index.counts().folders)[fid]?.deep ?? s.index.idsInFolders([fid]).length;
+    const compute = (root: LibraryRecord) => mergeRoot(root, copyRoot, bases, { auto, itemCount });
     return {
       subject: 'the folder list',
       diffs: compute(live),
@@ -428,9 +428,9 @@ async function load(s: Session, relPath: string, auto: boolean): Promise<Loading
         );
         if (gone.length) {
           const goneSet = new Set(gone);
-          await editItems(s, ctx, t, itemIdsInFolders(s.index, gone), (rec) => {
+          await editItems(s, ctx, t, s.index.idsInFolders(gone), (rec) => {
             if (!(rec.folders ?? []).some((f) => goneSet.has(f))) return false;
-            s.env.deps.helpers.edits.removeFolders(rec, gone);
+            edits.removeFolders(rec, gone);
           });
         }
         return writeDiffs(compute, pick, (go) => writeRoot(s, ctx, t, go)).then((out) => {
@@ -442,7 +442,6 @@ async function load(s: Session, relPath: string, auto: boolean): Promise<Loading
   }
 
   if (where.kind === 'tags') {
-    if (!s.lib.readTagsFile || !s.lib.updateTagsFile) return 'gone';
     let doc;
     try {
       doc = await s.lib.readTagsFile();
@@ -559,7 +558,7 @@ async function settle(
   s: Session,
   copies: ConflictFile[],
 ): Promise<{ settled: ConflictFile[]; waiting: boolean }> {
-  const dropbox = s.env.deps.dropbox;
+  const dropbox = s.env.dropbox;
   if (!dropbox.fileStatus) return { settled: copies, waiting: false };
   const files = new Map(copies.map((c) => [c, filesToSettle(c).map((p) => join(s.lib.root, p))]));
   const status = await dropbox

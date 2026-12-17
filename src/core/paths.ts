@@ -3,7 +3,13 @@
 // caches); otherwise XDG locations.
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { AppPaths } from './contracts';
+
+export interface AppPaths {
+  config: string; // ~/.config/boogie-browser
+  cache: string; // ~/.cache/boogie-browser
+  data: string; // ~/.local/share/boogie-browser (journal lives here)
+  tmp: string; // <cache>/tmp
+}
 
 export function appPaths(env: NodeJS.ProcessEnv = process.env): AppPaths {
   const base = env.BOOGIE_HOME;

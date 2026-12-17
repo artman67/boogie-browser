@@ -6,6 +6,7 @@
   import X from '@lucide/svelte/icons/x';
   import { enterMode } from '../../lib/commands.svelte';
   import { dateTime, fileSize, plural } from '../../lib/format';
+  import { shortcut, withShortcut } from '../../lib/keyLabel';
   import { items } from '../../lib/stores/items.svelte';
   import { library } from '../../lib/stores/library.svelte';
   import { selection } from '../../lib/stores/selection.svelte';
@@ -129,8 +130,11 @@
     <div class="stat">
       <span class="big hi">{s.sorted.toLocaleString()}</span><small>sorted this session</small>
     </div>
-    <button type="button" class="exit" title="Leave triage (Esc)" onclick={() => triage.close()}
-      ><X size={16} /><span>Done</span></button
+    <button
+      type="button"
+      class="exit"
+      title={withShortcut('Leave triage', 'triage.exit')}
+      onclick={() => triage.close()}><X size={16} /><span>Done</span></button
     >
     <div class="prog" aria-hidden="true"><i style:width="{(s.sorted / total) * 100}%"></i></div>
   </header>
@@ -141,7 +145,9 @@
     <div class="info">
       <span class="nm" title={item?.name ?? brief?.name}>{item?.name ?? brief?.name ?? ''}</span>
       <span class="facts">{facts}</span>
-      {#if (item?.star ?? 0) > 0}<span class="stars" title="Rating (Shift+1 to 5, Shift+0 clears)"
+      {#if (item?.star ?? 0) > 0}<span
+          class="stars"
+          title="Rating ({shortcut('triage.rate.1')} to 5, {shortcut('triage.rate.0')} clears)"
           >{'★'.repeat(item!.star)}</span
         >{/if}
       <span class="sp"></span>
@@ -150,14 +156,14 @@
         type="button"
         class="pill"
         class:on={viewer.zoom.atFit}
-        title="Fit (Ctrl+9)"
+        title={withShortcut('Fit', 'triage.fit')}
         onclick={() => viewer.eachStage((st) => st.fit())}>Fit</button
       >
       <button
         type="button"
         class="pill"
         class:on={!viewer.zoom.atFit && Math.abs(viewer.zoom.scale - 1) < 0.005}
-        title="Actual size (Ctrl+0)"
+        title={withShortcut('Actual size', 'triage.actual')}
         onclick={() => viewer.eachStage((st) => st.actual())}
         >{viewer.zoom.atFit ? '100%' : zoomLabel}</button
       >
@@ -167,7 +173,9 @@
         {#if item}
           <ItemView {item} variant="detail" />
         {:else if item === null}
-          <p class="gone">This item isn’t in the library any more. Press S to skip it.</p>
+          <p class="gone">
+            This item isn’t in the library any more. Press {shortcut('triage.skip')} to skip it.
+          </p>
         {/if}
       {/key}
       {#if finished}
@@ -207,7 +215,7 @@
   .tri {
     position: fixed;
     inset: 0;
-    z-index: 65;
+    z-index: var(--z-session);
     display: grid;
     grid-template-columns: 264px minmax(0, 1fr) 320px;
     grid-template-rows: 54px minmax(0, 1fr) auto;
@@ -260,7 +268,7 @@
     background: var(--fld);
     border: 1px solid var(--line);
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: var(--fs-body);
     white-space: nowrap;
   }
   .tok {
@@ -290,7 +298,7 @@
   }
   .stat small {
     color: var(--mu);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .exit {
     display: flex;
@@ -333,7 +341,7 @@
     gap: 12px;
     height: 40px;
     padding: 0 12px 0 16px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
     white-space: nowrap;
   }
@@ -368,7 +376,7 @@
     border-radius: 4px;
     border: 1px solid var(--line);
     color: var(--mu);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     font-variant-numeric: tabular-nums;
   }
   .pill.on {

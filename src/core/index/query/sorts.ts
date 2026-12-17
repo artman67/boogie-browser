@@ -113,9 +113,9 @@ export function sqlOrderExpr(by: OrderBy, manualFolderId: string | null): SqlOrd
 // ── natural, case-insensitive name key ──
 
 const NON_ASCII = /[^\x00-\x7f]/;
-// ICU (which Eagle's name order follows) orders spaces and punctuation before digits, and in its own
-// order among themselves ("-" before "(" before "~"), not in ASCII order. Ask the runtime's ICU for
-// that order once and give each of those characters a rank character below "0" in the key.
+// A standard collator orders spaces and punctuation before digits and letters, and in its own
+// order among themselves ("-" before "(" before "~"), not in ASCII order. Ask the runtime's
+// collator for that order once and give each of those characters a rank character below "0".
 const PUNCT_RANK = (() => {
   const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
   const punct = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).filter(
@@ -128,10 +128,10 @@ const ASCII_PUNCT = /[\x20-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g;
 const keyCache = new Map<string, string>();
 
 /**
- * A string that compares (plain `<`) the way Eagle orders names, so both apps list them in the
- * same order: case and accents ignored, digit runs compared as numbers, punctuation in ICU order.
- * An approximation (not full ICU: no ligature or script rules), built so the result is a plain
- * string we can sort 85k of in tens of ms.
+ * A string that compares (plain `<`) in the order people expect names in: case and accents
+ * ignored, digit runs compared as numbers (img_2 before img_10), punctuation before digits and
+ * letters in collation order. An approximation of a full collator (no ligature or script rules),
+ * kept a plain string so 85k of them sort in tens of ms.
  */
 export function naturalKey(name: string): string {
   const hit = keyCache.get(name);

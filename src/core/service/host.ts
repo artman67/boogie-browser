@@ -5,7 +5,7 @@
 // twice (one index, one journal), so the window and agents share a session when they meet.
 // The CoreApi the UI/HTTP/MCP call is built on top of this (api.ts).
 import { join } from 'node:path';
-import type { BoogieEventName, BoogieEvents } from '../../shared/api';
+import type { BoogieEventName, BoogieEvents, PictureSearchState } from '../../shared/api';
 import type {
   AgentActivity,
   AppSettings,
@@ -15,13 +15,15 @@ import type {
   LibraryRef,
   LibraryState,
 } from '../../shared/types';
-import type { AppPaths, MediaService } from '../contracts';
+import { createLibrary } from '../eagle';
+import { createJournal } from '../journal';
+import { createMediaService, type MediaService } from '../media';
+import type { AppPaths } from '../paths';
 import { sharingOf } from '../../shared/sharing';
 import type { KnownOptions, KnownStore } from '../libraries/known';
 import type { SettingsStore } from '../libraries/settings';
 import { pathExists } from '../libraries/fsutil';
 import { libraryRef } from '../libraryId';
-import type { CoreDeps } from './deps';
 import { conflictFiles, runConflictPass } from './conflicts';
 import { Bus } from './events';
 import { quoted } from './labels';
@@ -79,13 +81,14 @@ export class CoreService {
 
   constructor(
     readonly paths: AppPaths,
-    readonly deps: CoreDeps,
+    /** The checks that look outside the app (fakes in tests). */
+    probes: Pick<Env, 'eagleMonitor' | 'dropbox'>,
     readonly settings: SettingsStore,
     readonly known: KnownStore,
   ) {
     this.looks = new Looks(paths.cache, this.jobs, () => this.media());
     this.env = {
-      deps,
+      ...probes,
       paths,
       jobs: this.jobs,
       settings: () => this.settings.get(),
@@ -106,7 +109,7 @@ export class CoreService {
   }
 
   media(): MediaService {
-    this.mediaService ??= this.deps.createMedia({ cacheDir: join(this.paths.cache, 'media') });
+    this.mediaService ??= createMediaService({ cacheDir: join(this.paths.cache, 'media') });
     return this.mediaService;
   }
 
@@ -199,7 +202,7 @@ export class CoreService {
     return this.busy.run(async () => {
       const clean = name.trim();
       if (!clean) throw new Error('Give the library a name.');
-      const path = await this.deps.eagle.create(parentDir, clean).catch((e: unknown) => {
+      const path = await createLibrary(parentDir, clean).catch((e: unknown) => {
         const code = (e as NodeJS.ErrnoException)?.code;
         if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS')
           throw new Error("Boogie can't write to that folder.");
@@ -243,9 +246,9 @@ export class CoreService {
     } else if (wasEagle !== !!sharingOf(entry)?.eagle) {
       // Not open: the Eagle checks turned on or off, so clear the pending list now (as an open
       // library's applySharing would), or the next open would reuse it.
-      const journal = this.deps.createJournal({ dir: join(this.paths.data, 'journal') });
+      const journal = createJournal({ dir: join(this.paths.data, 'journal') });
       try {
-        journal.clearAllPartnerPending?.(entry.id);
+        journal.clearAllPartnerPending(entry.id);
       } finally {
         journal.close();
       }
@@ -394,8 +397,8 @@ export class CoreService {
   private async recheckOne(s: Session): Promise<void> {
     const now = await decideReadOnly(this.env, s.ref, s.versionReason);
     if (now.reason === s.readOnlyReason) return;
-    if (now.reason === null && s.adapterReadOnly) {
-      // Nothing blocks it any more, but the adapter was opened read-only: open it again. A
+    if (now.reason === null && s.lib.readOnly) {
+      // Nothing blocks it any more, but the library was opened read-only: open it again. A
       // background one is just closed; the next agent call opens it editable.
       await this.busy.run(async () => {
         if (s.closed) return;
@@ -427,20 +430,20 @@ export class CoreService {
     const s = this.session && !this.session.closed ? this.session : null;
     // Dropbox's state only for a shared library in a Dropbox folder (the tool says null otherwise).
     const [dropbox, eagle] = await Promise.all([
-      s?.sharing ? this.deps.dropbox.check(s.ref.path).catch(() => null) : null,
-      this.deps.eagleMonitor.check().catch(() => ({ running: false, openLibraryPath: null })),
+      s?.sharing ? this.env.dropbox.check(s.ref.path).catch(() => null) : null,
+      this.env.eagleMonitor.check().catch(() => ({ running: false, openLibraryPath: null })),
     ]);
     const protection = s?.protection?.status();
     // Anything that keeps other apps from seeing edits: mtime.json writes failing, or with "They
     // use Eagle" their clock far behind ours or changes their Eagle keeps not picking up.
-    const writeProblem = s?.lib.writeProblem?.() ?? s?.protection?.problem() ?? null;
+    const writeProblem = s?.lib.writeProblem() ?? s?.protection?.problem() ?? null;
     return {
       sync: { conflicts: s ? conflictFiles(s) : [], ...(dropbox ?? {}) },
       eagle: { running: eagle.running, openLibraryPath: eagle.openLibraryPath },
       ports: { ...this.ports },
       agents: this.agents.map((a) => ({ ...a, paused: this.agentPauses.isPaused(a.name) })),
       lastExternal: this.lastExternal,
-      unreadableItems: s?.index.unreadableIds?.().length ?? 0,
+      unreadableItems: s?.index.unreadableIds().length ?? 0,
       ...(this.missingTools.length ? { missingTools: this.missingTools } : {}),
       ...(protection ? { protection } : {}),
       ...(writeProblem ? { writeProblem } : {}),
@@ -475,9 +478,17 @@ export class CoreService {
   private keepUpLooks(): void {
     const s = this.session;
     if (!s || s.closed || s.indexing || s.syncPromise) return;
-    // Test runs turn it off: each test's own app folder would download the model again.
-    if (process.env.BOOGIE_PICTURE_SEARCH === 'off') return;
     this.looks.keepUp({ libraryId: s.ref.id, index: s.index, lib: s.lib, closed: s.abort.signal });
+  }
+
+  pictureSearch(): Promise<PictureSearchState> {
+    const s = this.session && !this.session.closed ? this.session : null;
+    return this.looks.state(s && { libraryId: s.ref.id });
+  }
+
+  /** Reading the window's library starts as soon as the model is in place. */
+  downloadPictureSearch(): { jobId: string } {
+    return this.looks.download(() => this.keepUpLooks());
   }
 
   setPorts(ports: Partial<AppStatus['ports']>): void {
@@ -530,10 +541,11 @@ export class CoreService {
         for (const s of all) await closeSession(s);
       });
     } finally {
-      // Whatever happened above, quitting still stops jobs and the media workers.
+      // Whatever happened above, quitting still stops jobs and the media workers. Picture search
+      // first: stopped by a quit (not the user's Cancel), its download keeps what has arrived.
+      await this.looks.close().catch(() => undefined);
       this.jobs.abortAll();
       await this.jobs.whenIdle();
-      await this.looks.close().catch(() => undefined);
       await this.mediaService?.close().catch(() => undefined);
       this.bus.clear();
     }

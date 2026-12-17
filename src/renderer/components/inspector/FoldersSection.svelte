@@ -136,7 +136,7 @@
     padding: 3px 9px;
     border-radius: 5px;
     background: var(--chip);
-    font-size: 12px;
+    font-size: var(--fs-body);
     line-height: 18px;
   }
   .path .fd {

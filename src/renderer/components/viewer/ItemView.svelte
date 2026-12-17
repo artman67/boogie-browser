@@ -12,6 +12,8 @@
   import VideoPlayer from './VideoPlayer.svelte';
   import type { AnimPlayer } from './anim.svelte';
   import { viewKind } from '../../lib/fileKinds';
+  import { shortcut } from '../../lib/keyLabel';
+  import { ui } from '../../lib/stores/ui.svelte';
   import { FIT_VIEW, type StageView } from './stageMath';
   import { isLive } from './live';
   import { viewer, type Player } from './state.svelte';
@@ -35,7 +37,17 @@
   let anim = $state<AnimPlayer | null>(null);
   const live = isLive();
 
-  // Space, [ ] and Shift+< > work on an animated picture like they do on a video.
+  // Space, [ ] and Shift+< > work on an animated picture like they do on a video (in the viewer;
+  // Space only in the detail view, as it closes quick look).
+  const gifTip = $derived.by(() => {
+    const what = anim?.playing ? 'Pause' : 'Play';
+    const mode = ui.viewer?.mode;
+    if (mode !== 'detail' && mode !== 'quicklook') return what;
+    const steps = `Step frames with ${shortcut('viewer.framePrev')} and ${shortcut('viewer.frameNext')}`;
+    return mode === 'detail'
+      ? `${what} (${shortcut('viewer.play')}). ${steps}`
+      : `${what}. ${steps}`;
+  });
   $effect(() => {
     const a = anim;
     if (!a?.ready || !live()) return;
@@ -73,7 +85,7 @@
         class="gif"
         class:paused={!anim.playing}
         aria-pressed={!anim.playing}
-        title="{anim.playing ? 'Pause' : 'Play'} (Space). Step frames with [ and ]"
+        title={gifTip}
         onclick={() => anim?.toggle()}
       >
         {#if anim.playing}<Pause size={14} />{:else}<Play size={14} />{/if}
@@ -122,7 +134,7 @@
     background: var(--panel);
     border: 1px solid var(--panel-line);
     color: var(--tx);
-    font-size: 12px;
+    font-size: var(--fs-body);
     opacity: 0.85;
   }
   .gif:hover,

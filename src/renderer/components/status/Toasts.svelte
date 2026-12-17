@@ -44,7 +44,7 @@
     left: 50%;
     bottom: calc(var(--strip-h) + 16px);
     transform: translateX(-50%);
-    z-index: 80;
+    z-index: var(--z-picker);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -66,8 +66,8 @@
     border-radius: 10px;
     background: rgba(40, 41, 46, 0.96);
     border: 1px solid var(--panel-line);
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
-    font-size: 12.5px;
+    box-shadow: var(--shadow-float);
+    font-size: var(--fs-body-lg);
     animation: rise 130ms ease-out;
   }
   @keyframes rise {
@@ -98,7 +98,7 @@
     flex: none;
     height: 26px;
     padding: 0 10px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     color: var(--link);
     font-weight: 600;
     cursor: pointer;

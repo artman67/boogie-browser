@@ -1,10 +1,9 @@
-// Turning "add this" requests (v1, v2 and the extension port) into imports on the core. Every add
-// is attributed to the caller and uses a non-interactive duplicate rule. It runs as an import
-// job; only routes that must return ids wait for it (see settle()). A request that adds several
-// things is ONE job and ONE history entry (CoreApi.importBatch).
-import { fileURLToPath } from 'node:url';
+// Turning "add this" requests (the extension port and /api/item/addFromPath) into imports on the
+// core. Every add is attributed to the caller and uses a non-interactive duplicate rule. It runs
+// as an import job; only addFromPath waits for it, to return the new id (see settle()). A request
+// that adds several things is ONE job and ONE history entry (CoreApi.importBatch).
 import type { ImportEntry, ImportOptions, ImportResult } from '../../shared/types';
-import { blockedRoots, checkLocalFile, LocalFileError, type Blocked } from '../import/localFile';
+import { blockedRoots, checkLocalFile, LocalFileError } from '../import/localFile';
 import type { Ctx, Req } from './context';
 import { needLibrary, remember, writer } from './context';
 import { indexFolders } from './shapes';
@@ -111,17 +110,13 @@ export function checkSourceUrl(url: string): URL {
 
 const NO_LOCAL_FILES = 'The browser extension cannot add files from this computer.';
 
-const blockedFor = new WeakMap<Req, Promise<Blocked[]>>();
-
 /** A file on this computer, by absolute path, under the same rule agents get (localFile.ts).
  * Refused for the browser extension: what it sends comes from web pages, and a page must never
  * pull files off this computer. */
-export async function checkFile(ctx: Ctx, r: Req, path: string): Promise<void> {
+async function checkFile(ctx: Ctx, r: Req, path: string): Promise<void> {
   if (r.fromExtension) throw new HttpError(400, NO_LOCAL_FILES);
-  let blocked = blockedFor.get(r); // once per request, not once per path of a batch
-  if (!blocked) blockedFor.set(r, (blocked = blockedRoots(ctx.host)));
   try {
-    await checkLocalFile(path, await blocked);
+    await checkLocalFile(path, await blockedRoots(ctx.host));
   } catch (e) {
     throw e instanceof LocalFileError ? new HttpError(400, e.message) : e;
   }
@@ -138,20 +133,10 @@ export async function pathEntry(
   return { path, opts: importOpts(spec, folders) };
 }
 
-/** An image address. Eagle reads file: URLs too, as a path import (never for the extension). */
-export async function urlEntry(
-  ctx: Ctx,
-  r: Req,
-  url: string,
-  spec: AddSpec,
-  folders: string[],
-): Promise<ImportEntry> {
-  const u = checkSourceUrl(url);
-  if (u.protocol === 'file:') {
-    if (r.fromExtension) throw new HttpError(400, NO_LOCAL_FILES);
-    if (u.host !== '' && u.host !== 'localhost') throw new HttpError(400, 'Invalid file url.');
-    return pathEntry(ctx, r, fileURLToPath(u), spec, folders);
-  }
+/** An image address from the browser extension (the only caller that sends URLs). Never a
+ * file: URL: a page must not pull files off this computer. */
+export function urlEntry(url: string, spec: AddSpec, folders: string[]): ImportEntry {
+  if (checkSourceUrl(url).protocol === 'file:') throw new HttpError(400, NO_LOCAL_FILES);
   // The page is the natural Referer for an image on it; Eagle sends it when headers are given.
   return compact({
     url,
@@ -194,10 +179,8 @@ export async function startAdd(ctx: Ctx, r: Req, entries: ImportEntry[]): Promis
   const job = (p: Promise<{ jobId: string }>): Promise<Started> =>
     p.then(({ jobId }) => ({ jobId }));
   let started: Started;
-  if (entries.length > 1) {
-    if (!w.importBatch) throw new HttpError(501, 'Adding several items at once is not supported.');
-    started = await job(w.importBatch(entries));
-  } else {
+  if (entries.length > 1) started = await job(w.importBatch(entries));
+  else {
     const e = entries[0];
     const o = e.opts ?? {};
     if (e.path) started = await job(w.importPaths([e.path], o));
@@ -227,9 +210,9 @@ function failIfNothing(res: Partial<ImportResult>): void {
   if (!res.added?.length && res.failed?.length) throw new HttpError(500, res.failed[0].reason);
 }
 
-/** Wait for what an add started and return the item each entry became (null = none). Waits for
+/** Wait for what a one-file add started and return the item it became (null = none). Waits for
  * the whole import (up to ctx.jobWaitMs, 10 minutes), because scripts add and then tag by id. */
-export async function settle(ctx: Ctx, s: Started): Promise<(string | null)[] | null> {
+export async function settle(ctx: Ctx, s: Started): Promise<string | null> {
   let res = s.result;
   if (!res) {
     if (!s.jobId) return null;
@@ -247,13 +230,8 @@ export async function settle(ctx: Ctx, s: Started): Promise<(string | null)[] | 
     res = job.result as ImportResult | undefined;
     if (!res) return null;
   }
-  if (res.entryIds) {
-    // A batch where nothing landed (the library turned read-only, every download failed) is an error.
-    if (res.entryIds.length && res.entryIds.every((id) => id === null)) failIfNothing(res);
-    return res.entryIds;
-  }
   failIfNothing(res);
-  return [res.added?.[0] ?? res.duplicates?.[0]?.existingId ?? null];
+  return res.added?.[0] ?? res.duplicates?.[0]?.existingId ?? null;
 }
 
 // ───────────────────────── data URLs ─────────────────────────

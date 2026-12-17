@@ -5,9 +5,13 @@ import { access, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileUrl, previewUrl, thumbUrl } from '../../shared/api';
 import { sharingOf } from '../../shared/sharing';
-import type { EagleItemRecord, KnownLibrary, LibraryRef } from '../../shared/types';
-import type { EagleLibrary, LibraryIndex, ScanProgress, UrlBuilder } from '../contracts';
-import { childPath } from '../eagle';
+import type { ItemRecord, KnownLibrary, LibraryRef } from '../../shared/types';
+import { childPath, openLibrary, probeLibrary, type Library } from '../eagle';
+import { Importer } from '../import';
+import { openIndex, type LibraryIndex, type ScanProgress } from '../index';
+import { QueryEngine, type UrlBuilder } from '../index/query';
+import { createJournal } from '../journal';
+import { createWatcher } from '../sync';
 import { pathExists } from '../libraries/fsutil';
 import { libraryRef } from '../libraryId';
 import { whyNotWritable } from '../safety/writeGuard';
@@ -47,7 +51,7 @@ export async function decideReadOnly(
   if (await env.userReadOnly(ref.path)) return { kind: 'user', reason: REASONS.user };
   if (whyNotWritable(ref.path)) return { kind: 'folder', reason: REASONS.fence };
   if (!(await canWrite(ref.path))) return { kind: 'folder', reason: REASONS.folder };
-  const eagle = await env.deps.eagleMonitor.check().catch(() => null);
+  const eagle = await env.eagleMonitor.check().catch(() => null);
   if (
     eagle?.running &&
     eagle.openLibraryPath &&
@@ -74,8 +78,8 @@ async function canWrite(dir: string): Promise<boolean> {
 export const NAME_MAX_CHARS = 120;
 
 /** The index lives under our own cache folder (paths.cache), so a test or a second profile never shares one. */
-export function openIndex(env: Env, ref: LibraryRef): LibraryIndex {
-  return env.deps.indexes.open(ref, { dir: join(env.paths.cache, 'index') });
+export function indexDir(env: Env): string {
+  return join(env.paths.cache, 'index');
 }
 
 export function makeUrls(env: Env, libraryId: string, index?: LibraryIndex): UrlBuilder {
@@ -97,7 +101,7 @@ export function makeUrls(env: Env, libraryId: string, index?: LibraryIndex): Url
  * library (someone else's, a downloaded one), so a name or ext that would leave the folder
  * (`jpg/../../x`) gives the folder itself instead.
  */
-export function filePathOf(dir: string, rec: Pick<EagleItemRecord, 'name' | 'ext'> | null): string {
+export function filePathOf(dir: string, rec: Pick<ItemRecord, 'name' | 'ext'> | null): string {
   if (!rec) return dir;
   try {
     return childPath(dir, `${rec.name}.${rec.ext}`);
@@ -118,7 +122,7 @@ export function applySharing(s: Session, entry: SharingEntry): void {
   const wasEagle = !!s.sharing?.eagle;
   s.sharing = sharingOf(entry);
   const eagle = !!s.sharing?.eagle;
-  if (eagle !== wasEagle) s.journal.clearAllPartnerPending?.(s.ref.id);
+  if (eagle !== wasEagle) s.journal.clearAllPartnerPending(s.ref.id);
   if (!eagle && s.protection) {
     s.protection.stop();
     s.protection = null;
@@ -135,35 +139,34 @@ export function applySharing(s: Session, entry: SharingEntry): void {
 }
 
 export async function openSession(env: Env, path: string, entry: SharingEntry): Promise<Session> {
-  const { deps } = env;
   const ref = libraryRef(path);
   if (!(await pathExists(join(ref.path, 'metadata.json')))) {
     throw new Error(
       `${quoted(ref.name)} doesn't look like a library (there is no metadata.json in it).`,
     );
   }
-  const probe = await deps.eagle.probe(ref.path);
+  const probe = await probeLibrary(ref.path);
   const version = probe.ok ? null : versionReason(probe.applicationVersion);
   const decision = await decideReadOnly(env, ref, version);
   const nameMaxChars = NAME_MAX_CHARS;
 
-  const journal = deps.createJournal({ dir: join(env.paths.data, 'journal') });
-  let lib: EagleLibrary | undefined;
+  const journal = createJournal({ dir: join(env.paths.data, 'journal') });
+  let lib: Library | undefined;
   let index: LibraryIndex | undefined;
   try {
-    const openedLib = (lib = await deps.eagle.open(ref.path, {
+    const openedLib = (lib = await openLibrary(ref.path, {
       readOnly: decision.reason !== null,
       journal,
       nameMaxChars,
     }));
     const root = (await openedLib.readRoot()).value;
-    const openedIndex = (index = openIndex(env, ref));
+    const openedIndex = (index = openIndex(ref, { dir: indexDir(env) }));
     const urls = makeUrls(env, ref.id, openedIndex);
-    const query = deps.queries.create(openedIndex, urls, (id) =>
+    const query = new QueryEngine(openedIndex, urls, (id) =>
       filePathOf(openedLib.itemDir(id), openedIndex.getRecord(id)),
     );
     await mkdir(env.paths.tmp, { recursive: true });
-    const importer = deps.importers.create({
+    const importer = new Importer({
       lib: openedLib,
       index: openedIndex,
       media: env.media(),
@@ -179,13 +182,12 @@ export async function openSession(env: Env, path: string, entry: SharingEntry): 
       query,
       journal,
       importer,
-      watcher: deps.createWatcher(),
+      watcher: createWatcher(),
       urls,
       root,
       readOnly: decision.reason !== null,
       readOnlyReason: decision.reason,
       readOnlyKind: decision.kind,
-      adapterReadOnly: decision.reason !== null,
       versionReason: version,
       // As saved: applySharing below sees no change, so the journal's pending list is kept.
       sharing: sharingOf(entry),

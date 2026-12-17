@@ -4,7 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { discoverLibraries } from './discovery';
 import { winePathToLinux } from '../wine';
 import { createKnownStore } from './known';
-import { DEFAULT_SETTINGS, createSettingsStore } from './settings';
+import { createSettingsStore } from './settings';
+import { DEFAULT_SETTINGS } from '../../shared/types';
 
 const base = resolve('.tmp/service');
 let dir: string;
@@ -41,31 +42,41 @@ describe('settings', () => {
     mkdirSync(cfg, { recursive: true });
     writeFileSync(
       join(cfg, 'settings.json'),
-      JSON.stringify({ theme: 'light', thumbSize: 'huge', mcpPort: 41999, nonsense: 1 }),
+      JSON.stringify({ layout: 'grid', thumbSize: 'huge', mcpPort: 41999, nonsense: 1 }),
     );
     const store = createSettingsStore(cfg);
     const s = await store.load();
-    expect(s).toEqual({ ...DEFAULT_SETTINGS, theme: 'light', mcpPort: 41999 });
+    expect(s).toEqual({ ...DEFAULT_SETTINGS, layout: 'grid', mcpPort: 41999 });
   });
 
-  it('a settings.json from an older build (the removed editing switches) loads, and the next save drops them', async () => {
+  it('a settings.json from an older build (removed settings) loads, and the next save drops them', async () => {
     const cfg = join(dir, 'settings-old');
     mkdirSync(cfg, { recursive: true });
-    const old = { writableRoots: ['/x'], allowProtectedWrites: true, windowsNameMaxChars: 90 };
-    writeFileSync(join(cfg, 'settings.json'), JSON.stringify({ theme: 'light', ...old }));
+    const old = { writableRoots: ['/x'], allowProtectedWrites: true, theme: 'light' };
+    writeFileSync(join(cfg, 'settings.json'), JSON.stringify({ layout: 'grid', ...old }));
     const store = createSettingsStore(cfg);
-    expect(await store.load()).toEqual({ ...DEFAULT_SETTINGS, theme: 'light' });
+    expect(await store.load()).toEqual({ ...DEFAULT_SETTINGS, layout: 'grid' });
     await store.update({ thumbSize: 200 });
     const saved = JSON.parse(readFileSync(join(cfg, 'settings.json'), 'utf8'));
-    expect(Object.keys(saved)).not.toContain('writableRoots');
-    expect(saved).toEqual({ ...DEFAULT_SETTINGS, theme: 'light', thumbSize: 200 });
+    expect(Object.keys(saved)).not.toContain('theme');
+    expect(saved).toEqual({ ...DEFAULT_SETTINGS, layout: 'grid', thumbSize: 200 });
   });
 
   it('rejects bad values from the UI and clamps numbers', async () => {
     const store = createSettingsStore(join(dir, 'settings-b'));
     await store.load();
-    await expect(store.update({ theme: 'purple' as never })).rejects.toThrow(/theme/);
+    await expect(store.update({ layout: 'purple' as never })).rejects.toThrow(/layout/);
     expect((await store.update({ thumbSize: 5000 })).thumbSize).toBe(1000);
+  });
+
+  it('two saves that overlap both land, in memory and on disk', async () => {
+    const cfg = join(dir, 'settings-c');
+    const store = createSettingsStore(cfg);
+    await store.load();
+    await Promise.all([store.update({ thumbSize: 300 }), store.update({ showNames: false })]);
+    const want = { ...DEFAULT_SETTINGS, thumbSize: 300, showNames: false };
+    expect(store.get()).toEqual(want);
+    expect(JSON.parse(readFileSync(join(cfg, 'settings.json'), 'utf8'))).toEqual(want);
   });
 });
 

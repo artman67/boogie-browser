@@ -15,7 +15,9 @@
   import Props from './Props.svelte';
   import TagsSection from './TagsSection.svelte';
   import { openLink } from '../../lib/files';
-  import { editSelected, restoreItems } from './edit';
+  import { restore } from '../../lib/itemActions';
+  import { editSelected } from './edit';
+  import { selected } from './model.svelte';
   import { commonValue } from './logic';
 
   let { items, ids: selectedIds }: { items: Item[]; ids: string[] } = $props();
@@ -39,8 +41,14 @@
         ? 'In the trash'
         : `${trashed.length} of ${items.length} are in the trash`}</span
     >
-    <button type="button" disabled={readonly} onclick={() => restoreItems(trashed.map((i) => i.id))}
-      ><RotateCcw size={12} />Restore</button
+    <button
+      type="button"
+      disabled={readonly}
+      onclick={() =>
+        restore(
+          trashed.map((i) => i.id),
+          { after: (ids) => selected.refresh(ids) },
+        )}><RotateCcw size={12} />Restore</button
     >
   </div>
 {/if}
@@ -120,10 +128,10 @@
     gap: 8px;
     margin-bottom: 10px;
     padding: 6px 8px 6px 10px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: color-mix(in srgb, var(--warn) 14%, transparent);
     color: var(--warn);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .msg {
     flex: 1;
@@ -137,7 +145,7 @@
     border-radius: 5px;
     background: var(--chip);
     color: var(--tx);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     cursor: pointer;
   }
   .trash button:disabled {

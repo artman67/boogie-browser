@@ -13,7 +13,8 @@
   import { canonicalTag, recentTags, starredTags, tagExists } from '../../lib/tags';
   import { items } from '../../lib/stores/items.svelte';
   import { library } from '../../lib/stores/library.svelte';
-  import Modal from './Modal.svelte';
+  import Modal from '../dialogs/Modal.svelte';
+  import { ListNav } from '../../lib/ui/listNav.svelte';
 
   let { ids, onclose }: { ids: string[]; onclose: () => void } = $props();
 
@@ -23,13 +24,13 @@
   const recentKey = `recentTags.${library.state?.ref.id ?? 'none'}`;
 
   let text = $state('');
-  let hi = $state(-1);
   let loaded = $state(false);
   /** tag -> how many of the sampled items carry it */
   let have = $state.raw(new Map<string, number>());
   let sugg = $state.raw<{ label: string; count: number }[]>([]);
   let recent = $state.raw(readList(recentKey));
   let listEl = $state<HTMLDivElement | null>(null);
+  const nav = new ListNav({ count: () => rows.length, list: () => listEl, allowNone: true });
 
   type State = 'all' | 'some' | 'none';
   interface Row {
@@ -139,7 +140,7 @@
   let seq = 0;
   $effect(() => {
     const q = text.trim();
-    hi = q ? 0 : -1;
+    nav.hi = q ? 0 : -1;
     if (!q || q.includes(',')) return void (sugg = []);
     const mine = ++seq;
     const t = setTimeout(async () => {
@@ -195,8 +196,8 @@
   }
 
   /** Enter: adds (never removes), and clears the box so you can type the next tag. */
-  function enter() {
-    const row = rows[hi];
+  function enter(i: number) {
+    const row = rows[i];
     if (row) {
       if (row.state === 'all' && !row.create) return void (text = '');
       if (row.many) return void add(row.many).then(() => (text = ''));
@@ -204,21 +205,9 @@
     }
     if (!text.trim()) onclose();
   }
-
-  function onkey(e: KeyboardEvent) {
-    if (e.key === 'ArrowDown') hi = Math.min(hi + 1, rows.length - 1);
-    else if (e.key === 'ArrowUp') hi = Math.max(hi - 1, -1);
-    else if (e.key === 'Enter') enter();
-    else return;
-    e.preventDefault();
-    if (e.key !== 'Enter')
-      void Promise.resolve().then(() =>
-        listEl?.querySelector('.row.hi')?.scrollIntoView({ block: 'nearest' }),
-      );
-  }
 </script>
 
-<Modal {onclose} label="Tags" width={440}>
+<Modal layer="picker" {onclose} label="Tags" width={440}>
   <div class="head">
     <h2>Tags</h2>
     <span class="n">{plural(ids.length, 'item')}</span>
@@ -239,7 +228,7 @@
         autocomplete="off"
         spellcheck="false"
         bind:value={text}
-        onkeydown={onkey}
+        onkeydown={(e) => nav.key(e, enter)}
       />
     </div>
     <div
@@ -254,14 +243,14 @@
         {#if i === 0 || rows[i - 1].section !== row.section}<h6>{row.section}</h6>{/if}
         <div
           class="row"
-          class:hi={i === hi}
+          class:hi={i === nav.at}
           role="option"
           tabindex="-1"
           aria-selected={row.state === 'all'}
           onmousedown={(ev) => ev.preventDefault()}
           onclick={() => toggle(row)}
           onkeydown={() => {}}
-          onmousemove={() => (hi = i)}
+          onmousemove={() => (nav.hi = i)}
         >
           {#if row.create}
             <span class="box new"><Plus size={12} /></span>
@@ -309,7 +298,7 @@
   }
   .n {
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .inrow {
     display: flex;
@@ -347,7 +336,7 @@
   }
   h6 {
     margin: 10px 8px 4px;
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -398,14 +387,14 @@
   }
   .d {
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-variant-numeric: tabular-nums;
   }
   .empty,
   .note,
   .ro {
     margin: 10px 16px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--fa);
   }
   .ro {
@@ -421,17 +410,17 @@
     gap: 16px;
     padding: 8px 12px 8px 18px;
     border-top: 1px solid var(--line);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .done {
     margin-left: auto;
     height: 26px;
     padding: 0 12px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--chip);
     color: var(--tx);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .done:hover {
     background: var(--chip-line);

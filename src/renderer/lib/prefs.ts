@@ -9,21 +9,11 @@ import type { AppSettings } from '../../shared/types';
 export const ZOOM_MIN = 80;
 export const ZOOM_MAX = 400;
 
-function save(patch: Partial<AppSettings>): void {
-  void library
-    .updateSettings(patch)
-    .catch((e) => console.warn('Could not save the view setting', e));
-}
-
-let zoomTimer: ReturnType<typeof setTimeout> | undefined;
-
 /** The slider, Ctrl+wheel and Ctrl+= / Ctrl+-. Saved once you stop (500 ms). */
 export function setThumbSize(size: number): void {
   const next = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, size)));
-  if (next === view.thumbSize) return;
-  view.thumbSize = next;
-  clearTimeout(zoomTimer);
-  zoomTimer = setTimeout(() => save({ thumbSize: next }), 500);
+  if (next !== view.thumbSize)
+    void library.updateSettings({ thumbSize: next }, { debounceMs: 500 });
 }
 
 export const zoomBy = (delta: number) => setThumbSize(view.thumbSize + delta);
@@ -62,29 +52,21 @@ export function setLayout(layout: AppSettings['layout']): void {
     view.setFolderView(view.scope.id, layout === 'list' ? 'details' : 'icons');
     if (layout === 'list') return;
   }
-  view.layout = layout;
-  save({ layout });
+  void library.updateSettings({ layout });
 }
 
-export function toggleNames(): void {
-  view.showNames = !view.showNames;
-  save({ showNames: view.showNames });
-}
+export const toggleNames = () => library.updateSettings({ showNames: !view.showNames });
+export const toggleMeta = () => library.updateSettings({ showMeta: !view.showMeta });
 
-export function toggleMeta(): void {
-  view.showMeta = !view.showMeta;
-  save({ showMeta: view.showMeta });
-}
-
-export function toggleSubfolders(): void {
+export function toggleSubfolders(): Promise<boolean> {
   const on = !view.showSubfolderContents;
-  view.showSubfolderContents = on;
-  save({ showSubfolderContents: on });
+  const saved = library.updateSettings({ showSubfolderContents: on });
   // A folder already on screen switches over without becoming a new step in the back list.
   if (view.scope.kind === 'folder') {
     view.scope = { ...view.scope, includeSubfolders: on };
     view.run(0);
   }
+  return saved;
 }
 
 export function toggleChecker(): void {

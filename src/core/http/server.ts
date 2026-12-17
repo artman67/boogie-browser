@@ -1,6 +1,6 @@
 // The HTTP plumbing shared by both ports: who may talk to us (Host and Origin checks), body
 // reading with a size cap, routing, the JSON envelope, and listening on both loopback
-// addresses. The routes themselves live in v1.ts, v2.ts and extension.ts.
+// addresses. The routes themselves live in v1.ts and extension.ts.
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Ctx, Req, RouteTable } from './context';

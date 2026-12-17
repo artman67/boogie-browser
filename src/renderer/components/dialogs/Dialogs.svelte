@@ -2,6 +2,7 @@
   // Renders the dialog named by ui.dialog.kind. One at a time; each is its own component and
   // wraps itself in <Modal>. Also starts the job feed so import/duplicate results can open.
   import { onMount } from 'svelte';
+  import { free } from '../../lib/commandGuards';
   import { registerCommands } from '../../lib/commands.svelte';
   import { library } from '../../lib/stores/library.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
@@ -24,7 +25,6 @@
   // Ways in to the dialogs that nothing else opens: the palette entries and Ctrl+, for settings.
   onMount(() => {
     jobs.init();
-    const free = () => !ui.dialog;
     return registerCommands([
       {
         id: 'app.settings',
@@ -33,7 +33,7 @@
         icon: 'settings',
         keys: ['Ctrl+,'],
         allowInInput: true,
-        when: free,
+        when: () => !ui.dialog, // also from inside the palette or a picker
         run: () => ui.openDialog('settings'),
       },
       {
@@ -57,14 +57,14 @@
         title: 'Manage tags…',
         group: 'Tags',
         icon: 'tags',
-        when: () => free() && !!library.state,
+        when: (c) => free(c) && !!library.state,
         run: () => ui.openDialog('tagManager'),
       },
       {
         id: 'library.conflicts',
         title: 'Show conflicted copies…',
         group: 'Library',
-        when: () => free() && !!library.status?.sync.conflicts.length,
+        when: (c) => free(c) && !!library.status?.sync.conflicts.length,
         run: () => ui.openDialog('conflicts'),
       },
       {
@@ -73,7 +73,7 @@
         group: 'App',
         icon: 'keyboard',
         keys: ['Ctrl+/', 'Shift+?'],
-        when: (c) => free() && c.region !== 'overlay',
+        when: free,
         run: () => ui.openDialog('shortcuts'),
       },
       {
@@ -81,7 +81,7 @@
         title: 'Add from URL…',
         group: 'Library',
         icon: 'link',
-        when: () => free() && !!library.state && !library.readOnly,
+        when: (c) => free(c) && !!library.state && !library.readOnly,
         run: () => ui.openDialog('addUrl'),
       },
       {
@@ -89,7 +89,7 @@
         title: 'Show the latest import…',
         group: 'Library',
         icon: 'download',
-        when: () => free() && !!jobs.latestImport,
+        when: (c) => free(c) && !!jobs.latestImport,
         run: () => ui.openDialog('import'),
       },
     ]);

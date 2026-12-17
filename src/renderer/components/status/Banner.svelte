@@ -102,7 +102,7 @@
     gap: 10px;
     min-height: 34px;
     padding: 5px 14px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     border-bottom: 1px solid var(--line);
     flex: none;
   }

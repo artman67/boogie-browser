@@ -2,15 +2,27 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Actor, EagleItemRecord, ItemPatch, MutationResult, Scope } from '../../shared/types';
-import { applyWrites, editItems, ensureWritable, runGroup, toResult, writeRoot } from './group';
+import type { Actor, ItemRecord, ItemPatch, MutationResult, Scope } from '../../shared/types';
+import {
+  adapterSkip,
+  applyWrites,
+  editItems,
+  ensureWritable,
+  runGroup,
+  toResult,
+  writeRoot,
+} from './group';
+import { isSkippableItemError } from '../eagle';
 import { isItemId } from '../eagle/ids';
 import { itemsText, patchLabel, quoted } from './labels';
-import { expandRenameTemplate, type RenameOptions } from './rename';
+import { expandRenameTemplate, type RenameOptions } from '../../shared/rename';
 import { cleanIds, notFound, skip, skipUntouched, unchanged } from './skips';
-import { allTrashedIds, existingIds, trashedAmong } from './sql';
 import type { Session } from './types';
-import { chunks, mapLimit, unique } from './util';
+import { chunks, mapLimit } from '../pool';
+import { unique } from './util';
+import * as edits from '../eagle/edits';
+import * as order from '../eagle/order';
+import * as tree from '../eagle/root';
 
 const clampStar = (n: number): number =>
   Number.isFinite(n) ? Math.max(0, Math.min(5, Math.round(n))) : 0;
@@ -24,7 +36,6 @@ export async function updateItems(
   patch: ItemPatch,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { edits, tree } = s.env.deps.helpers;
   const { ids, bad } = cleanIds(rawIds);
   if (patch.name !== undefined) {
     if (ids.length !== 1)
@@ -40,7 +51,7 @@ export async function updateItems(
     unique(folderIds.flatMap((id) => tree.autoTagsFor(s.root, id)));
   const addAutoTags = autoTags(patch.addFolders ?? []);
 
-  const mutate = (rec: EagleItemRecord) => {
+  const mutate = (rec: ItemRecord) => {
     if (patch.setTags) edits.setTags(rec, patch.setTags);
     if (patch.addTags?.length) edits.addTags(rec, patch.addTags);
     if (patch.removeTags?.length) edits.removeTags(rec, patch.removeTags);
@@ -59,7 +70,7 @@ export async function updateItems(
   const hasFieldEdits = Object.values(fieldPatch).some((v) => v !== undefined);
 
   const folderName = (id: string) => tree.findFolder(s.root, id)?.name;
-  const existing = existingIds(s.index, ids);
+  const existing = s.index.existingIds(ids);
   const { entry, t } = await runGroup(
     s,
     actor,
@@ -88,11 +99,11 @@ async function simpleEdit(
   rawIds: string[],
   kind: 'trash' | 'items',
   label: (n: number) => string,
-  mutate: (rec: EagleItemRecord) => boolean | void,
+  mutate: (rec: ItemRecord) => boolean | void,
 ): Promise<MutationResult> {
   ensureWritable(s);
   const { ids, bad } = cleanIds(rawIds);
-  const existing = existingIds(s.index, ids);
+  const existing = s.index.existingIds(ids);
   const { entry, t } = await runGroup(s, actor, label(ids.length), kind, async (ctx, t) => {
     t.skipped.push(...bad);
     await editItems(
@@ -109,7 +120,6 @@ async function simpleEdit(
 }
 
 export function trashItems(s: Session, actor: Actor, ids: string[]): Promise<MutationResult> {
-  const { edits } = s.env.deps.helpers;
   return simpleEdit(
     s,
     actor,
@@ -124,7 +134,6 @@ export function trashItems(s: Session, actor: Actor, ids: string[]): Promise<Mut
 }
 
 export function restoreItems(s: Session, actor: Actor, ids: string[]): Promise<MutationResult> {
-  const { edits } = s.env.deps.helpers;
   return simpleEdit(
     s,
     actor,
@@ -147,7 +156,7 @@ export async function deletePermanently(
 ): Promise<MutationResult> {
   ensureWritable(s);
   const { ids, bad } = cleanIds(rawIds);
-  const trashed = trashedAmong(s.index, ids);
+  const trashed = s.index.trashedIds(ids);
   const makeLabel = label ?? ((n: number) => `Deleted ${itemsText(n)} for good`);
   const { entry, t } = await runGroup(
     s,
@@ -189,7 +198,7 @@ export function emptyTrash(s: Session, actor: Actor): Promise<MutationResult> {
   return deletePermanently(
     s,
     actor,
-    allTrashedIds(s.index),
+    [...s.index.trashedIds()],
     (n) => `Emptied the trash (${itemsText(n)})`,
   );
 }
@@ -204,7 +213,6 @@ export async function reorderItems(
   beforeId: string | null,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { tree, order, edits } = s.env.deps.helpers;
   const folder = tree.findFolder(s.root, folderId);
   if (!folder) throw new Error('That folder does not exist.');
   if (beforeId !== null && !isItemId(beforeId)) throw new Error('That spot is not a valid item.');
@@ -269,12 +277,19 @@ export async function reorderItems(
     movedList.forEach((id, i) => rewrite.set(id, fresh[i]));
 
     await mapLimit([...rewrite], 8, async ([id, key]) => {
-      applyWrites(s, t, [
-        await s.lib.updateItem(id, (rec) => edits.setOrder(rec, folderId, key), ctx),
-      ]);
+      try {
+        applyWrites(s, t, [
+          await s.lib.updateItem(id, (rec) => edits.setOrder(rec, folderId, key), ctx),
+        ]);
+      } catch (e) {
+        // One item gone from disk must not stop the drag (as in editItems).
+        if (!isSkippableItemError(e)) throw e;
+        t.skipped.push(adapterSkip(id, e.message));
+      }
     });
-    t.count = movedList.length;
-    t.label = label(movedList.length);
+    const written = movedList.filter((id) => t.changed.has(id)).length;
+    t.count = written;
+    t.label = label(written);
   });
   return toResult(entry, t);
 }
@@ -291,7 +306,7 @@ export async function renameItems(
   ensureWritable(s);
   if (!template.trim()) throw new Error('Type a name pattern first.');
   const { ids, bad } = cleanIds(rawIds);
-  const found: { id: string; rec: EagleItemRecord }[] = [];
+  const found: { id: string; rec: ItemRecord }[] = [];
   const missing: string[] = [];
   for (const id of ids) {
     const rec = s.index.getRecord(id);
@@ -367,7 +382,7 @@ export function refreshThumbnails(
               t.skipped.push(skip(id, 'The original file is missing.'));
               continue;
             }
-            const thumb = await media.eagleThumbnail(source, await media.probe(source));
+            const thumb = await media.makeThumbnail(source, await media.probe(source));
             if (!thumb.bytes && !thumb.noThumbnail) {
               t.skipped.push(skip(id, 'A thumbnail could not be made for this file.'));
               continue;
@@ -431,7 +446,7 @@ export async function setCustomThumbnail(
     throw new Error('That picture file could not be found.');
   const media = s.env.media();
   const probe = await media.probe(imagePath);
-  const made = await media.eagleThumbnail(imagePath, probe, undefined, { force: true });
+  const made = await media.makeThumbnail(imagePath, probe, undefined, { force: true });
   if (!made.bytes?.length)
     throw new Error('That file has no picture Boogie can use as a thumbnail. Pick an image.');
   const bytes = made.bytes;

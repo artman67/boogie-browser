@@ -2,7 +2,6 @@
 // showing the result at once, since the change event from the core can arrive a moment later.
 import { api } from '../../lib/api';
 import { canEdit, editItems, mutate } from '../../lib/edit';
-import { plural } from '../../lib/format';
 import type { FolderPatch, ItemPatch } from '../../../shared/types';
 import { selected } from './model.svelte';
 
@@ -29,10 +28,4 @@ export async function editSelected(
 export async function editFolder(id: string, patch: FolderPatch): Promise<boolean> {
   if (!canEdit()) return false;
   return !!(await mutate(() => api.updateFolder(id, patch)));
-}
-
-export async function restoreItems(ids: string[]): Promise<void> {
-  if (!ids.length || !canEdit()) return;
-  if (await mutate(() => api.restoreItems(ids), `Restored ${plural(ids.length, 'item')}`))
-    await selected.refresh(ids);
 }

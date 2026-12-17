@@ -93,7 +93,7 @@
   p {
     margin: 0;
     max-width: 380px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     color: var(--mu);
   }
   .soft {
@@ -107,7 +107,7 @@
     background: var(--chip);
     border: 1px solid var(--chip-line);
     color: var(--tx);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .btn:hover {
     background: var(--hov);

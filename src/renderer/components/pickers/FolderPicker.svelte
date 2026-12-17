@@ -22,9 +22,9 @@
   import { library } from '../../lib/stores/library.svelte';
   import { view } from '../../lib/stores/view.svelte';
   import { FOLDER_COLORS, type Scope } from '../../../shared/types';
-  import { filterUi } from '../filters/filterUi.svelte';
   import { rememberFolder } from '../../lib/lastFolder';
-  import Modal from './Modal.svelte';
+  import Modal from '../dialogs/Modal.svelte';
+  import { ListNav } from '../../lib/ui/listNav.svelte';
 
   let {
     mode,
@@ -54,9 +54,9 @@
 
   const recentKey = `recentFolders.${library.state?.ref.id ?? 'none'}`;
   let text = $state('');
-  let hi = $state(0);
   let busy = $state(false);
   let listEl = $state<HTMLDivElement | null>(null);
+  const nav = new ListNav({ count: () => rows.length, list: () => listEl });
 
   const folderEntries = $derived<Entry[]>(
     [...library.folders].map(([id, f]) => ({
@@ -152,9 +152,6 @@
     return rows;
   });
 
-  // The highlighted row, kept inside the list as it changes (typing starts it over at the top).
-  const at = $derived(Math.min(hi, Math.max(rows.length - 1, 0)));
-
   const scope = $derived(view.scope);
   const fromFolder = $derived(
     scope.kind === 'folder' ? library.folder(scope.id)?.node.name : undefined,
@@ -170,7 +167,7 @@
       if (!e?.scope) return;
       onclose();
       if (e.kind === 'folder') pushRecent(recentKey, e.id);
-      view.setScope(e.scope, { keepFilter: filterUi.lock });
+      view.setScope(e.scope);
       return;
     }
     if (!ids.length || !canEdit()) return;
@@ -210,19 +207,6 @@
     }
   }
 
-  function onkey(e: KeyboardEvent) {
-    if (e.key === 'ArrowDown') hi = Math.min(at + 1, rows.length - 1);
-    else if (e.key === 'ArrowUp') hi = Math.max(at - 1, 0);
-    else if (e.key === 'Enter') {
-      if (rows[at]) void run(rows[at], e.shiftKey);
-    } else return;
-    e.preventDefault();
-    if (e.key !== 'Enter')
-      void Promise.resolve().then(() =>
-        listEl?.querySelector('.row.hi')?.scrollIntoView({ block: 'nearest' }),
-      );
-  }
-
   const verb = $derived(mode === 'move' && fromFolder ? 'Move' : 'Add');
   const title = $derived(
     mode === 'goto'
@@ -233,7 +217,7 @@
   );
 </script>
 
-<Modal {onclose} label={title} width={560}>
+<Modal layer="picker" {onclose} label={title} width={560}>
   <div class="in">
     <Search size={17} />
     <input
@@ -243,8 +227,11 @@
       autocomplete="off"
       spellcheck="false"
       bind:value={text}
-      oninput={() => (hi = 0)}
-      onkeydown={onkey}
+      oninput={() => (nav.hi = 0)}
+      onkeydown={(e) =>
+        nav.key(e, (i, e) => {
+          if (rows[i]) void run(rows[i], e.shiftKey);
+        })}
     />
     <span class="ctx">{title}</span>
   </div>
@@ -259,14 +246,14 @@
       {#if i === 0 || rows[i - 1].section !== row.section}<h6>{row.section}</h6>{/if}
       <div
         class="row"
-        class:hi={i === at}
+        class:hi={i === nav.at}
         role="option"
         tabindex="-1"
-        aria-selected={i === at}
+        aria-selected={i === nav.at}
         onmousedown={(ev) => ev.preventDefault()}
         onclick={(ev) => run(row, ev.shiftKey)}
         onkeydown={() => {}}
-        onmousemove={() => (hi = i)}
+        onmousemove={() => (nav.hi = i)}
       >
         {#if e}
           <e.icon
@@ -325,7 +312,7 @@
     color: var(--fa);
   }
   .ctx {
-    font-size: 12px;
+    font-size: var(--fs-body);
     white-space: nowrap;
   }
   .list {
@@ -336,7 +323,7 @@
   }
   h6 {
     margin: 10px 10px 4px;
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -369,7 +356,7 @@
     flex: 1 1 0;
     min-width: 0;
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -381,12 +368,12 @@
   }
   .d {
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     font-variant-numeric: tabular-nums;
   }
   .empty {
     margin: 12px 18px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     color: var(--fa);
   }
   .ro {
@@ -397,7 +384,7 @@
     gap: 16px;
     padding: 10px 18px;
     border-top: 1px solid var(--line);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
     flex: none;
   }

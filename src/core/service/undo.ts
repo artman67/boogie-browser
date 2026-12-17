@@ -2,7 +2,7 @@
 // it never clobbers a later edit); this file applies the plan as one new group.
 import { readFile } from 'node:fs/promises';
 import type { Actor, HistoryEntry, UndoResult } from '../../shared/types';
-import type { ChangeContext, UndoPlan } from '../contracts';
+import type { ChangeContext, UndoPlan } from '../journal';
 import {
   applyWrites,
   ensureWritable,
@@ -14,7 +14,7 @@ import {
 import { itemsText, quoted } from './labels';
 import { loadLibraryFiles } from './state';
 import type { Session, Touch } from './types';
-import { mapLimit } from './util';
+import { mapLimit } from '../pool';
 
 const NOTHING: UndoResult = { groupId: null, reverted: 0, conflicts: [] };
 
@@ -134,7 +134,7 @@ export function keepTheirs(s: Session, groupId: string): HistoryEntry {
   if (!entry.staleOverwrite)
     throw new Error('Only a change that may have been overwritten can be kept that way.');
   if (entry.undoneBy) throw new Error('Your change was already put back.');
-  const kept = s.journal.markKeptTheirs?.(groupId) ?? entry;
+  const kept = s.journal.markKeptTheirs(groupId) ?? entry;
   s.env.emit('history', kept);
   s.env.statusChanged();
   return kept;
@@ -199,8 +199,8 @@ async function applyUndo(
 async function undoSmallFiles(s: Session, ctx: ChangeContext, plan: UndoPlan): Promise<number> {
   let done = 0;
   if (plan.tagsFile) await settleSharedFile(s, 'tags.json');
-  if (plan.tagsFile && (await s.lib.updateTagsFile?.(plan.tagsFile, ctx))) done++;
-  if (plan.savedFilters && (await s.lib.updateSavedFilters?.(plan.savedFilters, ctx))) done++;
+  if (plan.tagsFile && (await s.lib.updateTagsFile(plan.tagsFile, ctx))) done++;
+  if (plan.savedFilters && (await s.lib.updateSavedFilters(plan.savedFilters, ctx))) done++;
   if (plan.tagsFile) await loadLibraryFiles(s, 'tags');
   if (plan.savedFilters) await loadLibraryFiles(s, 'savedFilters');
   return done;

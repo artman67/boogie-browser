@@ -11,8 +11,7 @@ import {
 } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { EagleItemRecord } from '../../shared/types';
-import type { NewItemInit } from '../contracts';
+import type { ItemRecord } from '../../shared/types';
 import { WriteBlockedError, setWritableRoots } from '../safety/writeGuard';
 import { tempNameFor } from './atomic';
 import { addTags, removeTags, restore, setStar, trash } from './edits';
@@ -25,7 +24,7 @@ import {
   UnsupportedVersionError,
 } from './errors';
 import { openLibrary } from './library';
-import { buildItemRecord } from './newItem';
+import { buildItemRecord, type NewItemInit } from './newItem';
 import { isBlankOrNul } from './json';
 import { addFolder, renameFolder } from './root';
 import { SKEW_MARGIN_MS } from './stamp';
@@ -94,7 +93,8 @@ describe('editing an item', () => {
 
     await lib.flushMtime();
     const mtimeText = await readText(join(path, 'mtime.json'));
-    expect(mtimeText).toBe(JSON.stringify({ [A]: w!.lastModified, all: 3 }));
+    // The sample's mtime.json is {}: our `all` counts only items we add or remove.
+    expect(mtimeText).toBe(JSON.stringify({ [A]: w!.lastModified, all: 0 }));
     expect(Object.keys(JSON.parse(mtimeText)).at(-1)).toBe('all');
     expect(lib.recentSelfWrites().has(`images/${A}.info/metadata.json`)).toBe(true);
     expect(lib.recentSelfWrites().has('mtime.json')).toBe(true);
@@ -103,11 +103,11 @@ describe('editing an item', () => {
 
   it('appends lastModified when the record had none, and never lets it go backwards', async () => {
     const path = await copyTemplate();
-    const rec = await readJson<EagleItemRecord>(metaPath(path, B));
+    const rec = await readJson<ItemRecord>(metaPath(path, B));
     delete rec.lastModified;
     await writeText(metaPath(path, B), JSON.stringify(rec));
     const future = Date.now() + 3_600_000; // this machine's clock is behind whoever wrote it
-    const recC = await readJson<EagleItemRecord>(metaPath(path, C));
+    const recC = await readJson<ItemRecord>(metaPath(path, C));
     recC.lastModified = future;
     await writeText(metaPath(path, C), JSON.stringify(recC));
     const { lib } = await openLib(path);
@@ -379,17 +379,6 @@ describe('root metadata.json', () => {
     expect(after.modificationTime).toBeGreaterThan(before.modificationTime);
     // the existing folder record is untouched, even its extendTags and pinyin
     expect(JSON.stringify(after.folders[0])).toBe(JSON.stringify(before.folders[0]));
-    expect(Object.keys(after.folders[1])).toEqual([
-      'id',
-      'name',
-      'description',
-      'children',
-      'modificationTime',
-      'tags',
-      'iconColor',
-      'password',
-      'passwordTips',
-    ]);
     expect(after.folders[1]).toMatchObject({
       id: newId,
       name: 'New Folder',
@@ -422,33 +411,6 @@ describe('root metadata.json', () => {
     await lib.close();
   });
 
-  it('strips extendTags and pinyin only from the folder records it changes', async () => {
-    const path = await copyTemplate();
-    const firstName = (await readJson(join(path, 'metadata.json'))).folders[0].name;
-    const { lib } = await openLib(path);
-    await lib.updateRoot((root) => {
-      root.folders.push({
-        ...root.folders[0],
-        id: 'OTHERFOLDER01',
-        name: 'Copy',
-        extendTags: [],
-        pinyin: 'Copy',
-        isExpand: true,
-      } as any);
-    }, ctx);
-    let root = await readJson(join(path, 'metadata.json'));
-    expect(root.folders[0].pinyin).toBe(firstName); // untouched, still there
-    expect('pinyin' in root.folders[1]).toBe(false);
-    expect('extendTags' in root.folders[1]).toBe(false);
-    expect('isExpand' in root.folders[1]).toBe(false);
-    await lib.updateRoot((r) => renameFolder(r, 'MCMAU0FCY6HY9', 'Drawings'), ctx);
-    root = await readJson(join(path, 'metadata.json'));
-    expect(root.folders[0].name).toBe('Drawings');
-    expect('pinyin' in root.folders[0]).toBe(false);
-    expect('extendTags' in root.folders[0]).toBe(false);
-    await lib.close();
-  });
-
   it('keeps 100 backups, never deletes the new one or a file that is not backup-*.json', async () => {
     const path = await copyTemplate();
     const dir = join(path, 'backup');
@@ -470,6 +432,23 @@ describe('root metadata.json', () => {
     expect(mine).toHaveLength(1); // the new one survived although it sorts oldest
     expect(await readText(join(dir, mine[0]))).toBe(res!.after);
     expect(backups.filter((n) => n.startsWith('backup-2026-01-15'))).toHaveLength(0); // the oldest went first
+    await lib.close();
+  });
+
+  it('a renamed folder keeps every key it does not understand, in place, but drops pinyin', async () => {
+    const path = await copyTemplate();
+    const before = await readJson(join(path, 'metadata.json'));
+    before.folders[0].xNative = 1;
+    await writeText(join(path, 'metadata.json'), JSON.stringify(before));
+    const { lib } = await openLib(path);
+    await lib.updateRoot((r) => renameFolder(r, 'MCMAU0FCY6HY9', 'Drawings'), ctx);
+    const after = (await readJson(join(path, 'metadata.json'))).folders[0];
+    const { pinyin, ...rest } = before.folders[0];
+    expect(pinyin).toBeDefined();
+    expect(after).toEqual({ ...rest, name: 'Drawings' });
+    expect(Object.keys(after)).toEqual(Object.keys(rest));
+    // Eagle derives pinyin (its search key) from the name only when it is missing; extendTags
+    // and isExpand it recomputes on load, so they stay.
     await lib.close();
   });
 
@@ -524,7 +503,7 @@ describe('root metadata.json', () => {
 });
 
 describe('mtime.json', () => {
-  it('keeps existing entries in place, inserts new ones before all, always raises, fixes all', async () => {
+  it('keeps existing entries in place, inserts new ones before all, always raises', async () => {
     const path = await copyTemplate();
     await writeText(
       join(path, 'mtime.json'),
@@ -544,7 +523,7 @@ describe('mtime.json', () => {
         OLDID00000001: 7,
         [A]: 1,
         [C]: wC!.lastModified,
-        all: 3,
+        all: 99, // the file's own count (Eagle rewrites it with its own anyway)
       }),
     );
     await lib.close();
@@ -613,7 +592,7 @@ describe('mtime.json', () => {
     expect(await lib.readMtimeIndex()).toEqual({});
     const w = await lib.updateItem(A, (r) => addTags(r, ['x']), ctx);
     await lib.flushMtime();
-    expect(await readJson(join(path, 'mtime.json'))).toEqual({ [A]: w!.lastModified, all: 3 });
+    expect(await readJson(join(path, 'mtime.json'))).toEqual({ [A]: w!.lastModified, all: 0 });
     expect(tempNameFor(join(path, 'mtime.json'))).not.toMatch(/mtime/i);
     expect(tempNameFor(join(path, 'metadata.json'))).toMatch(
       /^~\$metadata\.json\.[0-9a-f]{8}\.tmp$/,
@@ -798,7 +777,7 @@ describe('createItem', () => {
     const mtime = await readJson(join(path, 'mtime.json'));
     expect(mtime[id]).toBe(record.lastModified);
     expect(Object.keys(mtime).at(-1)).toBe('all');
-    expect(mtime.all).toBe(4);
+    expect(mtime.all).toBe(1); // the sample's mtime.json was {}: one item added
     expect(await lib.readItem(id)).not.toBeNull();
     expect(await lib.locateOriginal(id, record)).toBe(join(dir, 'Café  shot.jpg'));
     expect(await lib.locateThumbnail(id, record)).toBe(join(dir, 'Café  shot_thumbnail.png'));
@@ -806,7 +785,7 @@ describe('createItem', () => {
     await lib.close();
   });
 
-  it("with no palette it writes processingPalette before lastModified; video keeps Eagle's key order; noThumbnail skips the file", async () => {
+  it('with no palette it writes processingPalette before lastModified; noThumbnail skips the file', async () => {
     const path = await copyTemplate();
     const { lib } = await openLib(path);
     const src = await source('clip.mp4');
@@ -829,12 +808,12 @@ describe('createItem', () => {
     );
     expect(Object.keys(record).slice(11)).toEqual([
       'modificationTime',
-      'noThumbnail', // width-first types put it before the size, like Eagle's webp records
-      'width',
       'height',
+      'width',
+      'duration',
       'resolutionWidth',
       'resolutionHeight',
-      'duration',
+      'noThumbnail',
       'processingPalette',
       'lastModified',
     ]);
@@ -846,7 +825,7 @@ describe('createItem', () => {
     await lib.close();
   });
 
-  it('asks Eagle for a palette only where its analyzer can make one; SVG flags come before the size', () => {
+  it('asks Eagle for a palette only where its analyzer can make one', () => {
     const base = { sourcePath: '', name: 'x', size: 1, btime: 0, mtime: 0 };
     const keysOf = (ext: string, init: Partial<NewItemInit>) =>
       Object.keys(buildItemRecord('ID', 'x', ext, { ...base, ext, ...init })).slice(12);
@@ -866,15 +845,17 @@ describe('createItem', () => {
         extra: { removeThumbnail: true },
         palettes: [{ color: [1, 2, 3], ratio: 100 }],
       }),
-    ).toEqual(['removeThumbnail', 'noThumbnail', 'height', 'width', 'lastModified', 'palettes']);
-    // Eagle's own webp import: noThumbnail, width, height.
-    expect(keysOf('webp', { width: 900, height: 560, noThumbnail: true })).toEqual([
-      'noThumbnail',
-      'width',
-      'height',
-      'processingPalette',
-      'lastModified',
-    ]);
+    ).toEqual(['height', 'width', 'removeThumbnail', 'noThumbnail', 'lastModified', 'palettes']);
+  });
+
+  it("writes copied comments after the item's own lastModified (Eagle reads the first one)", () => {
+    const base = { sourcePath: '', name: 'x', size: 1, btime: 0, mtime: 0, ext: 'png' };
+    const comments = [{ id: 'C1', annotation: 'hi', lastModified: 5 }];
+    const text = JSON.stringify(
+      buildItemRecord('ID', 'x', 'png', { ...base, extra: { comments } }, 1000),
+    );
+    expect(text.indexOf('"lastModified":1000')).toBeLessThan(text.indexOf('"comments"'));
+    expect(JSON.parse(text).comments).toEqual(comments);
   });
 
   it('moveSource moves our own temp file; a failed copy leaves no half-made item folder', async () => {
@@ -1085,6 +1066,7 @@ describe('moving an item folder out and back in', () => {
   it('moves the whole folder to the store, lowers all, and puts it back with the mtime raised', async () => {
     const path = await copyTemplate();
     const store = join(await scratch(), 'store', 'g1');
+    await writeText(join(path, 'mtime.json'), '{"all":3}');
     // Only the library is fenced: the journal store is Boogie's own folder, not a library.
     const undo = onlyWritable(dirname(path));
     try {
@@ -1115,7 +1097,7 @@ describe('moving an item folder out and back in', () => {
       const mtime = await readJson(join(path, 'mtime.json'));
       expect(mtime.all).toBe(3);
       // Back with a fresh stamp of ours above its own old value, file and mtime.json alike.
-      const back = await readJson<EagleItemRecord>(metaPath(path, B));
+      const back = await readJson<ItemRecord>(metaPath(path, B));
       expect(back.lastModified).toBeGreaterThan(1768535175732);
       expect(mtime[B]).toBe(back.lastModified);
       expect(journal.files.at(-1)?.after).toBe(JSON.stringify(back));

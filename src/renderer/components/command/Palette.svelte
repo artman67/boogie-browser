@@ -12,10 +12,10 @@
   import { selection } from '../../lib/stores/selection.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
   import { view } from '../../lib/stores/view.svelte';
-  import { filterUi } from '../filters/filterUi.svelte';
   import { iconFor } from '../pickers/icons';
   import { rememberFolder } from '../../lib/lastFolder';
-  import Modal from '../pickers/Modal.svelte';
+  import Modal from '../dialogs/Modal.svelte';
+  import { ListNav } from '../../lib/ui/listNav.svelte';
   import { whereYouAre } from '../toolbar/where';
   import { FOLDER_COLORS, type Scope } from '../../../shared/types';
   import { buildPalette, type PaletteInput, type PaletteRow, type Place } from './paletteModel';
@@ -24,11 +24,16 @@
 
   const RECENT_KEY = 'recentCommands';
   let text = $state(untrack(() => initial));
-  let hi = $state(0);
   let expanded = $state<string | null>(null);
   let images = $state.raw<PaletteInput['images']>(null);
   let inputEl = $state<HTMLInputElement | null>(null);
   let listEl = $state<HTMLDivElement | null>(null);
+  const nav = new ListNav({
+    count: () => flat.length,
+    list: () => listEl,
+    selector: '.po.on',
+    wrap: true,
+  });
   const recentIds = readList(RECENT_KEY);
   const searchKey = `recentSearches.${library.state?.ref.id ?? 'none'}`;
   const recentSearches = readList(searchKey);
@@ -102,7 +107,7 @@
   const starts = $derived(
     sections.map((_, i) => sections.slice(0, i).reduce((n, s) => n + s.rows.length, 0)),
   );
-  const cur = $derived(flat[hi] as PaletteRow | undefined);
+  const cur = $derived(flat[nav.at] as PaletteRow | undefined);
 
   onMount(() => {
     inputEl?.focus();
@@ -111,7 +116,7 @@
 
   $effect(() => {
     void text;
-    hi = 0;
+    nav.hi = 0;
     expanded = null;
   });
 
@@ -119,7 +124,7 @@
   // leaves the folder (then they go, as they do when you change folders without the lock).
   const searchScope = (): Scope =>
     wide ? { kind: 'all' } : ($state.snapshot(view.scope) as Scope);
-  const keepFilter = () => !wide || view.scope.kind === 'all' || filterUi.lock;
+  const keepFilter = () => !wide || view.scope.kind === 'all' || view.keepFilter;
 
   // A preview of the keyword search as you type (debounced; a late answer is dropped).
   let seq = 0;
@@ -168,8 +173,7 @@
       switch (a.kind) {
         case 'search': {
           const q = a.text.trim();
-          if (q && wide && view.scope.kind !== 'all')
-            view.setScope({ kind: 'all' }, { keepFilter: filterUi.lock });
+          if (q && wide && view.scope.kind !== 'all') view.setScope({ kind: 'all' });
           view.setFilter({ keywords: q || undefined });
           if (q) pushRecent(searchKey, q, 5);
           break;
@@ -189,14 +193,13 @@
           break;
         }
         case 'showTag':
-          view.setScope({ kind: 'tag', name: a.tag }, { keepFilter: filterUi.lock });
+          view.setScope({ kind: 'tag', name: a.tag });
           break;
         case 'goFolder':
           view.setScope(
             a.folder === 'folder'
               ? { kind: 'folder', id: a.id, includeSubfolders: view.showSubfolderContents }
               : { kind: 'smartFolder', id: a.id },
-            { keepFilter: filterUi.lock },
           );
           break;
         case 'addToFolder':
@@ -229,31 +232,24 @@
     expanded = expanded === id ? null : id;
     void tick().then(() => {
       const i = flat.findIndex((r) => r.key === `go:${id}`);
-      if (i >= 0) hi = i;
+      if (i >= 0) nav.hi = i;
     });
-  }
-
-  function move(to: number) {
-    if (!flat.length) return;
-    hi = (to + flat.length) % flat.length;
-    void tick().then(() => listEl?.querySelector('.po.on')?.scrollIntoView({ block: 'nearest' }));
   }
 
   function jumpSection(dir: 1 | -1) {
     if (!starts.length) return;
-    let cur = starts.findLastIndex((s) => s <= hi);
+    let cur = starts.findLastIndex((s) => s <= nav.at);
     cur = (cur + dir + starts.length) % starts.length;
-    move(starts[cur]);
+    nav.go(starts[cur]);
   }
 
   function onkey(e: KeyboardEvent) {
-    if (e.isComposing) return;
-    if (e.key === 'ArrowDown') move(hi + 1);
-    else if (e.key === 'ArrowUp') move(hi - 1);
-    else if (e.key === 'Tab') jumpSection(e.shiftKey ? -1 : 1);
-    else if (e.key === 'Enter') {
-      if (cur) void run(cur, e.ctrlKey || e.metaKey);
-    } else if (
+    const used = nav.key(e, (i, e) => {
+      if (flat[i]) void run(flat[i], e.ctrlKey || e.metaKey);
+    });
+    if (used || e.isComposing) return;
+    if (e.key === 'Tab') jumpSection(e.shiftKey ? -1 : 1);
+    else if (
       (e.key === 'ArrowRight' || e.key === 'ArrowLeft') &&
       inputEl?.selectionStart === text.length &&
       cur
@@ -269,7 +265,7 @@
   }
 </script>
 
-<Modal {onclose} label="Command palette" width={640} top="13vh">
+<Modal layer="picker" {onclose} label="Command palette" width={640}>
   <!-- Clicks anywhere in the palette keep the keyboard in its input, so keys never reach the
        window behind while it's open. -->
   <div
@@ -326,17 +322,17 @@
           {@const Icon = iconFor(row.icon)}
           <div
             class="po"
-            class:on={i === hi}
+            class:on={i === nav.at}
             class:big={row.big}
             class:nested={row.nested}
             class:note={row.note}
             role="option"
             tabindex="-1"
-            aria-selected={i === hi}
+            aria-selected={i === nav.at}
             onmousedown={(ev) => ev.preventDefault()}
             onclick={(ev) => run(row, ev.ctrlKey || ev.metaKey)}
             onkeydown={() => {}}
-            onmousemove={() => (hi = i)}
+            onmousemove={() => (nav.hi = i)}
           >
             <Icon size={row.big ? 18 : 16} color={row.color ?? undefined} />
             <span class="lb"
@@ -355,7 +351,8 @@
                 }}>{row.inside} more inside<ChevronRight size={13} /></button
               >
             {/if}
-            {#if row.keys}<kbd>{row.keys}</kbd>{:else if i === hi && !row.note}<kbd>Enter</kbd>{/if}
+            {#if row.keys}<kbd>{row.keys}</kbd>{:else if i === nav.at && !row.note}<kbd>Enter</kbd
+              >{/if}
           </div>
         {/each}
       {/each}
@@ -409,16 +406,16 @@
     white-space: nowrap;
     padding: 2px 9px;
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: none;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
   }
   .scope:hover {
     color: var(--tx);
   }
   .ctx {
-    font-size: 12px;
+    font-size: var(--fs-body);
     white-space: nowrap;
   }
   .pg {
@@ -490,7 +487,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     font-weight: 400;
   }
   .in {
@@ -501,7 +498,7 @@
     border: 0;
     border-radius: 5px;
     background: none;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
     white-space: nowrap;
   }
@@ -519,7 +516,7 @@
   }
   .d {
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     white-space: nowrap;
   }
   .po kbd {
@@ -559,7 +556,7 @@
     gap: 16px;
     padding: 10px 18px;
     border-top: 1px solid var(--line);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
     flex: none;
   }

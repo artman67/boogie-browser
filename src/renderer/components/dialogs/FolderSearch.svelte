@@ -5,6 +5,7 @@
   import { onMount } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import { searchFolders } from '../../lib/folders';
+  import { ListNav } from '../../lib/ui/listNav.svelte';
 
   let {
     onpick,
@@ -22,8 +23,8 @@
   } = $props();
 
   let query = $state('');
-  let hi = $state(0);
   let list = $state<HTMLUListElement | null>(null);
+  const nav = new ListNav({ count: () => rows.length, list: () => list });
   let box = $state<HTMLInputElement | null>(null);
   // It opens because you asked to pick a folder: typing goes straight into the search.
   onMount(() => box?.focus());
@@ -39,13 +40,7 @@
   ]);
 
   function key(e: KeyboardEvent) {
-    if (e.key === 'ArrowDown') hi = Math.min(hi + 1, rows.length - 1);
-    else if (e.key === 'ArrowUp') hi = Math.max(hi - 1, 0);
-    else if (e.key === 'Enter') {
-      if (rows[hi]) onpick(rows[hi].id);
-    } else return;
-    e.preventDefault();
-    queueMicrotask(() => list?.querySelector('.hi')?.scrollIntoView({ block: 'nearest' }));
+    nav.key(e, (i) => rows[i] && onpick(rows[i].id));
   }
 </script>
 
@@ -58,17 +53,17 @@
     autocomplete="off"
     spellcheck="false"
     bind:value={query}
-    oninput={() => (hi = 0)}
+    oninput={() => (nav.hi = 0)}
     onkeydown={key}
   />
   <ul bind:this={list} role="listbox" aria-label="Folders">
     {#each rows as r, i (r.id ?? '')}
-      <li class:hi={i === hi} role="option" aria-selected={i === hi}>
+      <li class:hi={i === nav.at} role="option" aria-selected={i === nav.at}>
         <button
           type="button"
           title={r.path}
           aria-pressed={checked && r.id ? checked(r.id) : undefined}
-          onmousemove={() => (hi = i)}
+          onmousemove={() => (nav.hi = i)}
           onclick={() => onpick(r.id)}
         >
           <!-- A drawn box, not an <input>: a control can't sit inside a button. -->
@@ -110,7 +105,7 @@
     height: 26px;
     padding: 0 8px;
     border-radius: 5px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     text-align: left;
     cursor: pointer;
   }
@@ -154,6 +149,6 @@
   .none {
     padding: 8px;
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
 </style>

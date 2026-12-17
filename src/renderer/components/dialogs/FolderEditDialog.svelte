@@ -261,7 +261,7 @@
     height: 28px;
     display: grid;
     place-items: center;
-    border-radius: 6px;
+    border-radius: var(--radius);
     color: var(--mu);
   }
   .ic:hover:not(:disabled) {

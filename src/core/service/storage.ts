@@ -58,7 +58,7 @@ export async function verifyPlan(s: Session, opts: { pauseMs?: number }): Promis
   const now = await verifyStamps(s);
   let last: { mtimeJson: string; images: string; at: number } | null = null;
   try {
-    last = JSON.parse(s.index.getMeta?.('verify_stamp') ?? 'null');
+    last = JSON.parse(s.index.getMeta('verify_stamp') ?? 'null');
   } catch {
     /* unreadable bookkeeping: check */
   }
@@ -75,7 +75,7 @@ export async function verifyPlan(s: Session, opts: { pauseMs?: number }): Promis
     finished: () => {
       if (!now || s.closed) return;
       try {
-        s.index.setMeta?.('verify_stamp', JSON.stringify({ ...now, at: startedAt }));
+        s.index.setMeta('verify_stamp', JSON.stringify({ ...now, at: startedAt }));
       } catch {
         /* the index was closed meanwhile */
       }

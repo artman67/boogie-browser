@@ -5,17 +5,17 @@
 // the wrong entry after the list changed on disk.
 import { createHash } from 'node:crypto';
 import type { Actor, FilterSpec, MutationResult, SavedFilterInfo } from '../../shared/types';
-import type { EagleSavedFilter } from '../contracts';
 import {
-  eagleCaveats,
-  eagleRuleToFilter,
-  filterToEagleRule,
-  type EagleRule,
+  ruleCaveats,
+  ruleToFilter,
+  filterToRule,
+  type SavedFilterRule,
 } from '../index/query/savedFilters';
 import { ensureWritable, runGroup, toResult } from './group';
 import { quoted } from './labels';
 import { buildLibraryState } from './state';
 import type { Session } from './types';
+import { findFolder, type SavedFilterEntry } from '../eagle';
 
 const CHANGED =
   'That saved filter changed on disk (it was renamed, moved or deleted, maybe in another app). Look again and retry.';
@@ -27,7 +27,7 @@ function remember(s: Session, text: string | null): void {
   }
   try {
     const v = JSON.parse(text) as unknown;
-    s.savedFilterEntries = Array.isArray(v) ? (v as EagleSavedFilter[]) : [];
+    s.savedFilterEntries = Array.isArray(v) ? (v as SavedFilterEntry[]) : [];
   } catch {
     /* we just wrote it, so it parses */
   }
@@ -35,7 +35,6 @@ function remember(s: Session, text: string | null): void {
 
 /** Read saved-filters.json into the session. Returns true when it changed. */
 export async function loadSavedFilters(s: Session): Promise<boolean> {
-  if (!s.lib.readSavedFilters) return false;
   const before = JSON.stringify(s.savedFilterEntries);
   try {
     remember(s, (await s.lib.readSavedFilters())?.text ?? null);
@@ -56,11 +55,11 @@ function entryKey(e: unknown): string {
 
 /** The entries as the UI sees them ("last 7 days" etc. are worked out against `now`). */
 export function savedFilterInfos(
-  entries: readonly EagleSavedFilter[],
+  entries: readonly SavedFilterEntry[],
   now = Date.now(),
 ): SavedFilterInfo[] {
   return entries.map((e, index) => {
-    const { filter, unsupported } = eagleRuleToFilter(e?.rule, now);
+    const { filter, unsupported } = ruleToFilter(e?.rule, now);
     const name = typeof e?.name === 'string' ? e.name : '';
     return { index, name, filter, unsupported, key: entryKey(e) };
   });
@@ -77,15 +76,13 @@ async function edit(
   s: Session,
   actor: Actor,
   label: string | (() => string),
-  mutate: (list: EagleSavedFilter[]) => boolean | void,
+  mutate: (list: SavedFilterEntry[]) => boolean | void,
   warning?: string,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const update = s.lib.updateSavedFilters?.bind(s.lib);
-  if (!update) throw new Error("This library can't keep saved filters.");
   const text = () => (typeof label === 'string' ? label : label());
   const { entry, t } = await runGroup(s, actor, text(), 'other', async (ctx, t) => {
-    const done = await update(mutate, ctx);
+    const done = await s.lib.updateSavedFilters(mutate, ctx);
     if (done) remember(s, done.after);
     t.count = done ? 1 : 0;
     t.label = text();
@@ -96,12 +93,12 @@ async function edit(
 }
 
 function folderNamer(s: Session): (id: string) => string | undefined {
-  return (id) => s.env.deps.helpers.tree.findFolder(s.root, id)?.name;
+  return (id) => findFolder(s.root, id)?.name;
 }
 
 /** What Eagle will do differently with this filter, as one warning (or none). */
 const caveats = (filter: FilterSpec): string | undefined =>
-  eagleCaveats(filter).join(' ') || undefined;
+  ruleCaveats(filter).join(' ') || undefined;
 
 export function saveFilter(
   s: Session,
@@ -110,7 +107,7 @@ export function saveFilter(
   filter: FilterSpec,
 ): Promise<MutationResult> {
   const n = cleanName(name);
-  const rule = filterToEagleRule(filter, folderNamer(s));
+  const rule = filterToRule(filter, folderNamer(s));
   return edit(
     s,
     actor,
@@ -137,7 +134,7 @@ function shownKey(s: Session, index: number, expectName?: string): string | unde
  * Eagle moved it. Without one: at `index`, still called `expectName`.
  */
 function locate(
-  list: EagleSavedFilter[],
+  list: SavedFilterEntry[],
   index: number,
   expectName: string | undefined,
   expectKey: string | undefined,
@@ -176,7 +173,7 @@ export function updateSavedFilter(
       const e = list[locate(list, index, expectName, key)]!;
       if (name !== undefined) e.name = name;
       // Only the parts of the rule this edit changes are rewritten; Eagle's own stay as they were.
-      if (patch.filter) e.rule = filterToEagleRule(patch.filter, namer, e.rule as EagleRule);
+      if (patch.filter) e.rule = filterToRule(patch.filter, namer, e.rule as SavedFilterRule);
     },
     patch.filter ? caveats(patch.filter) : undefined,
   );

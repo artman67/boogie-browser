@@ -15,15 +15,19 @@
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import X from '@lucide/svelte/icons/x';
   import type { Item } from '../../shared/types';
-  import { api, on, windowKind } from '../lib/api';
+  import { api, windowKind } from '../lib/api';
   import { keyString } from '../lib/commands.svelte';
+  import { keyLabel } from '../lib/keyLabel';
+  import { items } from '../lib/stores/items.svelte';
   import IconBtn from '../components/viewer/IconBtn.svelte';
   import ImageView from '../components/viewer/ImageView.svelte';
   import Slider from '../components/viewer/Slider.svelte';
+  import { preloadAround } from '../components/viewer/nav';
+  import { useItem } from '../components/viewer/useItem.svelte';
   import { viewKind } from '../lib/fileKinds';
   import { FIT_VIEW, type StageView } from '../components/viewer/stageMath';
   import { viewer } from '../components/viewer/state.svelte';
-  import { refAction, stepList } from './keys';
+  import { refAction, refKeys, stepList, type RefAction } from './keys';
 
   const OPACITY_KEY = 'reference.opacity';
   const ids = stepList(
@@ -39,60 +43,35 @@
 
   let index = $state(Math.max(0, ids.indexOf(windowKind.itemId ?? '')));
   const id = $derived(ids[index] as string | undefined);
-  let item = $state<Item | null | undefined>(undefined);
+  const current = useItem(() => id);
+  // The picture on screen stays until the next one has arrived, so stepping never flashes empty.
+  let item = $state.raw<Item | null | undefined>(undefined);
   let opacity = $state(savedOpacity());
   let flip = $state(false);
   let gray = $state(false);
   let rotate = $state(0);
   let view = $state<StageView>(FIT_VIEW);
-  let error = $state('');
+
+  /** "Flip (Shift H or H)": a button's tooltip with up to two of its keys. */
+  const tip = (label: string, action: Exclude<RefAction, object>) =>
+    `${label} (${refKeys(action).slice(0, 2).map(keyLabel).join(' or ')})`;
 
   function setOpacity(v: number) {
     opacity = Math.min(1, Math.max(0.1, Math.round(v * 100) / 100));
     writeJSON(OPACITY_KEY, opacity);
   }
 
-  // The picture on screen stays until the next one has arrived, so stepping never flashes empty.
-  let seq = 0;
-  async function load(want: string | undefined) {
-    const mine = ++seq;
-    if (!want) return void (item = null);
-    try {
-      const got = await api.getItem(want);
-      if (mine !== seq) return;
-      item = got;
-      error = '';
-    } catch (e) {
-      if (mine !== seq) return;
-      error = e instanceof Error ? e.message : String(e);
-      item = null;
-    }
-  }
-
-  // Neighbours load ahead so stepping feels instant; kept referenced so the browser keeps them.
-  let warm: HTMLImageElement[] = [];
-  async function preload(at: number) {
-    const near = [ids[at + 1], ids[at - 1]].filter((x): x is string => !!x);
-    if (!near.length) return;
-    const list = await api.getItems(near).catch(() => [] as Item[]);
-    warm = list
-      .filter((it) => viewKind(it.ext) === 'image')
-      .map((it) => {
-        const img = new Image();
-        img.decoding = 'async';
-        img.src = it.previewUrl;
-        return img;
-      });
-  }
+  $effect(() => {
+    const v = current.value;
+    if (v !== undefined || !id) item = v ?? null;
+  });
 
   $effect(() => {
-    const want = id;
     const at = index;
     untrack(() => {
       rotate = 0; // like the detail view: rotation is per picture, flip and gray stay
       view = FIT_VIEW;
-      void load(want);
-      void preload(at);
+      void preloadAround(at, ids, 1);
     });
   });
 
@@ -148,14 +127,8 @@
   }
 
   onMount(() => {
-    const off = on(
-      'itemsChanged',
-      ({ ids: changed }) => id && changed.includes(id) && void load(id),
-    );
-    return () => {
-      off();
-      clearTimeout(timer);
-    };
+    items.subscribe(); // edits made in the main window show here
+    return () => clearTimeout(timer);
   });
 </script>
 
@@ -183,7 +156,7 @@
       />
     {/key}
   {:else if item === null}
-    <p class="msg">{error || 'This item isn’t in the library any more.'}</p>
+    <p class="msg">{current.error || 'This item isn’t in the library any more.'}</p>
   {/if}
   <!-- Trashed since the list was made: still shown (it's a reference), but never passed off as normal. -->
   {#if item?.isDeleted}<span class="trashed">In the trash</span>{/if}
@@ -199,11 +172,11 @@
         onpointerenter={() => (overControls = true)}
         onpointerleave={() => (overControls = false)}
       >
-        <IconBtn label="Previous" title="Previous (Left or A)" onclick={() => stepTo(index - 1)}
+        <IconBtn label="Previous" title={tip('Previous', 'prev')} onclick={() => stepTo(index - 1)}
           ><ChevronLeft size={16} /></IconBtn
         >
         <span class="pos">{index + 1} / {ids.length.toLocaleString()}</span>
-        <IconBtn label="Next" title="Next (Right or D)" onclick={() => stepTo(index + 1)}
+        <IconBtn label="Next" title={tip('Next', 'next')} onclick={() => stepTo(index + 1)}
           ><ChevronRight size={16} /></IconBtn
         >
       </div>
@@ -227,41 +200,41 @@
       <span class="pct">{Math.round(opacity * 100)}%</span>
       <IconBtn
         label="Flip horizontally"
-        title="Flip (Shift+H or H)"
+        title={tip('Flip', 'flip')}
         toggle
         on={flip}
         onclick={() => (flip = !flip)}><FlipHorizontal size={15} /></IconBtn
       >
       <IconBtn
         label="Grayscale"
-        title="Grayscale (Ctrl+Alt+G or G)"
+        title={tip('Grayscale', 'gray')}
         toggle
         on={gray}
         onclick={() => (gray = !gray)}><Contrast size={15} /></IconBtn
       >
       <IconBtn
         label="Rotate 90 degrees"
-        title="Rotate (Shift+R or R)"
+        title={tip('Rotate', 'rotate')}
         on={rotate !== 0}
         onclick={() => (rotate = (rotate + 90) % 360)}><RotateCw size={15} /></IconBtn
       >
       <IconBtn
         label="Zoom out"
-        title="Zoom out (Ctrl+-)"
+        title={tip('Zoom out', 'zoomOut')}
         onclick={() => viewer.eachStage((s) => s.zoomBy(0.8))}><Minus size={15} /></IconBtn
       >
       <button
         type="button"
         class="zoom"
-        title="Back to fit (Ctrl+9)"
+        title={tip('Back to fit', 'fit')}
         onclick={() => viewer.eachStage((s) => s.fit())}>{zoomLabel}</button
       >
       <IconBtn
         label="Zoom in"
-        title="Zoom in (Ctrl+=)"
+        title={tip('Zoom in', 'zoomIn')}
         onclick={() => viewer.eachStage((s) => s.zoomBy(1.25))}><Plus size={15} /></IconBtn
       >
-      <IconBtn label="Close" title="Close (Esc)" onclick={close}><X size={16} /></IconBtn>
+      <IconBtn label="Close" title={tip('Close', 'close')} onclick={close}><X size={16} /></IconBtn>
     </div>
   </div>
 </div>
@@ -329,7 +302,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--mu);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .steps {
     flex: none;
@@ -347,13 +320,13 @@
     background: var(--panel);
     border: 1px solid var(--panel-line);
     color: var(--warn);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     pointer-events: none;
   }
   .pos {
     min-width: 44px;
     color: var(--mu);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
@@ -378,7 +351,7 @@
     width: 34px;
     margin-right: 6px;
     color: var(--mu);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
@@ -388,7 +361,7 @@
     padding: 0 6px;
     border-radius: var(--radius);
     color: var(--mu);
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-variant-numeric: tabular-nums;
   }
   .zoom:hover {

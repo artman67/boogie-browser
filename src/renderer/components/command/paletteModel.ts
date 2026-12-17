@@ -9,6 +9,7 @@
 import { match, queryWords, rank, segments, type Segment } from '../../../shared/match';
 import { whereLabels } from '../../lib/folders';
 import { quoted } from '../../lib/format';
+import { keyLabel } from '../../lib/keyLabel';
 
 type PaletteAction =
   | { kind: 'search'; text: string }
@@ -78,7 +79,7 @@ export interface PaletteInput {
   images: { total: number; thumbs: { id: string; url: string }[] } | null;
   /** The folder whose matching subfolders are listed under it. */
   expanded?: string | null;
-  commands: { id: string; title: string; keys?: string[]; icon?: string }[];
+  commands: { id: string; title: string; keys?: string[]; icon?: string; suggested?: number }[];
   recentCommandIds: string[];
   /** The last few searches in this library, newest first. */
   recentSearches?: string[];
@@ -89,25 +90,12 @@ const plain = (text: string): Segment => ({ text, hit: false });
 const selected = (n: number) => `${n.toLocaleString()} selected`;
 const items = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'item' : 'items'}`;
 
-/** Commands worth showing before you type anything. */
-const SUGGESTED = [
-  'app.search',
-  'filter.menu',
-  'folder.goTo',
-  'item.tags',
-  'item.folderPicker',
-  'item.rename',
-  'edit.undo',
-  'import.files',
-  'dupes.open',
-];
-
 function commandRow(c: PaletteInput['commands'][number], positions?: number[]): PaletteRow {
   return {
     key: `cmd:${c.id}`,
     icon: c.icon ?? 'command',
     segs: segments(c.title, positions),
-    keys: c.keys?.[0]?.replace(/\+/g, ' ').replace('Arrow', ''),
+    keys: c.keys?.[0] && keyLabel(c.keys[0]),
     action: { kind: 'command', id: c.id },
   };
 }
@@ -147,9 +135,10 @@ function emptyPalette(input: PaletteInput): PaletteSection[] {
     recent.map((c) => commandRow(c)),
   );
   const shown = new Set(recent.map((c) => c.id));
-  const suggested = SUGGESTED.map((id) => byId.get(id)).filter(
-    (c): c is NonNullable<typeof c> => !!c && !shown.has(c.id),
-  );
+  // The commands marked `suggested`, then any with a shortcut.
+  const suggested = input.commands
+    .filter((c) => c.suggested !== undefined && !shown.has(c.id))
+    .sort((a, b) => a.suggested! - b.suggested!);
   for (const c of input.commands)
     if (suggested.length < 8 && c.keys?.length && !shown.has(c.id) && !suggested.includes(c))
       suggested.push(c);

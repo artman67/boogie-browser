@@ -9,12 +9,16 @@ import type {
   DupeScanStats,
   DuplicateGroup,
   DuplicateMember,
-  EagleItemRecord,
+  ItemRecord,
+  LibraryRef,
 } from '../../shared/types';
-import type { DupeSource, MediaService, ScanProgress } from '../contracts';
+import type { Library } from '../eagle';
+import type { LibraryIndex, ScanProgress } from '../index';
+import type { UrlBuilder } from '../index/query';
+import type { MediaService } from '../media';
+import { mapLimit } from '../pool';
 import { clusterHashesInSlices, hamming, isDhash, MAX_THRESHOLD } from './cluster';
 import { strings } from './planMerge';
-import { scopeSql, type ScopeSql } from './scope';
 
 /** Similar-mode clusters bigger than this are almost always blank or solid images. */
 export const MAX_CLUSTER = 50;
@@ -55,13 +59,20 @@ const IMAGE_EXTS = [
   'raf',
 ];
 
-type HashRow = ReturnType<DupeSource['index']['getHashes']>[number];
+type HashRow = ReturnType<LibraryIndex['getHashes']>[number];
 
-/** A source, plus whether it sits on slow storage (service/storage decides; default fast). */
-export type ScanSource = DupeSource & { slow?: boolean };
+/** A library taking part in a scan (read-only for other libraries). */
+export interface ScanSource {
+  ref: LibraryRef;
+  lib: Library;
+  index: LibraryIndex;
+  urls: UrlBuilder;
+  /** It sits on slow storage (service/storage decides; default fast). */
+  slow?: boolean;
+}
 
 interface Src {
-  source: DupeSource;
+  source: ScanSource;
   current: boolean;
   slow: boolean;
   rows?: Map<string, HashRow>;
@@ -77,12 +88,13 @@ interface Cand {
 
 interface Loaded {
   c: Cand;
-  rec: EagleItemRecord;
+  rec: ItemRecord;
 }
 
 interface Ctx {
   sources: Src[];
-  scope: ScopeSql;
+  /** The current library's items to look at; undefined means all of them. */
+  ids?: readonly string[];
   media: MediaService;
   onProgress?: (p: ScanProgress) => void;
   signal?: AbortSignal;
@@ -99,10 +111,13 @@ export async function scanDuplicates(
   stats?: DupeScanStats,
 ): Promise<DuplicateGroup[]> {
   signal?.throwIfAborted();
-  const scope = scopeSql(opts.scope);
+  // Folders, tags and smart folders need the query engine (which also hides locked folders), so
+  // the service turns them into a list of ids first; anything else arriving here is a caller bug.
+  const scope = opts.scope;
+  if (scope && scope.kind !== 'all' && scope.kind !== 'random' && scope.kind !== 'ids')
+    throw new Error("A duplicate scan can't be limited this way; pick specific items.");
   const st = stats ?? ({} as DupeScanStats);
   Object.assign(st, { candidates: 0, hashed: 0, cached: 0, failed: 0, skippedClusters: 0 });
-  if (!scope) return []; // the Trash scope holds nothing live
 
   // The same library listed twice (or as its own "other") would match every item with itself.
   const seen = new Set([current.ref.id]);
@@ -113,7 +128,8 @@ export async function scanDuplicates(
     sources.push(toSrc(o, false));
   }
 
-  const ctx: Ctx = { sources, scope, media, onProgress, signal, stats: st };
+  const ids = scope?.kind === 'ids' ? scope.ids : undefined;
+  const ctx: Ctx = { sources, ids, media, onProgress, signal, stats: st };
   return opts.mode === 'similar' ? scanSimilar(opts, ctx) : scanExact(ctx);
 }
 
@@ -201,20 +217,10 @@ function toSrc(source: ScanSource, current: boolean): Src {
 
 /** Live (not trashed) items. The scope only limits the current library. */
 function liveRows(src: Src, ctx: Ctx, imagesOnly: boolean): { id: string; size: number }[] {
-  const params: unknown[] = [];
-  let sql = 'SELECT i.id AS id, i.size AS size FROM items i WHERE i.is_deleted = 0';
-  if (imagesOnly) {
-    sql += ` AND i.no_preview = 0 AND i.ext IN (${IMAGE_EXTS.map(() => '?').join(',')})`;
-    params.push(...IMAGE_EXTS);
-  }
-  if (src.current) {
-    sql += ' ' + ctx.scope.where;
-    params.push(...ctx.scope.params);
-  }
-  return src.source.index.db.prepare(sql).all(...params) as {
-    id: string;
-    size: number;
-  }[];
+  return src.source.index.liveSizes({
+    ids: src.current ? ctx.ids : undefined,
+    previewableExts: imagesOnly ? IMAGE_EXTS : undefined,
+  });
 }
 
 /** The index's cached hashes for a source, read once per scan. */
@@ -318,35 +324,34 @@ async function runPools(
   fn: (c: Cand) => Promise<void>,
   kind: 'md5' | 'dhash',
 ): Promise<void> {
-  let stop = false;
-  const spawn = (list: Cand[], limit: number) => {
-    let next = 0;
-    return Array.from({ length: Math.min(limit, list.length) }, async () => {
-      while (!stop && next < list.length) {
-        try {
-          await fn(list[next++]);
-        } catch (e) {
-          stop = true;
+  if (kind === 'dhash') {
+    await mapLimit(cands, SIMILAR_CONCURRENCY, fn);
+    return;
+  }
+  // A failure in either pool stops both (aborting with the error, so the other one throws it too).
+  const stop = new AbortController();
+  const pool = (list: Cand[], limit: number) =>
+    mapLimit(
+      list,
+      limit,
+      (c) =>
+        fn(c).catch((e: unknown) => {
+          stop.abort(e);
           throw e;
-        }
-      }
-    });
-  };
-  const workers =
-    kind === 'dhash'
-      ? spawn(cands, SIMILAR_CONCURRENCY)
-      : [
-          ...spawn(
-            cands.filter((c) => !c.src.slow),
-            FAST_CONCURRENCY,
-          ),
-          ...spawn(
-            cands.filter((c) => c.src.slow),
-            SLOW_CONCURRENCY,
-          ),
-        ];
-  // Wait for every worker so nothing is still reading when we return or throw.
-  const results = await Promise.allSettled(workers);
+        }),
+      stop.signal,
+    );
+  // Wait for both so nothing is still reading when we return or throw.
+  const results = await Promise.allSettled([
+    pool(
+      cands.filter((c) => !c.src.slow),
+      FAST_CONCURRENCY,
+    ),
+    pool(
+      cands.filter((c) => c.src.slow),
+      SLOW_CONCURRENCY,
+    ),
+  ]);
   const bad = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (bad) throw bad.reason;
 }

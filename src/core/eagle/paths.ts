@@ -1,6 +1,6 @@
 // Where things live inside a `.library` folder. Pure path math, no I/O.
 import { basename, dirname, join, relative, sep } from 'node:path';
-import type { EagleItemRecord } from '../../shared/types';
+import type { ItemRecord } from '../../shared/types';
 import { assertItemId } from './ids';
 
 export const IMAGES_DIR = 'images';
@@ -58,11 +58,11 @@ export function childPath(dir: string, fileName: string): string {
   return join(dir, fileName);
 }
 
-function originalFileName(rec: Pick<EagleItemRecord, 'name' | 'ext'>): string {
+function originalFileName(rec: Pick<ItemRecord, 'name' | 'ext'>): string {
   return `${rec.name}.${rec.ext}`;
 }
 
-function thumbnailFileName(rec: Pick<EagleItemRecord, 'name'>): string {
+function thumbnailFileName(rec: Pick<ItemRecord, 'name'>): string {
   return `${rec.name}_thumbnail.png`;
 }
 
@@ -70,17 +70,13 @@ function thumbnailFileName(rec: Pick<EagleItemRecord, 'name'>): string {
 export function originalPath(
   root: string,
   id: string,
-  rec: Pick<EagleItemRecord, 'name' | 'ext'>,
+  rec: Pick<ItemRecord, 'name' | 'ext'>,
 ): string {
   return childPath(itemDir(root, id), originalFileName(rec));
 }
 
 /** Expected path of the thumbnail (`<name>_thumbnail.png`), before any fallback search. */
-export function thumbnailPath(
-  root: string,
-  id: string,
-  rec: Pick<EagleItemRecord, 'name'>,
-): string {
+export function thumbnailPath(root: string, id: string, rec: Pick<ItemRecord, 'name'>): string {
   return childPath(itemDir(root, id), thumbnailFileName(rec));
 }
 

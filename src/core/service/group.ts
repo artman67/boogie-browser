@@ -4,18 +4,19 @@ import { join } from 'node:path';
 import type {
   Actor,
   Counts,
-  EagleItemRecord,
-  EagleRootRecord,
+  ItemRecord,
+  LibraryRecord,
   HistoryEntry,
   MutationResult,
 } from '../../shared/types';
-import type { ChangeContext, ItemWrite } from '../contracts';
+import type { ChangeContext } from '../journal';
 import { rootEditWarning } from '../../shared/sharing';
-import { PartialWriteError } from '../eagle';
+import { PartialWriteError, type ItemWrite } from '../eagle';
 import { notFound, skip } from './skips';
 import { buildLibraryState } from './state';
 import type { Session, Touch } from './types';
-import { chunks, Mutex, yieldToLoop } from './util';
+import { chunks } from '../pool';
+import { Mutex, yieldToLoop } from './util';
 
 /** Big batches are written in slices of this many, yielding to the event loop between them. */
 export const CHUNK = 200;
@@ -127,7 +128,7 @@ export function inOrder<T>(s: Session, actor: Actor, fn: () => Promise<T>): Prom
 }
 
 /** The adapter's skip reasons name the id, which the skipped list already carries. */
-const adapterSkip = (id: string, reason: string) =>
+export const adapterSkip = (id: string, reason: string) =>
   /not found/i.test(reason)
     ? notFound(id)
     : skip(id, "It couldn't be read (it may still be syncing), so it was left alone.");
@@ -145,11 +146,11 @@ export function toResult(entry: HistoryEntry | null, t: Touch): MutationResult {
 
 /** Give the index the records the adapter just wrote (parsed from the new file text). */
 export function applyWrites(s: Session, t: Touch, writes: readonly (ItemWrite | null)[]): number {
-  const records: EagleItemRecord[] = [];
+  const records: ItemRecord[] = [];
   for (const w of writes) {
     if (!w || w.after === null) continue;
     try {
-      records.push(JSON.parse(w.after) as EagleItemRecord);
+      records.push(JSON.parse(w.after) as ItemRecord);
       t.changed.add(w.id);
     } catch {
       /* the adapter wrote it, so it parses; if not, the next refresh will sort it out */
@@ -168,7 +169,7 @@ export async function editItems(
   ctx: ChangeContext,
   t: Touch,
   ids: readonly string[],
-  mutate: (rec: EagleItemRecord) => boolean | void,
+  mutate: (rec: ItemRecord) => boolean | void,
 ): Promise<number> {
   let written = 0;
   for (const part of chunks(ids, CHUNK)) {
@@ -212,7 +213,7 @@ const gaveUp = new WeakMap<Session, number>();
  *   every further folder edit would stand still for the full 20 s.
  */
 export async function settleSharedFile(s: Session, relPath: string): Promise<void> {
-  const dropbox = s.env.deps.dropbox;
+  const dropbox = s.env.dropbox;
   if (!s.sharing || !dropbox.fileStatus) return;
   if (s.lib.recentSelfWrites().has(relPath)) return;
   if (Date.now() - (gaveUp.get(s) ?? -Infinity) < SETTLE.restMs) return;
@@ -237,12 +238,12 @@ export async function writeRoot(
   s: Session,
   ctx: ChangeContext,
   t: Touch,
-  mutate: (root: EagleRootRecord) => boolean | void,
+  mutate: (root: LibraryRecord) => boolean | void,
 ): Promise<boolean> {
   await settleSharedFile(s, 'metadata.json');
   const done = await s.lib.updateRoot(mutate, ctx);
   if (!done) return false;
-  s.root = JSON.parse(done.after) as EagleRootRecord;
+  s.root = JSON.parse(done.after) as LibraryRecord;
   s.index.setRoot(s.root);
   t.root = true;
   return true;

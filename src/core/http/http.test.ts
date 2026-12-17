@@ -158,19 +158,19 @@ describe('the Eagle-compatible servers on the real core', () => {
         [api, 'GET', '/api/library/info'],
         [api, 'GET', '/api/item/list'],
         [api, 'GET', `/item?id=${id}`],
-        [api, 'POST', '/api/item/addFromURL'],
-        [api, 'POST', '/api/item/moveToTrash'],
-        [api, 'POST', '/api/v2/item/add'],
+        [api, 'POST', '/api/item/addFromPath'],
+        [api, 'POST', '/api/folder/create'],
         [ext, 'GET', '/'],
         [ext, 'POST', '/'],
       ];
+      const [file] = sourceFiles(sb, 'src', ['a.jpg']);
       for (const origin of ['https://evil.example', 'http://localhost:41595', 'null', 'file://']) {
         for (const [port, method, path] of routes) {
           const r = await call(port, method, path, {
             headers: { Origin: origin },
             body:
               method === 'POST'
-                ? { url: PNG_DATA_URL, type: 'image', src: PNG_DATA_URL, itemIds: [id] }
+                ? { path: file, folderName: 'X', type: 'image', src: PNG_DATA_URL }
                 : undefined,
           });
           expect(r.status, `${origin} ${method} ${path}`).toBe(403);
@@ -178,9 +178,9 @@ describe('the Eagle-compatible servers on the real core', () => {
         }
       }
       // A cross-site "simple" POST (text/plain) is refused too.
-      const plain = await call(api, 'POST', '/api/item/addFromURL', {
+      const plain = await call(api, 'POST', '/api/item/addFromPath', {
         headers: { Origin: 'https://evil.example', 'Content-Type': 'text/plain' },
-        body: JSON.stringify({ url: PNG_DATA_URL }),
+        body: JSON.stringify({ path: file }),
       });
       expect(plain.status).toBe(403);
 
@@ -204,7 +204,6 @@ describe('the Eagle-compatible servers on the real core', () => {
 
       expect(await history(sb)).toEqual([]);
       expect(await allIds(sb)).toHaveLength(sb.itemIds.length);
-      expect(sb.read(id).isDeleted).toBe(false);
     });
 
     it('allows no Origin and extension origins (echoed, never *), and answers their preflight', async () => {
@@ -222,7 +221,7 @@ describe('the Eagle-compatible servers on the real core', () => {
         expect(r.headers['access-control-allow-origin']).toBe(origin);
         expect(r.headers.vary).toBe('Origin');
       }
-      const pre = await call(api, 'OPTIONS', '/api/item/addFromURL', {
+      const pre = await call(api, 'OPTIONS', '/api/folder/create', {
         headers: {
           Origin: 'chrome-extension://abc',
           'Access-Control-Request-Method': 'POST',
@@ -264,11 +263,11 @@ describe('the Eagle-compatible servers on the real core', () => {
 
     it('caps the body, rejects bodies that are not JSON or a form, and drops a stalled connection', async () => {
       const { sb, api } = await boot({ server: { maxBodyBytes: 2000, timeoutMs: 300 } });
-      const big = await call(api, 'POST', '/api/item/addFromURL', {
-        body: { url: PNG_DATA_URL, annotation: 'x'.repeat(5000) },
+      const big = await call(api, 'POST', '/api/item/addFromPath', {
+        body: { path: '/x.png', annotation: 'x'.repeat(5000) },
       });
       expect(big.status).toBe(413);
-      const bad = await call(api, 'POST', '/api/item/addFromURL', {
+      const bad = await call(api, 'POST', '/api/item/addFromPath', {
         body: '{not json',
         headers: { 'Content-Type': 'application/json' },
       });
@@ -280,7 +279,7 @@ describe('the Eagle-compatible servers on the real core', () => {
         const t0 = Date.now();
         const sock = net.connect(api, '127.0.0.1', () =>
           sock.write(
-            `POST /api/item/addFromURL HTTP/1.1\r\nHost: 127.0.0.1:${api}\r\nContent-Length: 50\r\n\r\n{`,
+            `POST /api/item/addFromPath HTTP/1.1\r\nHost: 127.0.0.1:${api}\r\nContent-Length: 50\r\n\r\n{`,
           ),
         );
         sock.on('data', () => undefined);
@@ -346,62 +345,34 @@ describe('the Eagle-compatible servers on the real core', () => {
       expect(await history(sb)).toHaveLength(entries);
     });
 
-    it('file: URLs: never from the browser extension, never a folder, only a file for local clients', async () => {
+    it('local files: never from the browser extension; local clients may add a file, never a folder or a file inside a library', async () => {
       const { sb, api, ext } = await boot();
       const home = join(sb.dir, 'someones-home');
       const [a] = sourceFiles(sb, 'someones-home/Pictures', ['a.jpg', 'b.jpg']);
-      sourceFiles(sb, 'someones-home/Documents', ['c.jpg']);
       const folderUrl = pathToFileURL(home).href + '/';
       const fileUrl = pathToFileURL(a).href;
 
-      // A page's image src pointing at a home folder must not import all of it.
+      // A page's image src pointing at a home folder or a file must not import it.
       const fromPage = await extPost(ext, { type: 'image', src: folderUrl, url: 'https://e.x/p' });
       expect(fromPage.status).toBe(400);
       expect((await extPost(ext, { type: 'image', src: fileUrl })).status).toBe(400);
       const images = JSON.stringify([{ src: 'https://e.x/1.png' }, { src: fileUrl }]);
       expect((await extPost(ext, { type: 'import-images', images })).status).toBe(400);
       // An extension Origin on the API port is the extension too.
-      const viaApi = await call(api, 'POST', '/api/item/addFromURL', {
+      const viaApi = await call(api, 'POST', '/api/item/addFromPath', {
         headers: { Origin: 'chrome-extension://abcdefgh' },
-        body: { url: fileUrl },
+        body: { path: a },
       });
-      expect(viaApi.status).toBe(400);
-      // Nor a plain path, on any route that takes one.
-      const [item] = sb.itemIds;
-      for (const [route, body] of [
-        ['/api/item/addFromPath', { path: a }],
-        ['/api/item/addFromPaths', { paths: [a] }],
-        ['/api/v2/item/add', { path: a }],
-        ['/api/item/setCustomThumbnail', { id: item, thumbnailPath: a }],
-        ['/api/v2/item/setCustomThumbnail', { itemId: item, filePath: a }],
-      ] as const) {
-        const r = await call(api, 'POST', route, {
-          headers: { Origin: 'chrome-extension://abcdefgh' },
-          body,
-        });
-        expect([r.status, r.json.message], route).toEqual([
-          400,
-          expect.stringMatching(/extension/),
-        ]);
-      }
-      // Local clients may name a file, never a folder, and never one inside a library (the same
-      // rule agents get).
-      const inLibrary = join(sb.libPath, JPG);
-      for (const [route, body] of [
-        ['/api/item/addFromURL', { url: folderUrl }],
-        ['/api/item/addFromPath', { path: home }],
-        ['/api/v2/item/add', { path: home }],
-        ['/api/v2/item/add', { items: [{ path: a }, { path: home }] }],
-        ['/api/item/addFromPath', { path: inLibrary }],
-        ['/api/v2/item/setCustomThumbnail', { itemId: item, filePath: inLibrary }],
-      ] as const) {
-        expect((await call(api, 'POST', route, { body })).status, route).toBe(400);
+      expect([viaApi.status, viaApi.json.message]).toEqual([
+        400,
+        expect.stringMatching(/extension/),
+      ]);
+      // The same rule agents get (localFile.ts).
+      for (const path of [home, join(sb.libPath, JPG)]) {
+        const r = await call(api, 'POST', '/api/item/addFromPath', { body: { path } });
+        expect(r.status, path).toBe(400);
       }
       expect(await imports(sb)).toEqual([]);
-
-      const ok = await call(api, 'POST', '/api/item/addFromURL', { body: { url: fileUrl } });
-      expect(ok.json.status).toBe('success');
-      expect(await settled(sb, sb.itemIds)).toHaveLength(1);
     });
 
     it("extension saves: an image with its page as referer, a screen capture, a bookmark, and 'save all' as ONE job and ONE history entry", async () => {
@@ -499,88 +470,25 @@ describe('the Eagle-compatible servers on the real core', () => {
       }
     });
 
-    it('v2 item/add answers with the new id; a batch (v2 or v1 addFromPaths) answers one id per entry from ONE job and ONE history entry', async () => {
-      const { sb, api } = await boot();
-      const f = await sb.host.api.createFolder('Target', null);
-      const [p1, p2, p3] = sourceFiles(sb, 'src', ['p1.jpg', 'p2.jpg', 'p3.jpg']);
-
-      const one = await call(api, 'POST', '/api/v2/item/add', {
-        body: { url: PNG_DATA_URL, name: 'n', tags: ['a'], folders: [f.id] },
-      });
-      expect(sb.read(one.json.data.id)).toMatchObject({ name: 'n', tags: ['a'], folders: [f.id] });
-
-      const jobs = (await imports(sb)).length;
-      const entries = (await history(sb)).length;
-      const batch = await call(api, 'POST', '/api/v2/item/add', {
-        body: {
-          items: [
-            { url: PNG_DATA_URL, name: 'A' },
-            { bookmarkURL: 'https://e.com', name: 'Site' },
-            { path: p1, name: 'P' },
-          ],
-          folders: [f.id],
-        },
-      });
-      const ids: string[] = batch.json.data.ids;
-      expect(ids.map((id) => sb.read(id).name)).toEqual(['A', 'Site', 'P']);
-      expect(ids.every((id) => sb.read(id).folders.includes(f.id))).toBe(true);
-      expect(await imports(sb)).toHaveLength(jobs + 1);
-      expect(await history(sb)).toHaveLength(entries + 1);
-
-      const paths = await call(api, 'POST', '/api/item/addFromPaths', {
-        body: {
-          items: [
-            { path: p2, name: 'X', tags: ['x'] },
-            { path: p3, name: 'Y' },
-          ],
-        },
-      });
-      const pathIds: string[] = paths.json.data;
-      expect(pathIds.map((id) => sb.read(id).name)).toEqual(['X', 'Y']);
-      expect(sb.read(pathIds[0]).tags).toEqual(['x']);
-      expect(await imports(sb)).toHaveLength(jobs + 2);
-      expect(await history(sb)).toHaveLength(entries + 2);
+    it('addFromPath says so plainly when the import outlasts its wait, and the file still lands', async () => {
+      const { sb, api } = await boot({ server: { jobWaitMs: 1 } });
+      const [file] = sourceFiles(sb, 'src', ['slow.jpg']);
+      const r = await call(api, 'POST', '/api/item/addFromPath', { body: { path: file } });
+      expect([r.status, r.json.message]).toEqual([
+        500,
+        expect.stringMatching(/^Still importing .*appear in the library when the import is done/),
+      ]);
+      expect(await settled(sb, sb.itemIds)).toHaveLength(1);
     });
-    it('batch adds wait for the whole import (past the idle timeout), answer one id per path even for a repeat, and say so plainly at the cap', async () => {
-      const { sb, api } = await boot({ server: { timeoutMs: 200 } });
-      const files = sourceFiles(
-        sb,
-        'many',
-        Array.from({ length: 40 }, (_, i) => `f${i}.jpg`),
-      );
-      const t0 = Date.now();
-      const r = await call(api, 'POST', '/api/item/addFromPaths', {
-        body: { paths: [...files, files[0]] },
-      });
-      const took = Date.now() - t0;
-      expect(r.status, r.text).toBe(200);
-      const ids: (string | null)[] = r.json.data;
-      expect(ids).toHaveLength(41); // Eagle answers one id per path given
-      expect(ids.every((id) => typeof id === 'string')).toBe(true);
-      expect(new Set(ids.slice(0, 40)).size).toBe(40);
-      expect(took).toBeGreaterThan(200); // so the reply really outlived the idle timer
 
-      // The same core behind a server that gives up at once.
-      const quick = await startEagleCompatServer(sb.host, {
-        apiPort: 0,
-        extPort: 0,
-        log: () => {},
-        jobWaitMs: 1,
-      });
-      try {
-        const before = await allIds(sb);
-        const more = sourceFiles(sb, 'more', ['m1.jpg', 'm2.jpg', 'm3.jpg']);
-        const capped = await call(quick.apiPort as number, 'POST', '/api/v2/item/add', {
-          body: { items: more.map((path) => ({ path })) },
-        });
-        expect([capped.status, capped.json.message]).toEqual([
-          500,
-          expect.stringMatching(/^Still importing .*appear in the library when the import is done/),
-        ]);
-        expect(await settled(sb, before)).toHaveLength(3); // the files still land
-      } finally {
-        await quick.close();
-      }
+    it("addFromPath's reply may outlast the server's idle timer: it waits for the import", async () => {
+      const { sb, api } = await boot({ server: { timeoutMs: 50 } });
+      const [file] = sourceFiles(sb, 'src', ['patient.jpg']);
+      const t0 = Date.now();
+      const r = await call(api, 'POST', '/api/item/addFromPath', { body: { path: file } });
+      expect(r.status, r.text).toBe(200);
+      expect(sb.read(r.json.data).name).toBe('patient');
+      expect(Date.now() - t0).toBeGreaterThan(50); // so the reply really outlived the idle timer
     });
   });
 
@@ -667,7 +575,7 @@ describe('the Eagle-compatible servers on the real core', () => {
       expect(out.password).toBe('locked');
     });
 
-    it('item/list and v2 item/get page, sort and filter through the real query', async () => {
+    it('item/list pages, sorts and filters through the real query', async () => {
       const { sb, api } = await boot();
       const newest = (
         await sb.host.api.query({
@@ -690,98 +598,29 @@ describe('the Eagle-compatible servers on the real core', () => {
       expect(ids(await call(api, 'GET', '/api/item/list?tags=dog')).sort()).toEqual(
         newest.slice(0, 2).sort(),
       );
-
-      const p1 = (await call(api, 'GET', '/api/v2/item/get')).json.data;
-      expect([p1.data.length, p1.total, p1.offset, p1.limit]).toEqual([11, 11, 0, 50]);
-      expect(existsSync(p1.data[0].filePath)).toBe(true);
-      const p2 = (await call(api, 'POST', '/api/v2/item/get', { body: { offset: 5, limit: 5000 } }))
-        .json.data;
-      expect([p2.data.length, p2.offset, p2.limit]).toEqual([6, 5, 1000]);
-      const two = newest.slice(0, 2).join(',');
-      const some = (await call(api, 'GET', `/api/v2/item/get?ids=${two}&fields=id,tags`)).json.data;
-      expect(some.data).toEqual(newest.slice(0, 2).map((id) => ({ id, tags: sb.read(id).tags })));
-      const unfiled = (await call(api, 'GET', '/api/v2/item/get?isUnfiled=true')).json.data;
-      expect(unfiled.total).toBe((await sb.host.api.getCounts()).uncategorized);
-      expect((await call(api, 'GET', '/api/v2/item/countAll')).json.data).toBe(11);
     });
 
-    it('v1 and v2 writes land on disk as the caller, and v2 folder/update only changes what it was given', async () => {
+    it('folder/create lands as the caller, under an existing parent only', async () => {
       const { sb, api } = await boot();
-      const [a, b] = sb.itemIds;
       const made = await call(api, 'POST', '/api/folder/create', { body: { folderName: 'Fresh' } });
       expect(made.json.data).toMatchObject({ name: 'Fresh', children: [], isExpand: true });
-      const fresh = made.json.data.id;
+      const sub = await call(api, 'POST', '/api/folder/create', {
+        headers: { Origin: 'chrome-extension://abc' },
+        body: { folderName: 'Sub', parent: made.json.data.id },
+      });
+      const fresh = (await sb.host.api.getLibraryState())!.folders.find(
+        (f) => f.id === made.json.data.id,
+      );
+      expect(fresh?.children.map((c) => c.id)).toEqual([sub.json.data.id]);
+      const log = await history(sb);
+      expect(log[0].actor).toEqual({ kind: 'user', name: 'Browser extension' });
+      expect(log[1].actor).toEqual({ kind: 'agent', name: 'API client' });
       const bad = await call(api, 'POST', '/api/folder/create', {
         body: { folderName: 'X', parent: 'NOPE' },
       });
       expect(bad.status).toBe(404);
       expect((await call(api, 'POST', '/api/folder/create', { body: {} })).status).toBe(400);
-      const sub = (
-        await call(api, 'POST', '/api/v2/folder/create', {
-          body: { name: 'Sub', parent: fresh, iconColor: 'red' },
-        })
-      ).json.data;
-      expect(sub).toMatchObject({ name: 'Sub', parent: fresh, iconColor: 'red' });
-
-      await call(api, 'POST', '/api/folder/update', {
-        body: { folderId: fresh, newName: 'Renamed', newColor: 'blue', newDescription: 'd' },
-      });
-      const state = async () => (await sb.host.api.getLibraryState())!;
-      expect((await state()).folders.find((f) => f.id === fresh)).toMatchObject({
-        name: 'Renamed',
-        iconColor: 'blue',
-        description: 'd',
-      });
-      const entries = (await history(sb)).length;
-      await call(api, 'POST', '/api/folder/update', {
-        body: { folderId: fresh, newColor: 'chartreuse' },
-      });
-      expect(await history(sb)).toHaveLength(entries); // not a colour: nothing to change
-
-      const upd = await call(api, 'POST', '/api/item/update', {
-        body: { id: a, tags: ['x'], star: 0, annotation: 'hi', url: 'https://u' },
-      });
-      expect(upd.json.data.id).toBe(a);
-      const rec = sb.read(a);
-      expect(rec).toMatchObject({ tags: ['x'], annotation: 'hi', url: 'https://u' });
-      expect('star' in rec).toBe(false);
-
-      await call(api, 'POST', '/api/item/moveToTrash', {
-        headers: { Origin: 'chrome-extension://abc' },
-        body: { itemIds: [b] },
-      });
-      expect(sb.read(b).isDeleted).toBe(true);
-      const log = await history(sb);
-      expect(log[0].actor).toEqual({ kind: 'user', name: 'Browser extension' });
-      expect(log[1].actor).toEqual({ kind: 'agent', name: 'API client' });
-      expect(
-        (await call(api, 'POST', '/api/item/moveToTrash', { body: { itemIds: [] } })).status,
-      ).toBe(400);
-      expect((await call(api, 'GET', '/api/item/moveToTrash')).status).toBe(405);
-
-      // Eagle's raw v2 folder/update would drop Sub's colour and move it to the top here.
-      await call(api, 'POST', '/api/v2/folder/update', { body: { id: sub.id, name: 'Sub 2' } });
-      const renamed = (await state()).folders.find((f) => f.id === fresh)!.children[0];
-      expect(renamed).toMatchObject({ id: sub.id, name: 'Sub 2', iconColor: 'red' });
-      await call(api, 'POST', '/api/v2/folder/update', { body: { id: sub.id, parent: null } });
-      expect((await state()).folders.some((f) => f.id === sub.id)).toBe(true);
-      const loop = await call(api, 'POST', '/api/v2/folder/update', {
-        body: { id: fresh, parent: sub.id },
-      });
-      expect(loop.status).toBe(200); // Sub is at the top now, so this is fine
-      const into = await call(api, 'POST', '/api/v2/folder/update', {
-        body: { id: sub.id, parent: fresh },
-      });
-      expect(into.status).toBe(400); // Fresh is inside Sub: a folder can't go inside itself
-
-      const noFolder = await call(api, 'POST', '/api/v2/item/update', {
-        body: { id: a, folders: ['NOPE'] },
-      });
-      expect(noFolder.status).toBe(400);
-      const gone = await call(api, 'POST', '/api/v2/item/update', {
-        body: { id: 'LT24XY3DPJFLZ', star: 1 },
-      });
-      expect(gone.json.data).toBe(false);
+      expect((await call(api, 'GET', '/api/folder/create')).status).toBe(405);
     });
 
     it('copy-link pages answer 200 for known ids and tell the app', async () => {
@@ -848,109 +687,6 @@ describe('the Eagle-compatible servers on the real core', () => {
         'cat',
         'gone tag',
       ]);
-      const v2 = (await call(api, 'GET', '/api/v2/tag/getStarredTags')).json.data;
-      expect([names(v2.data), v2.total]).toEqual([['cat'], 1]);
-      expect((await call(api, 'GET', '/api/v2/tag/getRecentTags?limit=1')).json.data).toMatchObject(
-        {
-          data: [{ name: 'fresh' }],
-          total: 3,
-        },
-      );
-    });
-
-    it("v2 tag, tag group and smart folder routes edit the library like Eagle's API; bad smart folder rules are refused", async () => {
-      const { sb, api } = await boot();
-      const [a, b, c] = sb.itemIds;
-      await sb.host.api.updateItems([a, b], { addTags: ['dog'] });
-      await sb.host.api.updateItems([c], { addTags: ['hound'] });
-      const post = (path: string, body: object) => call(api, 'POST', `/api/v2/${path}`, { body });
-      const root = () => JSON.parse(readFileSync(join(sb.libPath, 'metadata.json'), 'utf8'));
-
-      // tag groups
-      const made = (await post('tagGroup/create', { name: 'Pets', tags: ['dog'], color: 'red' }))
-        .json.data;
-      expect(made).toMatchObject({ name: 'Pets', tags: ['dog'], color: 'red' });
-      expect(root().tagsGroups.map((g: { id: string }) => g.id)).toContain(made.id);
-      await post('tagGroup/addTags', { groupId: made.id, tags: ['hound', 'cat'] });
-      const less = (await post('tagGroup/removeTags', { groupId: made.id, tags: ['cat'] })).json
-        .data;
-      expect(less.tags).toEqual(['dog', 'hound']);
-      expect(
-        (await post('tagGroup/update', { id: made.id, name: 'Animals' })).json.data,
-      ).toMatchObject({ name: 'Animals', tags: ['dog', 'hound'], color: 'red' });
-      expect((await call(api, 'GET', '/api/v2/tagGroup/get')).json.data.total).toBe(1);
-
-      // tags: rename, then merge
-      expect(
-        (await post('tag/update', { originalName: 'dog', name: 'Dog' })).json.data,
-      ).toMatchObject({ name: 'Dog', imageCount: 2 });
-      expect(sb.read(a).tags).toContain('Dog');
-      expect((await post('tag/merge', { source: 'hound', target: 'Dog' })).json.data).toEqual({
-        affectedItems: 1,
-        sourceRemoved: true,
-      });
-      expect(sb.read(c).tags).toEqual(['Dog']);
-      expect((await post('tag/merge', { source: 'nope', target: 'Dog' })).status).toBe(400);
-      // Library-wide renames and removals are for local clients, not browser extensions.
-      const fromExtension = (path: string, body: object) =>
-        call(api, 'POST', `/api/v2/${path}`, {
-          headers: { Origin: 'chrome-extension://abcdefgh' },
-          body,
-        });
-      expect((await fromExtension('tagGroup/remove', { id: made.id })).status).toBe(403);
-      expect((await fromExtension('tag/merge', { source: 'Dog', target: 'cat' })).status).toBe(403);
-      expect((await post('tagGroup/remove', { id: made.id })).json.data).toBe(true);
-      expect(root().tagsGroups).toEqual([]);
-      // Only Eagle's color names reach the file.
-      await post('tagGroup/create', { name: 'Odd', tags: ['Dog'], color: 'not-a-color<>' });
-      expect(root().tagsGroups[0]).toEqual({ id: expect.any(String), name: 'Odd', tags: ['Dog'] });
-
-      // smart folders
-      const conditions = [
-        {
-          match: 'OR',
-          junk: { deep: 1 }, // keys Eagle doesn't read never reach the file
-          rules: [{ property: 'tags', method: 'union', value: ['Dog'], evil: 'x' }],
-        },
-      ];
-      const sf = (await post('smartFolder/create', { name: 'Dogs', conditions, iconColor: 'blue' }))
-        .json.data;
-      expect(sf).toMatchObject({ name: 'Dogs', iconColor: 'blue' });
-      expect(root().smartFolders[0].conditions).toEqual([
-        {
-          rules: [{ property: 'tags', method: 'union', value: ['Dog'] }],
-          match: 'OR',
-          boolean: 'TRUE',
-        },
-      ]);
-      const inside = (await post('smartFolder/getItems', { smartFolderId: sf.id })).json.data;
-      expect(inside.data.map((i: { id: string }) => i.id).sort()).toEqual([a, b, c].sort());
-      for (const bad of [
-        [{ match: 'AND', rules: [{ property: 'tags', method: 'contain', value: ['Dog'] }] }],
-        [{ match: 'AND', rules: [{ property: 'nmae', method: 'contain', value: 'x' }] }],
-        [{ match: 'AND', rules: [{ property: 'width', method: '>', value: 'big' }] }],
-        // Eagle reads this as a pattern; "(" doesn't compile and would empty the folder there.
-        [{ match: 'AND', rules: [{ property: 'name', method: 'startWith', value: '(WIP' }] }],
-        Array.from({ length: 31 }, () => conditions[0]), // Eagle's cap is 30
-        [],
-      ]) {
-        const r = await post('smartFolder/create', { name: 'Bad', conditions: bad });
-        expect(r.status, JSON.stringify(bad)).toBe(400);
-      }
-      const renamed = await post('smartFolder/update', {
-        id: sf.id,
-        name: 'Good dogs',
-        iconColor: '',
-      });
-      expect(renamed.json.data).toMatchObject({ name: 'Good dogs' });
-      expect(renamed.json.data.iconColor).toBeUndefined();
-      expect((await call(api, 'GET', `/api/v2/smartFolder/get?id=${sf.id}`)).json.data.total).toBe(
-        1,
-      );
-      expect((await post('smartFolder/remove', { id: sf.id })).json.data).toBe(true);
-      expect(root().smartFolders).toEqual([]);
-      const log = await history(sb);
-      expect(log[0].actor).toEqual({ kind: 'agent', name: 'API client' });
     });
   });
 
@@ -987,41 +723,27 @@ describe('the Eagle-compatible servers on the real core', () => {
       ]);
       expect((await sw(join(sb.dir, 'nope'))).status).toBe(400);
       expect((await sb.host.api.getLibraryState())?.ref.path).toBe(sb.libPath); // still open
-
-      // v2: the same, in v2's shapes (the icon as a JSON-serialized Buffer, like Eagle's)
-      const q = `libraryPath=${encodeURIComponent(sb.libPath)}`;
-      const icon2 = (await call(api, 'GET', `/api/v2/library/icon?${q}`)).json.data;
-      expect(Buffer.from(icon2.data).toString()).toBe('PNGBYTES');
-      expect(icon2.type).toBe('Buffer');
-      const sw2 = await call(api, 'POST', '/api/v2/library/switch', {
-        body: { libraryPath: sb.libPath },
-      });
-      expect(sw2.json.data).toBe(true);
-      expect(
-        (await call(api, 'POST', '/api/v2/library/switch', { body: { libraryPath: sb.dir } }))
-          .status,
-      ).toBe(400);
     });
 
     it('says 503 when no library is open, and 409 with the reason when it is read-only', async () => {
       const closed = await boot({ sandbox: { open: false } });
-      for (const path of ['/api/item/list', '/api/v2/item/get', '/api/library/info']) {
+      for (const path of ['/api/item/list', '/api/library/info']) {
         const r = await call(closed.api, 'GET', path);
         expect([r.status, r.json.status], path).toEqual([503, 'error']);
       }
-      const add = await call(closed.api, 'POST', '/api/item/addFromURL', {
-        body: { url: PNG_DATA_URL },
+      const add = await call(closed.api, 'POST', '/api/folder/create', {
+        body: { folderName: 'X' },
       });
       expect(add.status).toBe(503);
 
       const ro = await boot({ sandbox: { readOnly: true } });
-      const [id] = ro.sb.itemIds;
-      const trash = await call(ro.api, 'POST', '/api/item/moveToTrash', {
-        body: { itemIds: [id] },
+      const folders = (await ro.sb.host.api.getLibraryState())!.folders.length;
+      const made = await call(ro.api, 'POST', '/api/folder/create', {
+        body: { folderName: 'X' },
       });
-      expect(trash.status).toBe(409);
-      expect(trash.json.message).toBe((await ro.sb.host.api.getLibraryState())!.readOnlyReason);
-      expect(ro.sb.read(id).isDeleted).toBe(false);
+      expect(made.status).toBe(409);
+      expect(made.json.message).toBe((await ro.sb.host.api.getLibraryState())!.readOnlyReason);
+      expect((await ro.sb.host.api.getLibraryState())!.folders).toHaveLength(folders);
     });
   });
 });

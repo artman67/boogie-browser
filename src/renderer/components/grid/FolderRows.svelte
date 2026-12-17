@@ -48,7 +48,7 @@
     height: 36px;
     padding: 0 12px 0 8px;
     border-bottom: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     text-align: left;
   }
   .row:hover {

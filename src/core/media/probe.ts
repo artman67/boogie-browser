@@ -1,11 +1,20 @@
 // probe(): what is this file, and how big. Header reads only, no pixel decoding.
 
-import type { ProbeResult } from '../contracts';
 import type { MediaContext } from './context';
-import { AUDIO_SIZE, FONT_SIZE, kindOfExt } from './formats';
+import { kindOfExt, type MediaKind } from '../../shared/fileTypes';
+import { AUDIO_SIZE, FONT_SIZE } from './formats';
 import { headerSaysAnimated, sniffFile } from './sniff';
 import { vipsHeader } from './vips';
 import { readZipEntry } from './zip';
+
+export interface ProbeResult {
+  ext: string; // sniffed from content, lowercase, Eagle's names (jpg not jpeg)
+  width: number | null; // upright (EXIF applied)
+  height: number | null;
+  duration: number | null; // seconds (video/audio)
+  animated: boolean;
+  kind: MediaKind;
+}
 
 interface Dims {
   width: number;

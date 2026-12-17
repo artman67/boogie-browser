@@ -118,7 +118,7 @@
     width: 30px;
     height: 30px;
     flex: none;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--fld);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   }

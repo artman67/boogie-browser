@@ -3,6 +3,8 @@
   // counts. A key lights up when the item on screen already has its folder or tag. Clicking a key
   // presses it; in "Edit keys" a press or click picks what the key does.
   import X from '@lucide/svelte/icons/x';
+  import { commands } from '../../lib/commands.svelte';
+  import { keyLabel } from '../../lib/keyLabel';
   import { library } from '../../lib/stores/library.svelte';
   import type { TriageSession } from '../../lib/stores/triage.svelte';
   import type { Item } from '../../../shared/types';
@@ -10,6 +12,14 @@
   import { FILE_KEYS, TAG_KEYS } from '../../lib/triageKeys';
 
   let { session: s, item }: { session: TriageSession; item: Item | null | undefined } = $props();
+
+  /** The first `n` keys of a triage command, as printed on its key cap ("X · Del"). */
+  const caps = (id: string, n = 1) =>
+    commands.list
+      .find((c) => c.id === id)
+      ?.keys?.slice(0, n)
+      .map(keyLabel)
+      .join(' · ');
 
   const moving = $derived(s.scope.kind === 'folder');
   const tagCount = $derived(new Map(library.tags.map((t) => [t.name, t.count])));
@@ -93,25 +103,27 @@
     <button
       type="button"
       class="key dim"
-      title="0: another folder, just this once"
+      title="{caps('triage.other')}: another folder, just this once"
       onclick={act.fileElsewhere}
     >
-      <span class="lg">0</span><span class="nm">Other folder…</span>
+      <span class="lg">{caps('triage.other')}</span><span class="nm">Other folder…</span>
     </button>
   </div>
 
   <div class="spec">
     <button type="button" class="key dim w" onclick={() => void act.skip()}
-      ><span class="lg">S · Space</span><span class="nm">Skip for now</span></button
+      ><span class="lg">{caps('triage.skip')} · {caps('triage.skipSpace')}</span><span class="nm"
+        >Skip for now</span
+      ></button
     >
     <button type="button" class="key dim" onclick={() => void act.undoLast()}
-      ><span class="lg">U</span><span class="nm">Undo</span></button
+      ><span class="lg">{caps('triage.undo')}</span><span class="nm">Undo</span></button
     >
     <button type="button" class="key dim" onclick={() => void act.trash()}
-      ><span class="lg">X · Del</span><span class="nm">Trash</span></button
+      ><span class="lg">{caps('triage.trash', 2)}</span><span class="nm">Trash</span></button
     >
     <button type="button" class="key dim" onclick={() => void act.done()}
-      ><span class="lg">Enter</span><span class="nm">Done, next</span></button
+      ><span class="lg">{caps('triage.done')}</span><span class="nm">Done, next</span></button
     >
   </div>
 
@@ -162,7 +174,7 @@
     display: flex;
     justify-content: space-between;
     gap: 16px;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .kh b {
@@ -174,7 +186,7 @@
   }
   .ek {
     color: var(--link);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
   }
   .ek:hover {
     text-decoration: underline;
@@ -183,7 +195,7 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     font-weight: 600;
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -235,7 +247,7 @@
   }
   .lg {
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-weight: 600;
   }
   .ct {
@@ -250,7 +262,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-weight: 500;
   }
   .key.unset .nm {

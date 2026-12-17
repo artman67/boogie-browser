@@ -59,7 +59,7 @@
     padding: 0 12px 0 8px;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     font-weight: 600;
     color: var(--fa);
   }

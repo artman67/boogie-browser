@@ -2,17 +2,20 @@
 import { isUtf8 } from 'node:buffer';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Doc } from '../contracts';
-import type { EagleItemRecord, EagleRootRecord } from '../../shared/types';
+import type { ItemRecord, LibraryRecord } from '../../shared/types';
 import { LibraryUnreadableError } from './errors';
 import { isItemId } from './ids';
 import { isBlankOrNul, isPlainObject, parseJson } from './json';
 import { MTIME_FILE, ROOT_METADATA, childPath, imagesDir, itemDir, metadataPath } from './paths';
 
+/** A parsed JSON document plus the exact text it came from. */
+export interface Doc<T> {
+  value: T; // JSON.parse result; key order preserved; unknown keys kept
+  text: string; // exact bytes read (utf8)
+}
+
 /** Eagle and Dropbox both write non-atomically, so a parse failure may just be mid-write. */
 export const RETRY_DELAY_MS = 500;
-const ROOT_TRIES = 5; // over about 2 s
-const ITEM_TRIES = 3; // over about 1 s
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -25,22 +28,54 @@ export async function pathExists(p: string): Promise<boolean> {
   }
 }
 
-/**
- * File text as UTF-8. With `strict`, bytes that are not valid UTF-8 are reported instead of being
- * silently turned into U+FFFD, because a write would then bake that damage into the file.
- */
-async function readText(
-  path: string,
-  strict: boolean,
-): Promise<{ text: string; badUtf8: boolean }> {
-  const buf = await readFile(path);
-  const text = buf.toString('utf8');
-  return { text, badUtf8: strict && text.includes('\ufffd') && !isUtf8(buf) };
-}
-
 function isMissing(err: unknown): boolean {
   const code = (err as NodeJS.ErrnoException)?.code;
   return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
+type JsonRead =
+  | { status: 'ok'; text: string; value: unknown }
+  | { status: 'missing' }
+  | { status: 'blank'; text: string } // empty or all-NUL
+  | { status: 'corrupt'; text: string; reason: string };
+
+interface ReadOpts {
+  tries: number;
+  delayMs: number;
+  /** Report bytes that are not valid UTF-8 instead of letting them become U+FFFD, which a write would bake in. */
+  strict: boolean;
+  accept: (v: unknown) => boolean;
+  wrongShape: string;
+  /** Root and mtime.json can be blank mid-write; a blank item or small file is permanent damage. */
+  retryBlank: boolean;
+}
+
+/** Read and parse one JSON file, re-reading a bad parse in case it was caught mid-write. */
+async function readJsonFile(path: string, o: ReadOpts): Promise<JsonRead> {
+  let last: JsonRead = { status: 'missing' };
+  for (let attempt = 0; attempt < o.tries; attempt++) {
+    if (attempt > 0) await sleep(o.delayMs);
+    let text: string;
+    try {
+      const buf = await readFile(path);
+      text = buf.toString('utf8');
+      if (o.strict && text.includes('\ufffd') && !isUtf8(buf))
+        return { status: 'corrupt', text, reason: 'not valid UTF-8' };
+    } catch (err) {
+      if (isMissing(err)) return { status: 'missing' };
+      throw err;
+    }
+    try {
+      const value = parseJson<unknown>(text);
+      if (o.accept(value)) return { status: 'ok', text, value };
+      last = { status: 'corrupt', text, reason: o.wrongShape };
+    } catch (err) {
+      if (!isBlankOrNul(text)) last = { status: 'corrupt', text, reason: (err as Error).message };
+      else if (o.retryBlank) last = { status: 'blank', text };
+      else return { status: 'blank', text };
+    }
+  }
+  return last;
 }
 
 // ───────────────────────── root metadata.json ─────────────────────────
@@ -49,71 +84,57 @@ export async function readRootDoc(
   root: string,
   delayMs = RETRY_DELAY_MS,
   strict = false,
-): Promise<Doc<EagleRootRecord>> {
+): Promise<Doc<LibraryRecord>> {
   const path = join(root, ROOT_METADATA);
-  let reason = 'unknown';
-  for (let attempt = 0; attempt < ROOT_TRIES; attempt++) {
-    if (attempt > 0) await sleep(delayMs);
-    let text: string;
-    try {
-      const r = await readText(path, strict);
-      if (r.badUtf8) throw new LibraryUnreadableError(path, 'not valid UTF-8');
-      text = r.text;
-    } catch (err) {
-      if (isMissing(err)) throw new LibraryUnreadableError(path, 'metadata.json is missing');
-      throw err;
-    }
-    try {
-      const value = parseJson<unknown>(text);
-      if (isPlainObject(value)) return { value: value as EagleRootRecord, text };
-      reason = 'not a JSON object';
-    } catch (err) {
-      reason = isBlankOrNul(text) ? 'empty or zero-filled' : (err as Error).message;
-    }
-  }
+  const r = await readJsonFile(path, {
+    tries: 5, // over about 2 s
+    delayMs,
+    strict,
+    accept: isPlainObject,
+    wrongShape: 'not a JSON object',
+    retryBlank: true,
+  });
+  if (r.status === 'ok') return { value: r.value as LibraryRecord, text: r.text };
+  const reason =
+    r.status === 'missing'
+      ? 'metadata.json is missing'
+      : r.status === 'blank'
+        ? 'empty or zero-filled'
+        : r.reason;
   throw new LibraryUnreadableError(path, reason);
 }
 
 // ───────────────────────── items ─────────────────────────
 
-type ItemRead =
-  | { status: 'ok'; doc: Doc<EagleItemRecord> }
+/** What reading an item file or one of the small root files found. */
+type DocRead<T> =
+  | { status: 'ok'; doc: Doc<T> }
   | { status: 'missing' }
-  | { status: 'blank' } // empty or all-NUL: real libraries hold hundreds of these
+  | { status: 'blank' } // empty or all-NUL: real libraries hold hundreds of these item files
   | { status: 'corrupt'; reason: string };
+
+function asDocRead<T>(r: JsonRead): DocRead<T> {
+  if (r.status === 'ok') return { status: 'ok', doc: { value: r.value as T, text: r.text } };
+  if (r.status === 'corrupt') return { status: 'corrupt', reason: r.reason };
+  return { status: r.status };
+}
 
 export async function readItemFile(
   root: string,
   id: string,
   delayMs = RETRY_DELAY_MS,
   strict = false,
-): Promise<ItemRead> {
+): Promise<DocRead<ItemRecord>> {
   if (!isItemId(id)) return { status: 'missing' };
-  const path = metadataPath(root, id);
-  let reason = 'unknown';
-  for (let attempt = 0; attempt < ITEM_TRIES; attempt++) {
-    if (attempt > 0) await sleep(delayMs);
-    let text: string;
-    try {
-      const r = await readText(path, strict);
-      if (r.badUtf8) return { status: 'corrupt', reason: 'not valid UTF-8' };
-      text = r.text;
-    } catch (err) {
-      if (isMissing(err)) return { status: 'missing' };
-      throw err;
-    }
-    try {
-      const value = parseJson<unknown>(text);
-      if (isPlainObject(value))
-        return { status: 'ok', doc: { value: value as EagleItemRecord, text } };
-      reason = 'not a JSON object';
-    } catch (err) {
-      // Blank and zero-filled files are permanent damage, not a write in progress: don't wait on them.
-      if (isBlankOrNul(text)) return { status: 'blank' };
-      reason = (err as Error).message;
-    }
-  }
-  return { status: 'corrupt', reason };
+  const r = await readJsonFile(metadataPath(root, id), {
+    tries: 3, // over about 1 s
+    delayMs,
+    strict,
+    accept: isPlainObject,
+    wrongShape: 'not a JSON object',
+    retryBlank: false,
+  });
+  return asDocRead<ItemRecord>(r);
 }
 
 /** `readdir(images)`: entries named `<id>.info` with a 13- or 36-char id. Everything else is ignored. */
@@ -148,42 +169,23 @@ type MtimeRead =
  * copy-then-delete move, a Dropbox download), so `retries` re-reads it before giving up.
  */
 export async function readMtimeDoc(root: string, retries = 0, delayMs = 300): Promise<MtimeRead> {
-  let last: MtimeRead = { status: 'missing' };
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    if (attempt > 0) await sleep(delayMs);
-    let text: string;
-    try {
-      text = await readFile(join(root, MTIME_FILE), 'utf8');
-    } catch (err) {
-      if (isMissing(err)) return { status: 'missing' };
-      throw err;
-    }
-    try {
-      const value = parseJson<unknown>(text);
-      if (!isPlainObject(value)) {
-        last = { status: 'corrupt', text, reason: 'not a JSON object' };
-        continue;
-      }
-      const map: Record<string, number> = {};
-      for (const [k, v] of Object.entries(value))
-        if (typeof v === 'number' && Number.isFinite(v)) map[k] = v;
-      return { status: 'ok', text, value, map };
-    } catch (err) {
-      last = isBlankOrNul(text)
-        ? { status: 'blank', text }
-        : { status: 'corrupt', text, reason: (err as Error).message };
-    }
-  }
-  return last;
+  const r = await readJsonFile(join(root, MTIME_FILE), {
+    tries: retries + 1,
+    delayMs,
+    strict: false,
+    accept: isPlainObject,
+    wrongShape: 'not a JSON object',
+    retryBlank: true,
+  });
+  if (r.status !== 'ok') return r;
+  const value = r.value as Record<string, unknown>;
+  const map: Record<string, number> = {};
+  for (const [k, v] of Object.entries(value))
+    if (typeof v === 'number' && Number.isFinite(v)) map[k] = v;
+  return { status: 'ok', text: r.text, value, map };
 }
 
 // ───────────────────────── tags.json, saved-filters.json ─────────────────────────
-
-type SmallJsonRead<T> =
-  | { status: 'ok'; doc: Doc<T> }
-  | { status: 'missing' }
-  | { status: 'blank' }
-  | { status: 'corrupt'; reason: string };
 
 /**
  * One of the small JSON files at the library root that Eagle writes atomically (tags.json,
@@ -194,29 +196,16 @@ export async function readSmallJson<T>(
   file: string,
   shape: (v: unknown) => boolean,
   delayMs = RETRY_DELAY_MS,
-): Promise<SmallJsonRead<T>> {
-  let reason = 'unknown';
-  for (let attempt = 0; attempt < ITEM_TRIES; attempt++) {
-    if (attempt > 0) await sleep(delayMs);
-    let text: string;
-    try {
-      const r = await readText(join(root, file), true);
-      if (r.badUtf8) return { status: 'corrupt', reason: 'not valid UTF-8' };
-      text = r.text;
-    } catch (err) {
-      if (isMissing(err)) return { status: 'missing' };
-      throw err;
-    }
-    try {
-      const value = parseJson<unknown>(text);
-      if (shape(value)) return { status: 'ok', doc: { value: value as T, text } };
-      reason = 'not the expected kind of JSON';
-    } catch (err) {
-      if (isBlankOrNul(text)) return { status: 'blank' };
-      reason = (err as Error).message;
-    }
-  }
-  return { status: 'corrupt', reason };
+): Promise<DocRead<T>> {
+  const r = await readJsonFile(join(root, file), {
+    tries: 3,
+    delayMs,
+    strict: true,
+    accept: shape,
+    wrongShape: 'not the expected kind of JSON',
+    retryBlank: false,
+  });
+  return asDocRead<T>(r);
 }
 
 // ───────────────────────── finding the files inside an item folder ─────────────────────────
@@ -273,7 +262,7 @@ async function safeChild(dir: string, fileName: string): Promise<string | null> 
 export async function findOriginal(
   root: string,
   id: string,
-  rec: Pick<EagleItemRecord, 'name' | 'ext'>,
+  rec: Pick<ItemRecord, 'name' | 'ext'>,
 ): Promise<string | null> {
   const dir = itemDir(root, id);
   const exact = await safeChild(dir, `${rec.name}.${rec.ext}`);
@@ -299,7 +288,7 @@ export async function findOriginal(
 export async function findThumbnail(
   root: string,
   id: string,
-  rec: Pick<EagleItemRecord, 'name'>,
+  rec: Pick<ItemRecord, 'name'>,
 ): Promise<string | null> {
   const dir = itemDir(root, id);
   const exact = await safeChild(dir, `${rec.name}_thumbnail.png`);

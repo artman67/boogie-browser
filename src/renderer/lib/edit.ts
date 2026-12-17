@@ -45,7 +45,7 @@ export async function confirmBulk(
   count: number,
   opts: { what?: string; always?: boolean } = {},
 ): Promise<boolean> {
-  const limit = library.settings?.bulkConfirmThreshold ?? 500;
+  const limit = library.settings.bulkConfirmThreshold;
   if (count <= limit && !(opts.always && count > 1)) return true;
   const body = opts.what
     ? `This will ${opts.what}. You can undo it from History.`

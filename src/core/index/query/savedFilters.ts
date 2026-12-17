@@ -8,7 +8,7 @@
 import type { FilterSpec, RangeFilter, Shape } from '../../../shared/types';
 import { stringList } from '../project';
 
-export type EagleRule = Record<string, unknown>;
+export type SavedFilterRule = Record<string, unknown>;
 type Obj = Record<string, unknown>;
 
 const DAY = 86_400_000;
@@ -154,7 +154,7 @@ function readDates(
 // ───────────────────────── Eagle rule -> FilterSpec ─────────────────────────
 
 /** What Boogie can apply of an Eagle saved filter, plus plain-English names for what it can't. */
-export function eagleRuleToFilter(
+export function ruleToFilter(
   rawRule: unknown,
   now: number,
 ): { filter: FilterSpec; unsupported: string[] } {
@@ -382,7 +382,7 @@ const DEFAULTS = {
 };
 
 /** Eagle's filter bar with nothing set, every section complete. */
-export function defaultEagleRule(): EagleRule {
+export function defaultSavedRule(): SavedFilterRule {
   return Object.fromEntries(Object.entries(DEFAULTS).map(([k, make]) => [k, make()]));
 }
 
@@ -543,13 +543,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  */
 function changedSections(
   f: FilterSpec,
-  base: EagleRule | undefined,
+  base: SavedFilterRule | undefined,
   folderName: FolderNamer,
   now: number,
 ): string[] {
-  const olds = base
-    ? [eagleRuleToFilter(base, now).filter, eagleRuleToFilter(base, now - DAY).filter]
-    : [{}];
+  const olds = base ? [ruleToFilter(base, now).filter, ruleToFilter(base, now - DAY).filter] : [{}];
   return Object.entries(WRITERS)
     .filter(([, write]) => {
       const mine = write(f, {}, folderName);
@@ -563,7 +561,7 @@ function changedSections(
  * while Date imported isn't a range itself. `oldImportRange`: the one before this edit, which an
  * Eagle-written modified range lives in.
  */
-function linkRanges(rule: EagleRule, oldImportRange: unknown): void {
+function linkRanges(rule: SavedFilterRule, oldImportRange: unknown): void {
   const imp = obj(rule.import);
   const mt = obj(rule.mtime);
   if (!mt.usingRange || imp.usingRange) return;
@@ -578,14 +576,14 @@ function linkRanges(rule: EagleRule, oldImportRange: unknown): void {
  * only the sections whose Boogie fields changed are rewritten, the rest are kept as they are.
  * `now` is when the UI read the filter (it decides what "today" was).
  */
-export function filterToEagleRule(
+export function filterToRule(
   f: FilterSpec,
   folderName: FolderNamer,
-  base?: EagleRule,
+  base?: SavedFilterRule,
   now = Date.now(),
-): EagleRule {
+): SavedFilterRule {
   const b = base === undefined ? undefined : obj(base);
-  const rule: EagleRule = b ? structuredClone(b) : defaultEagleRule();
+  const rule: SavedFilterRule = b ? structuredClone(b) : defaultSavedRule();
   const changed = changedSections(f, b, folderName, now);
   for (const key of changed) {
     const value = WRITERS[key]!(f, obj(rule[key]), folderName);
@@ -601,7 +599,7 @@ export function filterToEagleRule(
  * What of this filter Eagle can't hold, or will apply differently, in plain English (for a
  * warning when it is saved).
  */
-export function eagleCaveats(f: FilterSpec): string[] {
+export function ruleCaveats(f: FilterSpec): string[] {
   const out: string[] = [];
   const tagIn = f.tags?.include?.length ?? 0;
   if (f.tags?.mode === 'exact' && tagIn)

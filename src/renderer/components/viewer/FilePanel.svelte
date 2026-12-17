@@ -93,7 +93,7 @@
     color: var(--fa);
   }
   .ext {
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-weight: 600;
     letter-spacing: 0.06em;
   }
@@ -116,7 +116,7 @@
   }
   .meta {
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .msg {
     margin: 8px 0 0;

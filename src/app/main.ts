@@ -5,7 +5,7 @@
 // in that same process, and a headless app nobody uses quits by itself.
 import { app, dialog, Menu, protocol, session, type BrowserWindow } from 'electron';
 import { join } from 'node:path';
-import type { CoreHost } from '../core/contracts';
+import type { CoreHost } from '../core/service';
 import { BOOGIE_SCHEME } from '../shared/api';
 import { createAppMethods } from './appApi';
 import { appPaths, openHost, serverStarters } from './core';

@@ -1,24 +1,11 @@
-// What the viewer does to the item on screen. The tiles are hidden behind it, so every change says
-// so in a toast (with Undo where there is something to undo). An item that leaves the view (trash,
-// remove from this folder) also leaves the list the viewer steps through, and the next one shows.
+// The viewer's own actions: windows, tabs and video frames. Edits to the item on screen go through
+// lib/itemActions with `onScreen`: the tiles are hidden behind the viewer, so every change says so
+// in a toast, and an item that leaves the view also leaves the list the viewer steps through.
 import { api, inElectron } from '../../lib/api';
-import { confirmDeleteForever } from '../../lib/appCommands/library';
-import { canEdit, editItems, fail, mutate } from '../../lib/edit';
-import { leaveFolders } from '../../lib/folders';
-import { items } from '../../lib/stores/items.svelte';
+import { canEdit, fail, mutate } from '../../lib/edit';
+import { deleteForever, isTrashed, trash, type ActOpts } from '../../lib/itemActions';
 import { around, tabItem, tabs } from '../../lib/stores/tabs.svelte';
 import { ui } from '../../lib/stores/ui.svelte';
-import { view } from '../../lib/stores/view.svelte';
-
-export function rate(id: string, stars: number) {
-  return editItems(
-    [id],
-    { star: stars },
-    {
-      done: stars ? `Rated ${stars} ${stars === 1 ? 'star' : 'stars'}` : 'Rating cleared',
-    },
-  );
-}
 
 /** The item's place in the list after `id` is taken out of it (the next one moves up). */
 export function indexAfterRemoval(ids: readonly string[], index: number, id: string): number {
@@ -28,67 +15,22 @@ export function indexAfterRemoval(ids: readonly string[], index: number, id: str
   return Math.max(0, Math.min(at < index ? index - 1 : index, left - 1));
 }
 
-/** Take an item out of the viewer's list; close the viewer when nothing is left. */
-function dropFromViewer(id: string): void {
-  const v = ui.viewer;
-  if (!v || !v.ids.includes(id)) return;
-  const ids = v.ids.filter((x) => x !== id); // a new array: the grid's result may be this same list
-  if (!ids.length) return void (ui.viewer = null);
-  ui.viewer = { ...v, ids, index: indexAfterRemoval(v.ids, v.index, id) };
-}
-
-const isTrashed = (id: string) => items.brief(id)?.isDeleted ?? items.full(id)?.isDeleted ?? false;
-
-/** Del: to the trash, and on to the next item. An item already in the trash is deleted for good. */
-export async function trashOrDelete(id: string): Promise<void> {
-  if (!canEdit()) return;
-  if (isTrashed(id)) return deleteForever(id);
-  const r = await mutate(() => api.trashItems([id]), 'Moved to the trash');
-  if (r?.changed) dropFromViewer(id);
-}
-
-export async function deleteForever(id: string): Promise<void> {
-  if (!canEdit()) return;
-  const ok = await confirmDeleteForever(
-    'Delete this item permanently?',
-    'It leaves the library. Boogie keeps a recoverable copy outside it.',
-    'Delete',
-  );
-  if (!ok) return;
-  const r = await mutate(() => api.deletePermanently([id]), 'Deleted 1 item');
-  if (r?.changed) dropFromViewer(id);
-}
-
-export async function restore(id: string): Promise<void> {
-  if (!canEdit()) return;
-  const r = await mutate(() => api.restoreItems([id]), 'Restored 1 item');
-  if (r?.changed) dropFromViewer(id); // it left the Trash you are looking at
-}
-
-/** The folder you are viewing (and the subfolders it shows): Ctrl+Delete. */
-export const inFolderView = () => view.scope.kind === 'folder';
-
-export async function removeFromFolder(id: string): Promise<void> {
-  const leave = leaveFolders(view.scope, '');
-  if (!leave.length) return;
-  const r = await editItems([id], { removeFolders: leave }, { done: 'Removed from this folder' });
-  if (r?.changed) dropFromViewer(id);
-}
-
-/**
- * The reference window steps through the list the viewer was opened on: a window of it around this item, as a plain array (the viewer's list is
- * reactive state, which can't cross to the main process).
- */
-export async function openReferenceHere(id: string): Promise<void> {
-  const v = ui.viewer;
-  const at = v ? v.ids.indexOf(id) : -1;
-  const ids = v && at >= 0 ? [...v.ids.slice(Math.max(0, at - 2000), at + 2000)] : [id];
-  try {
-    await api.openReferenceWindow(id, ids);
-  } catch (e) {
-    fail(e);
+/** Take items out of the viewer's list; close the viewer when nothing is left. */
+function dropFromViewer(gone: string[]): void {
+  for (const id of gone) {
+    const v = ui.viewer;
+    if (!v || !v.ids.includes(id)) continue;
+    const ids = v.ids.filter((x) => x !== id); // a new array: the grid's result may be this same list
+    ui.viewer = ids.length ? { ...v, ids, index: indexAfterRemoval(v.ids, v.index, id) } : null;
   }
 }
+
+/** How the viewer's edits (lib/itemActions) report: a toast for each, and gone items leave the list. */
+export const onScreen: ActOpts = { toast: 'short', onGone: dropFromViewer };
+
+/** Del: to the trash, and on to the next item. An item already in the trash is deleted for good. */
+export const trashOrDelete = (id: string) =>
+  (isTrashed(id) ? deleteForever : trash)([id], onScreen);
 
 /** A tab into its own window, stepping through the same list. The tab closes here. */
 export async function popOut(key: string): Promise<void> {

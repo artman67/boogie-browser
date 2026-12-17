@@ -2,12 +2,27 @@
 // Pure with respect to the journal database: the store hands over the group's coalesced
 // changes and this file decides what can still be undone safely.
 import { existsSync } from 'node:fs';
-import type { EagleItemRecord, EagleRootRecord } from '../../shared/types';
-import type { Doc, EagleSavedFilter, EagleTagsFile, UndoPlan } from '../contracts';
+import type { ItemRecord, LibraryRecord } from '../../shared/types';
+import type { Doc, SavedFilterEntry, TagsFile } from '../eagle';
 import { thumbnailJournalId } from '../eagle/paths';
 import { undoItem, undoSet } from './undoItem';
 import { undoRoot } from './undoRoot';
 import { CHANGED_SINCE, same, setOrDelete, unionKeys, type Conflict, type Rec } from './util';
+
+export interface UndoPlan {
+  groupId: string;
+  /** apply edits the fresh record; renameTo (if set) is done by the service via renameItem. */
+  items: { id: string; apply: (rec: ItemRecord) => boolean; renameTo?: string }[];
+  root: ((root: LibraryRecord) => boolean) | null;
+  moveBackIn: { itemId: string; storedAt: string }[]; // undo of permanent delete
+  /** tags.json / saved-filters.json: edits for the fresh file. They add their own conflicts. */
+  tagsFile?: ((file: TagsFile) => boolean) | null;
+  savedFilters?: ((list: SavedFilterEntry[]) => boolean) | null;
+  /** Thumbnails to put back (a custom thumbnail): the picture before and after the group. */
+  thumbnails?: { id: string; before: Uint8Array | null; after: Uint8Array | null }[];
+  conflicts: { id: string; field: string; reason: string }[];
+  label: string; // "Undo: Tagged 48 items Portraits"
+}
 
 /** One file's net change over the whole group: first `before`, last `after`. */
 export interface GroupChange {
@@ -25,8 +40,8 @@ interface GroupData {
 }
 
 export interface CurrentState {
-  readItem(id: string): Promise<Doc<EagleItemRecord> | null>;
-  readRoot(): Promise<Doc<EagleRootRecord>>;
+  readItem(id: string): Promise<Doc<ItemRecord> | null>;
+  readRoot(): Promise<Doc<LibraryRecord>>;
 }
 
 const ITEM_FILE = /^images\/([^/]+)\.info\/metadata\.json$/;
@@ -175,7 +190,7 @@ async function planItem(
  * stays; any other key only if it still holds what the group wrote. Conflicts are found against the
  * fresh file at write time, so they land in `conflicts` then.
  */
-function planTagsFile(c: GroupChange, conflicts: Conflict[]): (file: EagleTagsFile) => boolean {
+function planTagsFile(c: GroupChange, conflicts: Conflict[]): (file: TagsFile) => boolean {
   const before = parse(c.before) ?? { historyTags: [], starredTags: [] }; // it didn't exist
   const after = parse(c.after) ?? {};
   return (file) => {
@@ -204,7 +219,7 @@ function planTagsFile(c: GroupChange, conflicts: Conflict[]): (file: EagleTagsFi
 function planSavedFilters(
   c: GroupChange,
   conflicts: Conflict[],
-): (list: EagleSavedFilter[]) => boolean {
+): (list: SavedFilterEntry[]) => boolean {
   const before = parseList(c.before);
   const after = parseList(c.after);
   const key = (e: unknown) => JSON.stringify(e);
@@ -252,10 +267,10 @@ function planSavedFilters(
   };
 }
 
-function parseList(text: string | null): EagleSavedFilter[] {
+function parseList(text: string | null): SavedFilterEntry[] {
   try {
     const v: unknown = text === null ? [] : JSON.parse(text);
-    return Array.isArray(v) ? (v as EagleSavedFilter[]) : [];
+    return Array.isArray(v) ? (v as SavedFilterEntry[]) : [];
   } catch {
     return [];
   }

@@ -1,10 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { NO_PRIVATE_LIBRARY, privateLibrary } from '../../../../test/libraries';
-import { createMediaService } from '../index';
-import { CACHE_DIR } from '../testFixtures';
 import { mmcqPalette } from './mmcq';
 
 /** w x h RGBA filled by `pixel(x, y)`. */
@@ -38,68 +32,5 @@ describe('mmcq palette (synthetic)', () => {
         4,
       ),
     ).toEqual([]);
-  });
-});
-
-// Eagle's own palettes are the ground truth. Portrait thumbnails are 320 px wide, so they are
-// analysed unscaled and the palette must match exactly.
-const BIG = privateLibrary('art-archive');
-const SAMPLE = privateLibrary('sample');
-
-function portraitSamples(
-  images: string,
-  limit: number,
-  since = 0,
-): { thumb: string; palettes: { color: number[]; ratio: number }[] }[] {
-  const found: { thumb: string; palettes: { color: number[]; ratio: number }[] }[] = [];
-  for (const dir of readdirSync(images)) {
-    if (found.length >= limit) break;
-    // The first 8 characters of an id are the import time in base36. Older items came from Eagle 3.
-    if (parseInt(dir.slice(0, 8), 36) < since) continue;
-    let rec: {
-      name: string;
-      noThumbnail?: boolean;
-      palettes?: { color: number[]; ratio: number }[];
-    };
-    try {
-      rec = JSON.parse(readFileSync(join(images, dir, 'metadata.json'), 'utf8'));
-    } catch {
-      continue;
-    }
-    if (!rec.palettes?.length || rec.noThumbnail) continue;
-    const thumb = join(images, dir, `${rec.name}_thumbnail.png`);
-    if (!existsSync(thumb)) continue;
-    // Only Eagle 4 thumbnails (short edge 320) come from the pipeline we reproduce.
-    const [w, h] = execFileSync('vipsheader', ['-f', 'width', '-f', 'height', thumb], {
-      env: { ...process.env, VIPS_WARNING: '0' },
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-      .toString()
-      .trim()
-      .split('\n')
-      .map(Number);
-    if (w === 320 && h >= 320) found.push({ thumb, palettes: rec.palettes });
-  }
-  return found;
-}
-
-describe('palette against real Eagle palettes', () => {
-  it('reproduces stored palettes exactly for portrait thumbnails', async ({ skip }) => {
-    if (!BIG || !SAMPLE) return skip(NO_PRIVATE_LIBRARY);
-    const media = createMediaService({ cacheDir: CACHE_DIR });
-    const samples = [
-      ...portraitSamples(join(SAMPLE, 'images'), 3),
-      ...portraitSamples(join(BIG, 'images'), 25, Date.parse('2025-06-01')),
-    ];
-    expect(samples.length).toBeGreaterThanOrEqual(10);
-    let exact = 0;
-    for (const s of samples) {
-      const got = await media.palette(s.thumb);
-      const want = s.palettes.map((p) => ({ color: p.color, ratio: p.ratio })); // drops Eagle's $$hashKey
-      if (JSON.stringify(got) === JSON.stringify(want)) exact++;
-    }
-    await media.close();
-    console.log(`palette exact matches: ${exact}/${samples.length}`);
-    expect(exact).toBe(samples.length);
   });
 });

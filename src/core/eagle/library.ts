@@ -1,21 +1,12 @@
-// The EagleLibrary implementation: the only code in the app that reads or writes a library.
+// The library: the only code in the app that reads or writes a library folder.
 // Every write is: fresh read from disk, apply the change, lastModified bump, journal the before
 // and after text, atomic write, then queue the mtime.json raise that lets a running Eagle see it.
 import { constants } from 'node:fs';
 import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
-import type { EagleItemRecord, EagleRootRecord } from '../../shared/types';
-import type {
-  ChangeContext,
-  Doc,
-  EagleLibrary,
-  EagleLibraryFactory,
-  EagleSavedFilter,
-  EagleTagsFile,
-  ItemWrite,
-  JournalSink,
-  NewItemInit,
-} from '../contracts';
+import type { ItemRecord, LibraryRecord } from '../../shared/types';
+import type { ChangeContext, JournalGroup } from '../journal';
+import { mapLimit } from '../pool';
 import { assertWritable } from '../safety/writeGuard';
 import {
   copyFileGuarded,
@@ -26,7 +17,6 @@ import {
   unlinkGuarded,
   writeFileAtomic,
 } from './atomic';
-import { createLibrary, probeLibrary } from './create';
 import {
   ItemNotFoundError,
   ItemUnreadableError,
@@ -39,7 +29,7 @@ import { assertItemId, guid, isItemId } from './ids';
 import { serialize } from './json';
 import { KeyedLock } from './lock';
 import { MtimeBatcher, type RaiseInfo } from './mtime';
-import { buildItemRecord } from './newItem';
+import { buildItemRecord, type NewItemInit } from './newItem';
 import { sanitizeItemName } from './names';
 import {
   ROOT_METADATA,
@@ -54,6 +44,7 @@ import {
 } from './paths';
 import {
   RETRY_DELAY_MS,
+  type Doc,
   findOriginal,
   findThumbnail,
   listItemIds,
@@ -70,8 +61,32 @@ import {
   writeRoot,
   writeSmall,
   type RootWriteDeps,
+  type SavedFilterEntry,
+  type TagsFile,
 } from './rootWrite';
 import { itemStamp } from './stamp';
+
+/** One item file written: its text before and after, and the lastModified it got. */
+export interface ItemWrite {
+  id: string;
+  relPath: string; // e.g. images/<ID>.info/metadata.json
+  before: string | null;
+  after: string | null;
+  lastModified: number;
+}
+
+/** What the library needs from the journal (the real one, or a test's). */
+export interface JournalSink {
+  /** Called BEFORE the file is replaced. `before` null = new file; `after` null = removed. */
+  recordFile(
+    group: JournalGroup,
+    change: { relPath: string; before: string | null; after: string | null; itemId: string | null },
+  ): void;
+  /** A folder moved out of the library into the journal store (permanent delete). */
+  recordMoveOut(group: JournalGroup, change: { itemId: string; storedAt: string }): void;
+  /** Where moved-out item folders go for this library. */
+  storeDirFor(libraryId: string): string;
+}
 
 const BATCH_CONCURRENCY = 8;
 /**
@@ -86,7 +101,7 @@ const SELF_WRITE_MS = 10_000;
 const LOCATE_CACHE_MAX = 50_000;
 
 /** What `open` takes, plus knobs for tests and diagnostics. */
-interface EagleOpenOptions {
+interface OpenOptions {
   readOnly: boolean;
   journal: JournalSink;
   nameMaxChars: number;
@@ -94,10 +109,9 @@ interface EagleOpenOptions {
   retryDelayMs?: number;
   /** Quiet time before mtime.json is written (default 1000 ms). */
   mtimeDelayMs?: number;
-  mtimeMaxWaitMs?: number;
   /** How long the batched mtime.json write may keep failing before it is reported (default 60000). */
   mtimeReportAfterMs?: number;
-  /** Failures of background work (the batched mtime.json write, the root backup copy). */
+  /** Failed background work (batched mtime.json write, root backup copy). Default: logged. */
   onError?: (err: unknown) => void;
   /** Journal bytes a thumbnail refresh may spend per action (default 64 MB). */
   thumbJournalBudget?: number;
@@ -131,31 +145,14 @@ async function copyTreeVerified(src: string, dest: string): Promise<void> {
 
 // ───────────────────────── the library ─────────────────────────
 
-/** EagleLibrary with every optional member always present. */
-export type EagleAdapter = EagleLibrary &
-  Required<
-    Pick<
-      EagleLibrary,
-      | 'readTagsFile'
-      | 'updateTagsFile'
-      | 'readSavedFilters'
-      | 'updateSavedFilters'
-      | 'touchItem'
-      | 'recentRaises'
-      | 'raisedValue'
-      | 'raiseInfo'
-      | 'reannounce'
-      | 'writeProblem'
-    >
-  >;
-
-class EagleLibraryImpl implements EagleAdapter {
+export class Library {
+  /** Absolute path to `<name>.library`. */
   readonly root: string;
   readonly readOnly: boolean;
   private readonly journal: JournalSink;
   private readonly nameMaxChars: number;
   private readonly retryDelayMs: number;
-  private readonly onError?: (err: unknown) => void;
+  private readonly onError: (err: unknown) => void;
   private readonly mtime: MtimeBatcher;
   private readonly itemLock = new KeyedLock();
   private readonly rootLock = new KeyedLock();
@@ -169,21 +166,21 @@ class EagleLibraryImpl implements EagleAdapter {
   private readonly thumbBudget: number;
   private closed = false;
 
-  constructor(root: string, opts: EagleOpenOptions) {
+  constructor(root: string, opts: OpenOptions) {
     this.root = root;
     this.readOnly = opts.readOnly;
     this.journal = opts.journal;
     this.nameMaxChars = opts.nameMaxChars;
     this.retryDelayMs = opts.retryDelayMs ?? RETRY_DELAY_MS;
-    this.onError = opts.onError;
     this.thumbBudget = opts.thumbJournalBudget ?? THUMB_JOURNAL_BUDGET;
+    this.onError =
+      opts.onError ?? ((e) => console.error('[boogie] background library write failed', e));
     this.mtime = new MtimeBatcher({
       root,
       delayMs: opts.mtimeDelayMs,
-      maxWaitMs: opts.mtimeMaxWaitMs,
       reportAfterMs: opts.mtimeReportAfterMs,
       onWrite: (rel) => this.noteWrite(rel),
-      onError: opts.onError,
+      onError: this.onError,
     });
   }
 
@@ -231,15 +228,17 @@ class EagleLibraryImpl implements EagleAdapter {
 
   // ── reads ──
 
-  readRoot(): Promise<Doc<EagleRootRecord>> {
+  readRoot(): Promise<Doc<LibraryRecord>> {
     return readRootDoc(this.root, this.retryDelayMs);
   }
 
+  /** Item ids from `images/` (only `<id>.info` dirs with a 13- or 36-char id). */
   listItemIds(): Promise<string[]> {
     return listItemIds(this.root);
   }
 
-  async readItem(id: string): Promise<Doc<EagleItemRecord> | null> {
+  /** null if missing, or unparseable after retries (maybe mid-sync). */
+  async readItem(id: string): Promise<Doc<ItemRecord> | null> {
     const r = await readItemFile(this.root, id, this.retryDelayMs);
     return r.status === 'ok' ? r.doc : null;
   }
@@ -252,7 +251,7 @@ class EagleLibraryImpl implements EagleAdapter {
   private async locate(
     kind: 'orig' | 'thumb',
     id: string,
-    rec: EagleItemRecord,
+    rec: ItemRecord,
   ): Promise<string | null> {
     if (!isItemId(id)) return null;
     const key = `${kind}:${id}:${rec.lastModified ?? 0}:${rec.name}.${rec.ext}`;
@@ -269,11 +268,13 @@ class EagleLibraryImpl implements EagleAdapter {
     return found;
   }
 
-  locateOriginal(id: string, rec: EagleItemRecord): Promise<string | null> {
+  /** Absolute path of the original file, with the NFC/NFD/leading-space fallback search. */
+  locateOriginal(id: string, rec: ItemRecord): Promise<string | null> {
     return this.locate('orig', id, rec);
   }
 
-  locateThumbnail(id: string, rec: EagleItemRecord): Promise<string | null> {
+  /** Absolute path of `<name>_thumbnail.png` (content may be WebP/JPEG/PNG), or null. */
+  locateThumbnail(id: string, rec: ItemRecord): Promise<string | null> {
     return this.locate('thumb', id, rec);
   }
 
@@ -283,7 +284,7 @@ class EagleLibraryImpl implements EagleAdapter {
    * Fresh read for a write. Anything we can't parse is an error: we never write over it. An empty
    * file gets a couple of re-reads first, because Eagle empties a file before it fills it.
    */
-  private async readForWrite(id: string): Promise<Doc<EagleItemRecord>> {
+  private async readForWrite(id: string): Promise<Doc<ItemRecord>> {
     let r = await readItemFile(this.root, id, this.retryDelayMs, true);
     for (let i = 0; i < 2 && r.status === 'blank'; i++) {
       await new Promise((res) => setTimeout(res, this.retryDelayMs));
@@ -303,8 +304,8 @@ class EagleLibraryImpl implements EagleAdapter {
    */
   private async commitItem(
     id: string,
-    cur: Doc<EagleItemRecord>,
-    mutate: (rec: EagleItemRecord) => boolean | void,
+    cur: Doc<ItemRecord>,
+    mutate: (rec: ItemRecord) => boolean | void,
     ctx: ChangeContext | null, // null: a touch (see touchItem), written even with no field change
   ): Promise<ItemWrite | null> {
     const rec = cur.value; // a parse we own, so mutating it in place is safe
@@ -326,10 +327,10 @@ class EagleLibraryImpl implements EagleAdapter {
       await this.rootModified(),
     );
     rec.lastModified = lastModified; // keeps its slot if the record had one, else it lands last
-    let out: EagleItemRecord = rec;
+    let out: ItemRecord = rec;
     if (Object.keys(rec)[0] !== 'id' || rec.id !== id) {
       const { id: _drop, ...rest } = rec;
-      out = { id, ...rest } as EagleItemRecord; // "id" first and equal to the folder name, always
+      out = { id, ...rest } as ItemRecord; // "id" first and equal to the folder name, always
     }
     const after = serialize(out);
     const relPath = itemMetadataRel(id);
@@ -341,7 +342,7 @@ class EagleLibraryImpl implements EagleAdapter {
 
   async updateItem(
     id: string,
-    mutate: (rec: EagleItemRecord) => boolean | void,
+    mutate: (rec: ItemRecord) => boolean | void,
     ctx: ChangeContext,
   ): Promise<ItemWrite | null> {
     this.assertCanWrite();
@@ -440,40 +441,29 @@ class EagleLibraryImpl implements EagleAdapter {
    */
   async updateItems(
     ids: string[],
-    mutate: (rec: EagleItemRecord) => boolean | void,
+    mutate: (rec: ItemRecord) => boolean | void,
     ctx: ChangeContext,
     onSkip?: (id: string, reason: string) => void,
   ): Promise<ItemWrite[]> {
     this.assertCanWrite();
     const unique = [...new Set(ids)];
     const results = new Map<string, ItemWrite>();
-    let fatal: unknown;
-    let failed = false;
-    let next = 0;
-    const worker = async () => {
-      while (!failed) {
-        const id = unique[next++];
-        if (id === undefined) return;
-        if (!isItemId(id)) {
-          onSkip?.(id, 'not a valid item id');
-          continue;
-        }
+    try {
+      await mapLimit(unique, BATCH_CONCURRENCY, async (id) => {
+        if (!isItemId(id)) return onSkip?.(id, 'not a valid item id');
         try {
           const w = await this.updateItem(id, mutate, ctx);
           if (w) results.set(id, w);
         } catch (err) {
-          if (isSkippableItemError(err)) onSkip?.(id, err.message);
-          else {
-            failed = true;
-            fatal = err;
-          }
+          if (!isSkippableItemError(err)) throw err;
+          onSkip?.(id, err.message);
         }
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(BATCH_CONCURRENCY, unique.length) }, worker));
-    const writes = unique.flatMap((id) => results.get(id) ?? []);
-    if (failed) throw writes.length ? new PartialWriteError(writes, fatal) : fatal;
-    return writes;
+      });
+    } catch (fatal) {
+      const writes = unique.flatMap((id) => results.get(id) ?? []);
+      throw writes.length ? new PartialWriteError(writes, fatal) : fatal;
+    }
+    return unique.flatMap((id) => results.get(id) ?? []);
   }
 
   async renameItem(id: string, newName: string, ctx: ChangeContext): Promise<ItemWrite | null> {
@@ -539,7 +529,7 @@ class EagleLibraryImpl implements EagleAdapter {
   async createItem(
     init: NewItemInit,
     ctx: ChangeContext,
-  ): Promise<{ id: string; record: EagleItemRecord }> {
+  ): Promise<{ id: string; record: ItemRecord }> {
     this.assertCanWrite();
     return this.track(this.createLocked(init, ctx));
   }
@@ -547,7 +537,7 @@ class EagleLibraryImpl implements EagleAdapter {
   private async createLocked(
     init: NewItemInit,
     ctx: ChangeContext,
-  ): Promise<{ id: string; record: EagleItemRecord }> {
+  ): Promise<{ id: string; record: ItemRecord }> {
     const ext = String(init.ext ?? '')
       .toLowerCase()
       .replace(/^\./, '');
@@ -660,7 +650,7 @@ class EagleLibraryImpl implements EagleAdapter {
    */
   async writeThumbnail(
     id: string,
-    _rec: EagleItemRecord,
+    _rec: ItemRecord,
     bytes: Uint8Array,
     ctx: ChangeContext,
     opts: { keepOld?: boolean } = {},
@@ -753,7 +743,7 @@ class EagleLibraryImpl implements EagleAdapter {
     let lastModified = Date.now();
     try {
       text = await readFile(join(src, 'metadata.json'), 'utf8');
-      const rec = JSON.parse(text) as EagleItemRecord;
+      const rec = JSON.parse(text) as ItemRecord;
       const old = typeof rec.lastModified === 'number' ? Math.floor(rec.lastModified) : 0;
       lastModified = itemStamp(
         Date.now(),
@@ -801,19 +791,19 @@ class EagleLibraryImpl implements EagleAdapter {
   }
 
   async updateRoot(
-    mutate: (root: EagleRootRecord) => boolean | void,
+    mutate: (root: LibraryRecord) => boolean | void,
     ctx: ChangeContext,
   ): Promise<{ before: string; after: string } | null> {
     this.assertCanWrite();
     return this.track(this.rootLock.run('root', () => writeRoot(this.rootDeps(), mutate, ctx)));
   }
 
-  readTagsFile(): Promise<Doc<EagleTagsFile> | null> {
+  readTagsFile(): Promise<Doc<TagsFile> | null> {
     return readSmall(this.rootDeps(), TAGS_KIND);
   }
 
   async updateTagsFile(
-    mutate: (file: EagleTagsFile) => boolean | void,
+    mutate: (file: TagsFile) => boolean | void,
     ctx: ChangeContext,
   ): Promise<{ before: string | null; after: string } | null> {
     this.assertCanWrite();
@@ -822,12 +812,12 @@ class EagleLibraryImpl implements EagleAdapter {
     );
   }
 
-  readSavedFilters(): Promise<Doc<EagleSavedFilter[]> | null> {
+  readSavedFilters(): Promise<Doc<SavedFilterEntry[]> | null> {
     return readSmall(this.rootDeps(), SAVED_FILTERS_KIND);
   }
 
   async updateSavedFilters(
-    mutate: (list: EagleSavedFilter[]) => boolean | void,
+    mutate: (list: SavedFilterEntry[]) => boolean | void,
     ctx: ChangeContext,
   ): Promise<{ before: string | null; after: string } | null> {
     this.assertCanWrite();
@@ -854,16 +844,9 @@ class EagleLibraryImpl implements EagleAdapter {
 
 // ───────────────────────── factory ─────────────────────────
 
-/** `eagleLibraries.open` with the extra knobs (retry delay, mtime timing, error callback) typed. */
-export async function openLibrary(root: string, opts: EagleOpenOptions): Promise<EagleAdapter> {
+export async function openLibrary(root: string, opts: OpenOptions): Promise<Library> {
   const path = resolve(root);
   if (!(await pathExists(join(path, ROOT_METADATA))))
     throw new LibraryUnreadableError(join(path, ROOT_METADATA), 'metadata.json is missing');
-  return new EagleLibraryImpl(path, opts);
+  return new Library(path, opts);
 }
-
-export const eagleLibraries: EagleLibraryFactory = {
-  open: openLibrary,
-  create: createLibrary,
-  probe: probeLibrary,
-};

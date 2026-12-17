@@ -7,23 +7,18 @@ import { constants, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } fro
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixtureLibrary } from '../../../test/libraries';
-import type { EagleItemRecord, EagleRootRecord, Palette } from '../../shared/types';
-import type {
-  ChangeContext,
-  EagleLibrary,
-  EagleThumbResult,
-  Importer,
-  JournalSink,
-  LibraryIndex,
-  MediaService,
-  NewItemInit,
-  ProbeResult,
-} from '../contracts';
-import { eagleLibraries } from '../eagle';
-import { indexes } from '../index';
-import { createMediaService } from '../media';
+import type { ItemRecord, LibraryRecord, Palette } from '../../shared/types';
+import { openLibrary, type JournalSink, type Library, type NewItemInit } from '../eagle';
+import { openIndex, type LibraryIndex } from '../index';
+import type { ChangeContext } from '../journal';
+import {
+  createMediaService,
+  type MediaService,
+  type ProbeResult,
+  type ThumbnailResult,
+} from '../media';
 import { setWritableRoots } from '../safety/writeGuard';
-import { importers } from './importer';
+import { Importer } from './importer';
 
 const PROJECT = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -94,12 +89,12 @@ export class FakeMedia {
   }
 
   /** Eagle's small-image rule, roughly: small jpg/png need no thumbnail file; others get WebP bytes. */
-  async eagleThumbnail(
+  async makeThumbnail(
     src: string,
     probe: ProbeResult,
     _size?: number,
     opts?: { force?: boolean },
-  ): Promise<EagleThumbResult> {
+  ): Promise<ThumbnailResult> {
     this.thumbCalls.push({ src, probe });
     if (this.thumbDelayMs) await new Promise((r) => setTimeout(r, this.thumbDelayMs));
     const small = (probe.width ?? 0) <= 960 && (probe.height ?? 0) <= 960;
@@ -146,7 +141,7 @@ interface Spy {
 export interface Env {
   dir: string;
   src: string; // where test source files live
-  lib: EagleLibrary; // the real adapter, seen through a spy (reads pass straight through)
+  lib: Library; // the real adapter, seen through a spy (reads pass straight through)
   spy: Spy;
   media: FakeMedia;
   index: LibraryIndex;
@@ -156,7 +151,7 @@ export interface Env {
   readOnlyImporter(): Promise<Importer>;
   /** Folder ids in the test library's root: Refs (auto-tag refs-auto) > Sub (auto-tag sub-auto). */
   folders: { refs: string; sub: string };
-  recordOf(id: string): EagleItemRecord;
+  recordOf(id: string): ItemRecord;
   /** mtime.json as it is on disk once the adapter's queued raises are flushed. */
   mtimeIndex(): Promise<Record<string, number>>;
   cleanup(): Promise<void>;
@@ -168,13 +163,13 @@ const journal = (dir: string): JournalSink => ({
   storeDirFor: (libraryId) => join(dir, 'store', libraryId),
 });
 
-function spied(real: EagleLibrary, spy: Spy): EagleLibrary {
+function spied(real: Library, spy: Spy): Library {
   return new Proxy(real, {
     get(target, prop) {
       const value = Reflect.get(target, prop, target);
       if (typeof value !== 'function') return value;
       if (prop === 'updateRoot') {
-        return async (...args: Parameters<EagleLibrary['updateRoot']>) => {
+        return async (...args: Parameters<Library['updateRoot']>) => {
           const written = await target.updateRoot(...args);
           if (written) {
             spy.events.push('root'); // only real writes count
@@ -218,12 +213,12 @@ async function build(
   setWritableRoots([dir]);
 
   const rootFile = join(libPath, 'metadata.json');
-  const root = JSON.parse(readFileSync(rootFile, 'utf8')) as EagleRootRecord;
+  const root = JSON.parse(readFileSync(rootFile, 'utf8')) as LibraryRecord;
   const folder = (
     id: string,
     name: string,
     tags: string[],
-    children: EagleRootRecord['folders'] = [],
+    children: LibraryRecord['folders'] = [],
   ) => ({
     id,
     name,
@@ -242,9 +237,9 @@ async function build(
   const src = join(dir, 'src');
   mkdirSync(src, { recursive: true });
   const open = (readOnly: boolean) =>
-    eagleLibraries.open(libPath, { readOnly, journal: journal(dir), nameMaxChars: 150 });
+    openLibrary(libPath, { readOnly, journal: journal(dir), nameMaxChars: 150 });
   const real = await open(false);
-  const index = indexes.open(
+  const index = openIndex(
     { id: 'importtest', path: libPath, name: 'lib' },
     { dir: join(dir, 'index') },
   );
@@ -253,8 +248,8 @@ async function build(
   const spy: Spy = { rootWrites: 0, created: [], events: [] };
   const media = mediaFor(dir) as FakeMedia & MediaService; // the two kinds share what import calls
   const tmpDir = join(dir, 'tmp');
-  const make = (lib: EagleLibrary) =>
-    importers.create({
+  const make = (lib: Library) =>
+    new Importer({
       lib,
       index,
       media: media as unknown as MediaService,

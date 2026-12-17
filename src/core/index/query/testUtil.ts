@@ -1,17 +1,16 @@
-// Test-only: the real index (SqliteLibraryIndex) on an in-memory database with schema.sql, filled
+// Test-only: the real index on an in-memory database with schema.sql, filled
 // through its own upsertRecords, so fixtures have exactly the rows the real index would write.
 import Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
-  EagleFolderRecord,
-  EagleItemRecord,
-  EagleRootRecord,
-  EagleSmartFolderRecord,
+  FolderRecord,
+  ItemRecord,
+  LibraryRecord,
+  SmartFolderRecord,
 } from '../../../shared/types';
-import type { LibraryIndex, QueryEngine, UrlBuilder } from '../../contracts';
-import { SqliteLibraryIndex } from '../libraryIndex';
-import { SqlQueryEngine } from './engine';
+import { LibraryIndex } from '../libraryIndex';
+import { QueryEngine, type UrlBuilder } from './engine';
 
 const schema = readFileSync(join(import.meta.dirname, '../schema.sql'), 'utf8');
 
@@ -24,9 +23,9 @@ export const urls: UrlBuilder = {
 export const folder = (
   id: string,
   name: string,
-  children: EagleFolderRecord[] = [],
-  extra: Partial<EagleFolderRecord> = {},
-): EagleFolderRecord => ({
+  children: FolderRecord[] = [],
+  extra: Partial<FolderRecord> = {},
+): FolderRecord => ({
   id,
   name,
   description: '',
@@ -39,10 +38,10 @@ export const folder = (
 });
 
 export const makeRoot = (
-  folders: EagleFolderRecord[] = [],
-  smartFolders: EagleSmartFolderRecord[] = [],
-  extra: Partial<EagleRootRecord> = {},
-): EagleRootRecord => ({
+  folders: FolderRecord[] = [],
+  smartFolders: SmartFolderRecord[] = [],
+  extra: Partial<LibraryRecord> = {},
+): LibraryRecord => ({
   folders,
   smartFolders,
   quickAccess: [],
@@ -53,13 +52,13 @@ export const makeRoot = (
 });
 
 export class Fixture {
-  readonly ix: SqliteLibraryIndex;
+  readonly ix: LibraryIndex;
   private seq = 0;
 
-  constructor(root: EagleRootRecord = makeRoot()) {
+  constructor(root: LibraryRecord = makeRoot()) {
     const db = new Database(':memory:');
     db.exec(schema);
-    this.ix = new SqliteLibraryIndex(db, 'test');
+    this.ix = new LibraryIndex(db, 'test');
     this.setRoot(root);
   }
 
@@ -67,20 +66,20 @@ export class Fixture {
     return this.ix.db;
   }
 
-  get root(): EagleRootRecord {
+  get root(): LibraryRecord {
     return this.ix.getRoot()!;
   }
 
   /** Call before adding items (folder names go into each item's FTS row). */
-  setRoot(root: EagleRootRecord): void {
+  setRoot(root: LibraryRecord): void {
     this.ix.setRoot(root);
   }
 
   /** Fill in a plausible record around `partial` and index it. Returns the full record. */
-  add(partial: Partial<EagleItemRecord> & { name: string }): EagleItemRecord {
+  add(partial: Partial<ItemRecord> & { name: string }): ItemRecord {
     this.seq++;
     const t = 1_700_000_000_000 + this.seq * 1000;
-    const rec: EagleItemRecord = {
+    const rec: ItemRecord = {
       id: partial.id ?? `ITEM${String(this.seq).padStart(9, '0')}`,
       size: 1000,
       btime: 0,
@@ -94,7 +93,7 @@ export class Fixture {
       modificationTime: t,
       lastModified: t,
       ...partial,
-    } as EagleItemRecord;
+    } as ItemRecord;
     this.ix.upsertRecords([rec]);
     return rec;
   }
@@ -104,6 +103,6 @@ export class Fixture {
   }
 
   engine(): QueryEngine {
-    return new SqlQueryEngine(this.index(), urls, (id) => `/lib/images/${id}.info/file`);
+    return new QueryEngine(this.index(), urls, (id) => `/lib/images/${id}.info/file`);
   }
 }

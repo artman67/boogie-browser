@@ -230,7 +230,7 @@
     grid-template-columns: auto minmax(0, 1fr);
     gap: 6px 12px;
     margin: 0;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   dt {
     padding-top: 2px;
@@ -252,7 +252,7 @@
   .none {
     margin: 0;
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .sg {
     display: grid;
@@ -270,11 +270,11 @@
     height: 30px;
     display: grid;
     place-items: center;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--bl);
     color: var(--tx);
     font-family: var(--mono);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     font-weight: 600;
   }
   .kc.empty {
@@ -288,7 +288,7 @@
     text-overflow: ellipsis;
   }
   .w {
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
     line-height: 1.45;
   }
@@ -307,7 +307,7 @@
     padding: 0 8px;
     border-radius: 5px;
     border: 1px solid var(--chip-line);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--tx);
   }
   .act button:hover {
@@ -316,7 +316,7 @@
   .act .k {
     margin-left: 5px;
     font-family: var(--mono);
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     color: var(--bl-soft);
   }
   .onit {
@@ -329,7 +329,7 @@
     padding: 3px 8px;
     border-radius: 4px;
     background: var(--chip);
-    font-size: 12px;
+    font-size: var(--fs-body);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -347,13 +347,13 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     color: var(--mu);
   }
   .sess div {
     padding: 7px 8px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius);
   }
   .sess b {
     display: block;
@@ -366,7 +366,7 @@
   .tip {
     margin: 10px 0 0;
     color: var(--fa);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
   }
   button:focus-visible {
     outline: 2px solid var(--bl);

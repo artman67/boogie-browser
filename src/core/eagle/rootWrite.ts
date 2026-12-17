@@ -3,8 +3,8 @@
 // file we couldn't parse, journal before/after, atomic write with the folder fsynced.
 import { mkdir, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { EagleFolderRecord, EagleRootRecord } from '../../shared/types';
-import type { ChangeContext, EagleSavedFilter, EagleTagsFile, JournalSink } from '../contracts';
+import type { LibraryRecord } from '../../shared/types';
+import type { ChangeContext } from '../journal';
 import { assertWritable } from '../safety/writeGuard';
 import { unlinkGuarded, writeFileAtomic } from './atomic';
 import { LibraryUnreadableError, UnsupportedVersionError } from './errors';
@@ -13,8 +13,30 @@ import { BACKUP_DIR, ROOT_METADATA, SAVED_FILTERS_FILE, TAGS_FILE } from './path
 import { readRootDoc, readSmallJson } from './read';
 import { rootStamp } from './stamp';
 import { SUPPORTED_APP_VERSION, isSupportedVersion } from './version';
+import type { JournalSink } from './library';
 
 const BACKUPS_KEPT = 100;
+
+/**
+ * `<library>/tags.json`. `historyTags` = recently used, newest first, at most 120 (Eagle adds a
+ * tag whenever it is put on an item); `starredTags` = the starred list. Unknown keys are kept.
+ * A running Eagle never re-reads this file and rewrites it from memory.
+ */
+export interface TagsFile {
+  historyTags: string[];
+  starredTags: string[];
+  [key: string]: unknown;
+}
+
+/**
+ * One entry of `<library>/saved-filters.json`: a name and a snapshot of Eagle's filter bar.
+ * Eagle polls this file every 4 s.
+ */
+export interface SavedFilterEntry {
+  name: string;
+  rule: Record<string, unknown>;
+  [key: string]: unknown;
+}
 
 /** What these writers need from the open library. */
 export interface RootWriteDeps {
@@ -38,7 +60,7 @@ export function checkedMutation(result: unknown): boolean {
 /** Fresh read → version guard → mutate → modificationTime bump → journal → atomic write → backup. */
 export async function writeRoot(
   d: RootWriteDeps,
-  mutate: (root: EagleRootRecord) => boolean | void,
+  mutate: (root: LibraryRecord) => boolean | void,
   ctx: ChangeContext,
 ): Promise<{ before: string; after: string } | null> {
   const path = join(d.root, ROOT_METADATA);
@@ -53,7 +75,6 @@ export async function writeRoot(
     );
 
   const baseline = JSON.stringify(rec);
-  const folderBefore = folderOwnSnapshot(rec.folders);
   const prevModified =
     typeof rec.modificationTime === 'number' && Number.isFinite(rec.modificationTime)
       ? rec.modificationTime
@@ -63,7 +84,6 @@ export async function writeRoot(
   if (rec.applicationVersion !== version)
     throw new Error('A root change must never touch applicationVersion.');
 
-  stripRuntimeFolderKeys(rec.folders, folderBefore);
   // Backdated like item values, so items written after it stay newer (stamp.ts).
   rec.modificationTime = rootStamp(Date.now(), prevModified);
   const after = serialize(rec);
@@ -79,7 +99,11 @@ export async function writeRoot(
   return { before: cur.text, after };
 }
 
-/** Eagle-style backup: a copy of the new root file, only if its size differs from the newest one, newest 100 kept. */
+/**
+ * A copy of the new root file in `backup/`, only if its size differs from the newest one, newest
+ * 100 kept. When the root file is damaged, Eagle restores the newest file there; without our
+ * copies that one could predate our last folder changes.
+ */
 async function backupRoot(d: RootWriteDeps, text: string): Promise<void> {
   const dir = join(d.root, BACKUP_DIR);
   assertWritable(dir);
@@ -97,6 +121,13 @@ async function backupRoot(d: RootWriteDeps, text: string): Promise<void> {
     await unlinkGuarded(join(dir, old)).catch(() => {});
 }
 
+const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+
+/** The local-time stamp in Eagle's backup file names: `YYYY-MM-DD HH.mm.ss.SSS`. */
+function backupStamp(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+}
+
 // ───────────────────────── tags.json, saved-filters.json ─────────────────────────
 
 /** How one small root file is shaped, and what Eagle creates when it is missing. */
@@ -108,7 +139,7 @@ interface SmallJsonKind<T> {
   normalize?: (v: T) => void;
 }
 
-export const TAGS_KIND: SmallJsonKind<EagleTagsFile> = {
+export const TAGS_KIND: SmallJsonKind<TagsFile> = {
   file: TAGS_FILE,
   shape: isPlainObject,
   empty: () => ({ historyTags: [], starredTags: [] }),
@@ -118,7 +149,7 @@ export const TAGS_KIND: SmallJsonKind<EagleTagsFile> = {
   },
 };
 
-export const SAVED_FILTERS_KIND: SmallJsonKind<EagleSavedFilter[]> = {
+export const SAVED_FILTERS_KIND: SmallJsonKind<SavedFilterEntry[]> = {
   file: SAVED_FILTERS_FILE,
   shape: Array.isArray,
   empty: () => [],
@@ -156,44 +187,4 @@ export async function writeSmall<T>(
   d.journal.recordFile(ctx.group, { relPath: kind.file, before, after, itemId: null });
   await d.marked([kind.file], () => writeFileAtomic(path, after, { syncDir: true }));
   return { before, after };
-}
-
-// ───────────────────────── pure helpers ─────────────────────────
-
-const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-
-/** The local-time stamp in Eagle's backup file names: `YYYY-MM-DD HH.mm.ss.SSS`. */
-function backupStamp(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
-}
-
-/** Folder fields without the subtree, to tell which folder records a mutation really changed. */
-const ownJson = (f: EagleFolderRecord) =>
-  JSON.stringify(f, (k, v) => (k === 'children' ? undefined : v));
-
-function folderOwnSnapshot(
-  folders: unknown,
-  into = new Map<string, string>(),
-): Map<string, string> {
-  if (!Array.isArray(folders)) return into;
-  for (const f of folders as EagleFolderRecord[]) {
-    if (!isPlainObject(f)) continue;
-    into.set(String(f.id), ownJson(f));
-    folderOwnSnapshot(f.children, into);
-  }
-  return into;
-}
-
-/** Eagle never writes these three; drop them from the records we changed (and only those). */
-function stripRuntimeFolderKeys(folders: unknown, before: Map<string, string>): void {
-  if (!Array.isArray(folders)) return;
-  for (const f of folders as EagleFolderRecord[]) {
-    if (!isPlainObject(f)) continue;
-    if (before.get(String(f.id)) !== ownJson(f)) {
-      delete f.extendTags;
-      delete f.pinyin;
-      delete f.isExpand;
-    }
-    stripRuntimeFolderKeys(f.children, before);
-  }
 }

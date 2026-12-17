@@ -126,10 +126,10 @@ describe('probe', () => {
   });
 });
 
-describe('eagleThumbnail for video and audio', () => {
+describe('makeThumbnail for video and audio', () => {
   it('a 720p clip becomes 568x320 (Eagle scales the short edge up to 320 exactly as for images)', async () => {
     const clip = makeVideo('hd.mp4', { width: 1280, height: 720, seconds: 1 });
-    const t = await media.eagleThumbnail(clip, await media.probe(clip));
+    const t = await media.makeThumbnail(clip, await media.probe(clip));
     expect(isWebp(t.bytes!)).toBe(true);
     expect(bytesDims(t.bytes!)).toEqual([568, 320]);
     expect([t.width, t.height]).toEqual([568, 320]);
@@ -137,11 +137,11 @@ describe('eagleThumbnail for video and audio', () => {
 
   it('a small phone video comes out upright, and audio gets a waveform picture', async () => {
     const clip = makeVideo('rot90.mp4', { width: 320, height: 180, seconds: 2, rotate: 90 });
-    const t = await media.eagleThumbnail(clip, await media.probe(clip));
+    const t = await media.makeThumbnail(clip, await media.probe(clip));
     // Eagle draws every frame on a 480 px wide canvas first, so a small phone clip is scaled up.
     expect(bytesDims(t.bytes!)).toEqual([320, 568]);
     const tone = makeAudio('tone.mp3');
-    const w = await media.eagleThumbnail(tone, await media.probe(tone));
+    const w = await media.makeThumbnail(tone, await media.probe(tone));
     expect(bytesDims(w.bytes!)).toEqual([280, 140]);
   });
 });
@@ -312,7 +312,7 @@ describe('subprocess pool', () => {
       animated: false,
       kind: 'image' as const,
     };
-    expect(await impatient.eagleThumbnail(big, p)).toEqual({
+    expect(await impatient.makeThumbnail(big, p)).toEqual({
       noThumbnail: false,
       bytes: null,
       width: null,

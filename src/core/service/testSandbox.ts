@@ -14,11 +14,10 @@ import {
 import { join, resolve } from 'node:path';
 import { fixtureLibrary } from '../../../test/libraries';
 import type { BoogieEventName } from '../../shared/api';
-import type { EagleItemRecord, JobProgress } from '../../shared/types';
-import type { CoreHost, EagleMonitor } from '../contracts';
+import type { ItemRecord, JobProgress } from '../../shared/types';
 import { setWritableRoots } from '../safety/writeGuard';
-import type { CoreDeps } from './deps';
-import { createCoreHost } from './index';
+import type { DropboxStatus, EagleMonitor } from '../sync';
+import { createCoreHost, type CoreHost } from './index';
 
 const SAMPLE = fixtureLibrary('sample');
 const PICTURES = join(fixtureLibrary('pictures'), 'images');
@@ -42,7 +41,7 @@ export interface Sandbox {
   /** Every item id at open, in the All view's order. */
   itemIds: string[];
   /** The item's metadata.json as it is on disk now. */
-  read(id: string): EagleItemRecord;
+  read(id: string): ItemRecord;
   /**
    * Write an item the way the other person's Eagle would: its whole record from memory (`from`,
    * default the file on disk) with `edit` applied, lastModified = now, then mtime.json raised
@@ -50,9 +49,9 @@ export interface Sandbox {
    */
   writeAsEagle(
     id: string,
-    edit: (rec: EagleItemRecord) => void,
-    opts?: { from?: EagleItemRecord; raise?: boolean },
-  ): EagleItemRecord;
+    edit: (rec: ItemRecord) => void,
+    opts?: { from?: ItemRecord; raise?: boolean },
+  ): ItemRecord;
   /** Eagle's rewrite of mtime.json from memory: set these entries (null drops one). */
   rewriteMtimeAsEagle(values: Record<string, number | null>): void;
   /** Wait for a job to finish and return it. */
@@ -91,7 +90,7 @@ export async function openSandbox(
     sharedWith?: string | null;
     theyUseEagle?: boolean;
     eagleMonitor?: EagleMonitor;
-    deps?: Partial<CoreDeps>;
+    dropbox?: DropboxStatus;
     /** List every item in mtime.json, as Eagle's own mtime.json does (the copied-in extra items
      *  aren't there otherwise). */
     completeMtime?: boolean;
@@ -128,13 +127,10 @@ export async function openSandbox(
       data: join(dir, 'home/data'),
       tmp: join(dir, 'home/cache/tmp'),
     },
-    deps: {
-      eagleMonitor: opts.eagleMonitor ?? {
-        check: async () => ({ running: false, openLibraryPath: null }),
-      },
-      dropbox: { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
-      ...opts.deps,
+    eagleMonitor: opts.eagleMonitor ?? {
+      check: async () => ({ running: false, openLibraryPath: null }),
     },
+    dropbox: opts.dropbox ?? { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
     discovery: { home: join(dir, 'no-home') },
   });
   const events: Sandbox['events'] = [];
@@ -154,7 +150,7 @@ export async function openSandbox(
     host,
     events,
     itemIds: [],
-    read: (id) => JSON.parse(readFileSync(metaPath(id), 'utf8')) as EagleItemRecord,
+    read: (id) => JSON.parse(readFileSync(metaPath(id), 'utf8')) as ItemRecord,
     writeAsEagle(id, edit, opts = {}) {
       const rec = structuredClone(opts.from ?? sb.read(id));
       edit(rec);

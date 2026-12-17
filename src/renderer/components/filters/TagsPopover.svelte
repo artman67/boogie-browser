@@ -1,7 +1,7 @@
 <script lang="ts">
   // Tags and folders filters share one checklist: click includes, right-click (or the small ban
   // button) excludes. Tags also get the any / all / exact switch.
-  import { tick, untrack } from 'svelte';
+  import { untrack } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import Ban from '@lucide/svelte/icons/ban';
   import { library } from '../../lib/stores/library.svelte';
@@ -10,6 +10,7 @@
   import { starredTags } from '../../lib/tags';
   import { toggleIncluded } from './chips';
   import Popover from './Popover.svelte';
+  import { ListNav } from '../../lib/ui/listNav.svelte';
 
   let { kind }: { kind: 'tags' | 'folders' } = $props();
 
@@ -26,8 +27,8 @@
   const exclude = $derived(spec?.exclude ?? []);
   let mode = $state<'any' | 'all' | 'exact'>(view.filter.tags?.mode ?? 'any');
   let search = $state('');
-  let hi = $state(0);
   let listEl = $state<HTMLDivElement | null>(null);
+  const nav = new ListNav({ count: () => rows.length, list: () => listEl });
   // Selected entries float to the top when the popover opens, then stay put while you click.
   const pinned = untrack(() => new Set([...(spec?.include ?? []), ...(spec?.exclude ?? [])]));
 
@@ -72,11 +73,6 @@
       .slice(0, 150);
   });
 
-  $effect(() => {
-    void rows;
-    hi = Math.min(hi, Math.max(rows.length - 1, 0));
-  });
-
   function apply(inc: string[], exc: string[]) {
     const empty = !inc.length && !exc.length;
     if (kind === 'tags')
@@ -95,13 +91,7 @@
   }
 
   function onkey(e: KeyboardEvent) {
-    if (e.key === 'ArrowDown') ((hi = Math.min(hi + 1, rows.length - 1)), e.preventDefault());
-    else if (e.key === 'ArrowUp') ((hi = Math.max(hi - 1, 0)), e.preventDefault());
-    else if (e.key === 'Enter' && rows[hi]) (toggle(rows[hi].id, e.shiftKey), e.preventDefault());
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp')
-      void tick().then(() =>
-        listEl?.querySelector('.row.hi')?.scrollIntoView({ block: 'nearest' }),
-      );
+    nav.key(e, (i, e) => rows[i] && toggle(rows[i].id, e.shiftKey));
   }
 
   const stateOf = (id: string) =>
@@ -126,6 +116,7 @@
     placeholder={kind === 'tags' ? 'Find a tag' : 'Find a folder'}
     aria-label={kind === 'tags' ? 'Find a tag' : 'Find a folder'}
     bind:value={search}
+    oninput={() => (nav.hi = 0)}
     onkeydown={onkey}
   />
   <div
@@ -139,7 +130,7 @@
       {@const st = stateOf(e.id)}
       <div
         class="row"
-        class:hi={i === hi}
+        class:hi={i === nav.at}
         data-state={st}
         role="option"
         tabindex="-1"
@@ -148,7 +139,7 @@
         onclick={() => toggle(e.id, false)}
         onkeydown={() => {}}
         oncontextmenu={(ev) => (ev.preventDefault(), toggle(e.id, true))}
-        onmousemove={() => (hi = i)}
+        onmousemove={() => (nav.hi = i)}
       >
         <span class="st">
           {#if st === 'inc'}<Check size={13} />{:else if st === 'exc'}<Ban size={12} />{/if}
@@ -191,8 +182,8 @@
     gap: 8px;
     height: 28px;
     padding: 0 6px;
-    border-radius: 6px;
-    font-size: 12.5px;
+    border-radius: var(--radius);
+    font-size: var(--fs-body-lg);
     cursor: default;
   }
   .row.hi {
@@ -224,11 +215,11 @@
   .nm i {
     margin-left: 8px;
     font-style: normal;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .ct {
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
     font-variant-numeric: tabular-nums;
   }
@@ -251,6 +242,6 @@
   .none {
     margin: 12px 6px;
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
 </style>

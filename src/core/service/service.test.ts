@@ -12,10 +12,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { JobProgress, LibraryState } from '../../shared/types';
-import type { EagleLibrary, EagleLibraryFactory } from '../contracts';
-import { eagleLibraries } from '../eagle';
-import { openIndex } from '../index';
+import type { JobProgress, LibraryState, Scope } from '../../shared/types';
 import { openSandbox, type Sandbox } from './testSandbox';
 
 let sb: Sandbox | null = null;
@@ -421,46 +418,6 @@ describe('outside changes', () => {
     expect((await s.host.api.getStatus()).unreadableItems).toBe(1);
   });
 
-  it('an interrupted first scan is finished on the next open without being logged as outside changes', async () => {
-    let reads = 0;
-    let stopAt = 6;
-    let onStop = () => {};
-    // Reads are slowed and the first scan is stopped part way (as if the app quit), with small batches saved.
-    const eagle: EagleLibraryFactory = {
-      ...eagleLibraries,
-      open: async (root, o) => {
-        const lib = await eagleLibraries.open(root, o);
-        return new Proxy(lib, {
-          get(t, k) {
-            if (k === 'readItem')
-              return async (id: string) => {
-                if (++reads === stopAt) onStop();
-                await new Promise((r) => setTimeout(r, 2));
-                return t.readItem(id);
-              };
-            const v = Reflect.get(t, k) as unknown;
-            return typeof v === 'function' ? (v as () => unknown).bind(t) : v;
-          },
-        }) as EagleLibrary;
-      },
-    };
-    const indexes = {
-      open: (ref: Parameters<typeof openIndex>[0], o?: { dir?: string }) =>
-        openIndex(ref, { ...o, batchSize: 2, concurrency: 1 }),
-    };
-    const s = await open({ open: false, deps: { eagle, indexes } });
-    const stopped = new Promise<void>((resolve) => {
-      onStop = () => void s.host.api.closeLibrary().then(resolve);
-    });
-    await s.host.api.openLibrary(s.libPath);
-    await stopped;
-    stopAt = -1;
-    await s.host.api.openLibrary(s.libPath);
-    await s.host.api.refresh({ full: true });
-    expect((await s.host.api.getCounts()).all).toBe(11);
-    expect(await s.host.api.listHistory()).toEqual([]);
-  });
-
   it('with the real watcher: our own edits are not logged as outside changes, their edit and a new folder are', async () => {
     const s = await open({ shared: true, sharedWith: 'Sam' });
     const [a, b] = s.itemIds;
@@ -562,7 +519,7 @@ describe('imports and duplicates', () => {
     const s = await open();
     const [p1, p2] = pngs(s.dir, 2, 'batch');
     const png = readFileSync(p1);
-    const { jobId } = await s.host.api.importBatch!([
+    const { jobId } = await s.host.api.importBatch([
       { path: p1, opts: { name: 'First one', onDuplicate: 'keep-both' } },
       { path: join(s.dir, 'missing.png') },
       { bytes: png, fileName: 'third.png', opts: { tags: ['third'], onDuplicate: 'keep-both' } },
@@ -587,10 +544,13 @@ describe('imports and duplicates', () => {
     expect((await s.host.api.listHistory()).filter((h) => h.kind === 'import')).toHaveLength(1);
   });
 
-  it('finds exact duplicates, also inside a smart folder only', async () => {
+  it('finds exact duplicates, also inside a smart folder or a folder, never in a locked one', async () => {
     const s = await open();
     const files = pngs(s.dir, 3, 'twin');
-    await s.job((await s.host.api.importPaths(files, { onDuplicate: 'keep-both' })).jobId);
+    const imported = await s.job(
+      (await s.host.api.importPaths(files, { onDuplicate: 'keep-both' })).jobId,
+    );
+    const twins = (imported.result as { added: string[] }).added;
     const smart = await s.host.api.createSmartFolder('Twins', [
       {
         rules: [
@@ -600,12 +560,28 @@ describe('imports and duplicates', () => {
         match: 'OR',
       },
     ]);
-    const scan = async (scope?: { kind: 'smartFolder'; id: string }) => {
+    const scan = async (scope?: Scope) => {
       const job = await s.job((await s.host.api.findDuplicates({ mode: 'exact', scope })).jobId);
       expect(job.state).toBe('done');
       return (job.result as { members: unknown[] }[]).map((g) => g.members.length);
     };
     expect(await scan()).toEqual([3]);
     expect(await scan({ kind: 'smartFolder', id: smart.id })).toEqual([2]);
+
+    // One twin is also in a password-locked folder: scans skip it, as the grid does.
+    const pairs = await s.host.api.createFolder('Pairs', null);
+    const locked = await s.host.api.createFolder('Private', null);
+    await s.host.api.updateItems(twins, { addFolders: [pairs.id] });
+    await s.host.api.updateItems([twins[0]], { addFolders: [locked.id] });
+    const folder = { kind: 'folder', id: pairs.id, includeSubfolders: true } as const;
+    expect(await scan(folder)).toEqual([3]);
+    const rootPath = join(s.libPath, 'metadata.json');
+    const root = JSON.parse(readFileSync(rootPath, 'utf8'));
+    root.folders.find((f: { id: string }) => f.id === locked.id).password = 'x';
+    root.modificationTime += 1;
+    writeFileSync(rootPath, JSON.stringify(root));
+    await s.host.api.refresh({ full: true });
+    expect(await scan(folder)).toEqual([2]);
+    expect(await scan()).toEqual([2]); // the whole library too
   });
 });

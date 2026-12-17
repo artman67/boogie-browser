@@ -1,24 +1,21 @@
 // Triage's keys and its palette entry. Registered by Triage.svelte (mounted once in App). While a
 // session is open Triage is the keyboard mode (Session.svelte), so only these and the few app keys
 // it keeps run; priority 20 wins over the kept ones they share (F, the digits).
+import { free } from '../../lib/commandGuards';
+import { ratingCommands, stageCommands } from '../../lib/commandKits';
 import { registerCommands, type Command, type CommandContext } from '../../lib/commands.svelte';
-import { contextMenu } from '../../lib/contextMenu.svelte';
 import { library } from '../../lib/stores/library.svelte';
 import { triage } from '../../lib/stores/triage.svelte';
 import { ui } from '../../lib/stores/ui.svelte';
 import { view } from '../../lib/stores/view.svelte';
-import { viewer } from '../viewer/state.svelte';
 import * as act from './actions';
 import { FILE_KEYS, TAG_KEYS } from '../../lib/triageKeys';
 
 const P = 20;
 const G = 'Triage';
 
-/** Nothing is above triage (a dialog, a picker, the palette, a menu). */
-const clear = (c: CommandContext) =>
-  c.region !== 'overlay' && !ui.dialog && !ui.picker && !contextMenu.open;
 /** A session is open and its keys have the keyboard (not the folder/tag chooser). */
-const live = (c: CommandContext) => !!triage.session && !triage.session.choosing && clear(c);
+const live = (c: CommandContext) => !!triage.session && !triage.session.choosing && free(c);
 /** Keys that act on the item: not while editing keys, and not once everything is sorted. */
 const acting = (c: CommandContext) =>
   live(c) && !triage.session!.editing && !triage.session!.finished;
@@ -36,6 +33,7 @@ export function registerTriageCommands(): () => void {
     keys: [k],
     priority: P,
     hidden: true,
+    family: 'File with a number key',
     when: keyed,
     run: () => void act.fileKey(slot),
   }));
@@ -46,6 +44,7 @@ export function registerTriageCommands(): () => void {
     keys: [k],
     priority: P,
     hidden: true,
+    family: 'Tag with a letter key (again takes it off)',
     when: keyed,
     run: () => void act.tagKey(slot),
   }));
@@ -56,21 +55,20 @@ export function registerTriageCommands(): () => void {
     keys: [`Shift+${k}`],
     priority: P,
     hidden: true,
+    family: 'Tag every queued item with the same note',
     when: acting,
     run: () => act.tagAllKey(slot),
   }));
   // Shift+1-5 rates (the number keys file); Shift+0 clears.
-  const ratings: Command[] = [0, 1, 2, 3, 4, 5].map((n) => ({
-    id: `triage.rate.${n}`,
-    title: n ? `Rate ${n} ${n === 1 ? 'star' : 'stars'}` : 'Clear rating',
-    group: G,
-    keys: [`Shift+${n}`],
-    priority: P,
-    hidden: true,
+  const ratings = ratingCommands({
+    prefix: 'triage',
     when: acting,
-    run: () => void act.rate(n),
-  }));
-  const each = (fn: Parameters<typeof viewer.eachStage>[0]) => () => viewer.eachStage(fn);
+    priority: P,
+    group: G,
+    hidden: true,
+    keys: (n) => [`Shift+${n}`],
+    run: (n) => void act.rate(n),
+  });
 
   return registerCommands([
     {
@@ -79,7 +77,7 @@ export function registerTriageCommands(): () => void {
       group: 'Items',
       icon: 'inbox',
       when: (c) =>
-        clear(c) &&
+        free(c) &&
         !!library.state &&
         !triage.session &&
         view.scope.kind !== 'trash' &&
@@ -116,6 +114,7 @@ export function registerTriageCommands(): () => void {
       repeat: true,
       title: 'Skip for now',
       group: G,
+      family: 'Skip for now',
       keys: ['S'],
       priority: P,
       when: acting,
@@ -126,6 +125,7 @@ export function registerTriageCommands(): () => void {
       repeat: true,
       title: 'Skip for now',
       group: G,
+      family: 'Skip for now',
       keys: ['Space'],
       priority: P,
       hidden: true,
@@ -192,59 +192,18 @@ export function registerTriageCommands(): () => void {
         if (triage.session) triage.session.editing = !triage.session.editing;
       },
     },
+    ...stageCommands({ prefix: 'triage', when: live, priority: P, group: G, hidden: true }),
     {
-      id: 'triage.fit',
-      title: 'Fit to window',
-      group: G,
-      keys: ['Ctrl+9'],
-      priority: P,
-      when: live,
-      run: each((s) => s.fit()),
-    },
-    {
-      id: 'triage.actual',
-      title: 'Actual size (100%)',
-      group: G,
-      keys: ['Ctrl+0'],
-      priority: P,
-      when: live,
-      run: each((s) => s.actual()),
-    },
-    {
-      id: 'triage.zoomIn',
-      repeat: true,
-      title: 'Zoom in',
-      group: G,
-      keys: ['Ctrl+=', 'Ctrl++', 'Ctrl+Shift++'],
-      priority: P,
-      hidden: true,
-      when: live,
-      run: each((s) => s.zoomBy(1.25)),
-    },
-    {
-      id: 'triage.zoomOut',
-      repeat: true,
-      title: 'Zoom out',
-      group: G,
-      keys: ['Ctrl+-'],
-      priority: P,
-      hidden: true,
-      when: live,
-      run: each((s) => s.zoomBy(0.8)),
-    },
-    {
-      // Esc also closes the chooser (its text field handles Esc itself while it has focus).
       id: 'triage.exit',
       title: 'Leave triage',
       group: G,
       icon: 'x',
       keys: ['Escape'],
       priority: P,
-      when: (c) => !!triage.session && clear(c),
+      when: (c) => !!triage.session && free(c),
       run: () => {
         const s = triage.session;
-        if (s?.choosing) s.choosing = null;
-        else if (s?.editing) s.editing = false;
+        if (s?.editing) s.editing = false;
         else triage.close();
       },
     },

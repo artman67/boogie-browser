@@ -80,8 +80,9 @@
     <div class="meta">
       <span title={dateTime(entry.at)}>{when}</span>
       {#if entry.itemIds.length}
-        <button type="button" onclick={() => view.setScope({ kind: 'ids', ids: entry.itemIds })}
-          >Show them</button
+        <button
+          type="button"
+          onclick={() => view.showUnfiltered({ kind: 'ids', ids: entry.itemIds })}>Show them</button
         >
       {/if}
       {#if undone}
@@ -118,7 +119,7 @@
     gap: 10px;
     padding: 10px 0;
     border-top: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     line-height: 1.45;
     overflow-wrap: anywhere;
   }
@@ -138,7 +139,7 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     font-weight: 600;
     color: var(--bg);
     background: var(--bl-soft);
@@ -171,12 +172,12 @@
     flex-wrap: wrap;
     gap: 4px 10px;
     margin-top: 4px;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .meta button {
     color: var(--link);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     cursor: pointer;
   }
   .meta button:disabled {

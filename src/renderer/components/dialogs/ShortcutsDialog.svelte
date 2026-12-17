@@ -2,70 +2,63 @@
   // Keyboard shortcuts (Ctrl+/ or ?): every command that has keys, straight from the command
   // registry, so the sheet can't drift from what the keys really do.
   import { commands } from '../../lib/commands.svelte';
+  import { keyLabel, keyParts } from '../../lib/keyLabel';
   import { ui } from '../../lib/stores/ui.svelte';
   import Modal from './Modal.svelte';
 
   /** Plumbing that every panel has (Escape closes it); not worth a line each. */
   const SKIP = new Set(['dialog.close', 'overlay.escape', 'filter.closePopover']);
-  const PRETTY: Record<string, string> = {
-    ArrowLeft: '←',
-    ArrowRight: '→',
-    ArrowUp: '↑',
-    ArrowDown: '↓',
-    Escape: 'Esc',
-    Delete: 'Del',
-    PageUp: 'Page Up',
-    PageDown: 'Page Down',
-    Space: 'Space',
-  };
 
-  /** Rows of one kind per key (rate 1, rate 2... file with 1, 2...) read as one line each. */
-  const FAMILIES: { prefix: string; title: string; keys: string[] }[] = [
-    { prefix: 'grid.rate.', title: 'Rate 1 to 5 stars (0 clears)', keys: ['0–5'] },
-    { prefix: 'viewer.rate.', title: 'Rate 1 to 5 stars (0 clears)', keys: ['0–5'] },
-    { prefix: 'grid.rateNext.', title: 'Rate and go to the next item', keys: ['Shift+1–5'] },
-    { prefix: 'viewer.rateNext.', title: 'Rate and go to the next item', keys: ['Shift+1–5'] },
-    { prefix: 'triage.file.', title: 'File with a number key', keys: ['1–9'] },
-    { prefix: 'triage.tag.', title: 'Tag with a letter key (again takes it off)', keys: ['A–L'] },
-    {
-      prefix: 'triage.tagAll.',
-      title: 'Tag every queued item with the same note',
-      keys: ['Shift+A–L'],
-    },
-    { prefix: 'triage.rate.', title: 'Rate 1 to 5 stars (Shift+0 clears)', keys: ['Shift+0–5'] },
-    { prefix: 'triage.skip', title: 'Skip for now', keys: ['S', 'Space'] },
-  ];
+  /**
+   * A family's keys in one line: single keys with the same modifiers read as a run of digits
+   * ("Shift+1–5") or a list of letters ("A D F G"). Anything else is listed as it is.
+   */
+  function compact(keys: string[]): string[] {
+    const split = keys.map((k) => {
+      const i = k.lastIndexOf('+', k.length - 2);
+      return [k.slice(0, i + 1), k.slice(i + 1)];
+    });
+    const mods = split[0][0];
+    if (keys.length < 3 || split.some(([m, k]) => m !== mods || k.length !== 1)) return keys;
+    const ends = split.map(([, k]) => k).sort();
+    const run = ends.every((k) => /\d/.test(k)) && +ends.at(-1)! - +ends[0] === ends.length - 1;
+    return [mods + (run ? `${ends[0]}–${ends.at(-1)}` : ends.join(' '))];
+  }
 
   let query = $state('');
 
-  const keyParts = (k: string) => {
-    const parts = k.split('+');
-    if (k.endsWith('+')) parts.splice(-2, 2, '+'); // "Ctrl++" and "+" end in the plus key itself
-    return parts.map((p) => PRETTY[p] ?? p);
-  };
-
   const sections = $derived.by(() => {
     const q = query.trim().toLowerCase();
-    const seen = new Set<string>();
-    const groups = new Map<string, { title: string; keys: string[] }[]>();
+    const rows = new Map<string, { group: string; title: string; keys: string[] }>();
     for (const c of commands.list) {
       if (!c.keys?.length || SKIP.has(c.id)) continue;
-      const fam = FAMILIES.find((f) => c.id.startsWith(f.prefix));
-      const { title, keys } = fam ?? { title: c.title, keys: c.keys };
-      const sig = `${title}|${keys.join(',')}`;
-      if (seen.has(sig)) continue;
-      seen.add(sig);
-      if (q && !title.toLowerCase().includes(q) && !keys.join(' ').toLowerCase().includes(q))
+      const group = c.group ?? 'Other';
+      const title = c.family ?? c.title;
+      const sig = c.family ? `${group}|${title}` : `${title}|${c.keys.join(',')}`;
+      const row = rows.get(sig);
+      if (!row) rows.set(sig, { group, title, keys: [...c.keys] });
+      else row.keys.push(...c.keys.filter((k) => !row.keys.includes(k)));
+    }
+    const groups = new Map<string, { title: string; keys: string[] }[]>();
+    for (const r of rows.values()) {
+      const keys = compact(r.keys);
+      if (q && !r.title.toLowerCase().includes(q) && !keys.join(' ').toLowerCase().includes(q))
         continue;
-      const g = c.group ?? 'Other';
-      if (!groups.has(g)) groups.set(g, []);
-      groups.get(g)!.push({ title, keys });
+      if (!groups.has(r.group)) groups.set(r.group, []);
+      groups.get(r.group)!.push({ title: r.title, keys });
     }
     return [...groups].sort((a, b) => a[0].localeCompare(b[0]));
   });
+
+  const opener = $derived(
+    commands.list
+      .find((c) => c.id === 'app.shortcuts')
+      ?.keys?.map(keyLabel)
+      .join(' or '),
+  );
 </script>
 
-<Modal title="Keyboard shortcuts" subtitle="Ctrl / or ? opens this list" width={760}>
+<Modal title="Keyboard shortcuts" subtitle={opener && `${opener} opens this list`} width={760}>
   <input
     class="dg-input"
     placeholder="Find a shortcut"
@@ -121,7 +114,7 @@
     align-items: baseline;
     gap: 10px;
     padding: 3px 0;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .t {
     flex: 1;

@@ -1,12 +1,17 @@
 // A single right-click menu for the whole app, rendered by lib/ui/ContextMenu.svelte.
-//   openContextMenu(e, [{ label: 'Rename', keys: 'F2', run: () => ... }, { separator: true }, ...])
+//   openContextMenu(e, [{ label: 'Rename', command: 'grid.rename', run: () => ... }, { separator: true }, ...])
 //   openMenuBelow(button, items)   // a menu that hangs from a button
 export interface MenuItem {
   label?: string;
-  keys?: string; // shown faint on the right: a shortcut ('F2') or a count
+  /** Shown faint on the right: a count, or a hint no command carries. Wins over `command`. */
+  keys?: string;
+  /** The command this item matches: its shortcut is shown on the right. */
+  command?: string;
   icon?: string; // lucide icon name (optional)
   danger?: boolean;
   disabled?: boolean;
+  /** Changes the library: disabled, with the reason as its tooltip, while it is read-only. */
+  edits?: boolean;
   /** Tooltip, e.g. why the item is disabled ("Read-only: ..."). */
   title?: string;
   /** A CSS color drawn as a small dot before the label (folder colors). */

@@ -26,14 +26,28 @@
   --err: #ff5f57;
   --radius: 6px;
   --radius-lg: 12px;
+  --radius-pill: 999px;
   --shadow-pop: 0 30px 80px rgba(0, 0, 0, 0.6);
+  --shadow-float: 0 12px 30px rgba(0, 0, 0, 0.45); /* toasts, selection bar */
   --scrim: rgba(10, 10, 12, 0.55); /* behind dialogs, pickers and Triage's chooser */
   --font: Inter, 'Noto Sans', system-ui, sans-serif;
   --mono: 'JetBrains Mono', 'Martian Mono', ui-monospace, monospace;
+  /* The common text sizes. Rarer sizes stay as plain numbers. */
+  --fs-label: 10.5px;
+  --fs-small: 11.5px;
+  --fs-body: 12px;
+  --fs-body-lg: 12.5px;
   --sidebar-w: 248px;
   --inspector-w: 300px;
   --toolbar-h: 48px;
   --filterbar-h: 40px;
   --strip-h: 32px;
+  /* Stacking layers for full-window surfaces, low to high. */
+  --z-viewer: 60;
+  --z-session: 65; /* Triage */
+  --z-dialog: 70;
+  --z-picker: 80;
+  --z-popover: 85;
+  --z-menu: 90;
   color-scheme: dark;
 }

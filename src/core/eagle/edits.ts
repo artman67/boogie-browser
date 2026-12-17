@@ -2,7 +2,7 @@
 // The service calls these inside `updateItem(id, (rec) => ..., ctx)`. Each returns true if it
 // changed the record. They never delete a key except where Eagle does: `star` on unrate and
 // `deletedTime` on a single restore. New keys are appended (key order = insertion order).
-import type { EagleItemRecord } from '../../shared/types';
+import type { ItemRecord } from '../../shared/types';
 
 const MAX_TAG = 1024;
 const MAX_URL = 2000;
@@ -32,7 +32,7 @@ const sameList = (a: readonly string[], b: readonly string[]) =>
 // ───────────────────────── rating and trash ─────────────────────────
 
 /** 1-5 sets `star` (appended if absent). 0 (or anything else) removes the key, like Eagle. */
-export function setStar(rec: EagleItemRecord, n: number): boolean {
+export function setStar(rec: ItemRecord, n: number): boolean {
   const star = Math.trunc(Number(n));
   if (star >= 1 && star <= 5) {
     if (rec.star === star) return false;
@@ -45,7 +45,7 @@ export function setStar(rec: EagleItemRecord, n: number): boolean {
 }
 
 /** `isDeleted = true` and `deletedTime = now` (appended if absent). Folders stay. */
-export function trash(rec: EagleItemRecord, now: number): boolean {
+export function trash(rec: ItemRecord, now: number): boolean {
   if (rec.isDeleted === true) return false;
   rec.isDeleted = true;
   rec.deletedTime = now;
@@ -53,7 +53,7 @@ export function trash(rec: EagleItemRecord, now: number): boolean {
 }
 
 /** Single restore: `isDeleted = false` and `deletedTime` removed. */
-export function restore(rec: EagleItemRecord): boolean {
+export function restore(rec: ItemRecord): boolean {
   if (rec.isDeleted !== true && !('deletedTime' in rec)) return false;
   rec.isDeleted = false;
   delete rec.deletedTime;
@@ -63,7 +63,7 @@ export function restore(rec: EagleItemRecord): boolean {
 // ───────────────────────── tags ─────────────────────────
 
 /** Append tags that aren't there yet. Existing tags keep their order. */
-export function addTags(rec: EagleItemRecord, tags: readonly string[]): boolean {
+export function addTags(rec: ItemRecord, tags: readonly string[]): boolean {
   const current = stringArray(rec.tags);
   const have = new Set(current);
   const add = normalizeTags(tags).filter((t) => !have.has(t));
@@ -72,7 +72,7 @@ export function addTags(rec: EagleItemRecord, tags: readonly string[]): boolean 
   return true;
 }
 
-export function removeTags(rec: EagleItemRecord, tags: readonly string[]): boolean {
+export function removeTags(rec: ItemRecord, tags: readonly string[]): boolean {
   const drop = new Set(normalizeTags(tags));
   const current = stringArray(rec.tags);
   const kept = current.filter((t) => !drop.has(t));
@@ -82,7 +82,7 @@ export function removeTags(rec: EagleItemRecord, tags: readonly string[]): boole
 }
 
 /** Make the tag set equal to `tags`: survivors keep their order, new ones go at the end. */
-export function setTags(rec: EagleItemRecord, tags: readonly string[]): boolean {
+export function setTags(rec: ItemRecord, tags: readonly string[]): boolean {
   const want = normalizeTags(tags);
   const wantSet = new Set(want);
   const current = stringArray(rec.tags);
@@ -101,7 +101,7 @@ export function setTags(rec: EagleItemRecord, tags: readonly string[]): boolean 
  * (those folders' own + ancestors' tags; the caller computes them with root.autoTagsFor).
  */
 export function addFolders(
-  rec: EagleItemRecord,
+  rec: ItemRecord,
   ids: readonly string[],
   autoTags: readonly string[] = [],
 ): boolean {
@@ -114,7 +114,7 @@ export function addFolders(
   return true;
 }
 
-export function removeFolders(rec: EagleItemRecord, ids: readonly string[]): boolean {
+export function removeFolders(rec: ItemRecord, ids: readonly string[]): boolean {
   const drop = new Set(ids);
   const current = stringArray(rec.folders);
   const kept = current.filter((id) => !drop.has(id));
@@ -125,7 +125,7 @@ export function removeFolders(rec: EagleItemRecord, ids: readonly string[]): boo
 
 /** Make the folder list equal to `ids` (survivors keep their order). Auto-tags only for folders newly added. */
 export function setFolders(
-  rec: EagleItemRecord,
+  rec: ItemRecord,
   ids: readonly string[],
   autoTags: readonly string[] = [],
 ): boolean {
@@ -144,7 +144,7 @@ export function setFolders(
 
 // ───────────────────────── note, link, manual order ─────────────────────────
 
-export function setAnnotation(rec: EagleItemRecord, text: string): boolean {
+export function setAnnotation(rec: ItemRecord, text: string): boolean {
   const next = String(text ?? '');
   if (rec.annotation === next) return false;
   rec.annotation = next;
@@ -152,7 +152,7 @@ export function setAnnotation(rec: EagleItemRecord, text: string): boolean {
 }
 
 /** The source URL, cut to 2000 chars like Eagle does on every save. */
-export function setUrl(rec: EagleItemRecord, url: string): boolean {
+export function setUrl(rec: ItemRecord, url: string): boolean {
   const next = String(url ?? '').slice(0, MAX_URL);
   if (rec.url === next) return false;
   rec.url = next;
@@ -160,7 +160,7 @@ export function setUrl(rec: EagleItemRecord, url: string): boolean {
 }
 
 /** Manual position in one folder (see order.ts). The `order` key is appended if absent. */
-export function setOrder(rec: EagleItemRecord, folderId: string, key: string): boolean {
+export function setOrder(rec: ItemRecord, folderId: string, key: string): boolean {
   const current = rec.order && typeof rec.order === 'object' ? rec.order : null;
   if (current && current[folderId] === key) return false;
   rec.order = { ...(current ?? {}), [folderId]: key };

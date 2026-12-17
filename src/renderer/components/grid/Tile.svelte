@@ -287,7 +287,7 @@
   .nm {
     margin-top: 7px;
     height: 17px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     line-height: 17px;
     text-align: center;
     white-space: nowrap;

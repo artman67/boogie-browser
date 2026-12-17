@@ -2,14 +2,14 @@
 // string. Eagle sorts by comparing those STRINGS (JS `<`), and a folder in MANUAL mode shows the
 // biggest first. Values are timestamp-sized numbers with up to ~20 fractional digits, so all the
 // arithmetic here is exact (BigInt, scaled by 10^20) and never goes through a float.
-import type { EagleItemRecord } from '../../shared/types';
+import type { ItemRecord } from '../../shared/types';
 
 const FRAC_DIGITS = 20;
 const SCALE = 10n ** BigInt(FRAC_DIGITS);
 
 /** The item's sort key in a folder: its stored order, else its "date added" as a string. */
 export function orderKey(
-  rec: Pick<EagleItemRecord, 'order' | 'modificationTime'>,
+  rec: Pick<ItemRecord, 'order' | 'modificationTime'>,
   folderId: string,
 ): string {
   const o = rec.order;

@@ -18,18 +18,38 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Actor, HistoryEntry } from '../../shared/types';
-import type { Journal, JournalGroup, UndoPlan } from '../contracts';
-import { isUndoablePath, planUndo as buildPlan, type CurrentState, type GroupChange } from './plan';
+import type { JournalSink } from '../eagle/library';
+import {
+  isUndoablePath,
+  planUndo as buildPlan,
+  type CurrentState,
+  type GroupChange,
+  type UndoPlan,
+} from './plan';
 import { staleRevert } from './stale';
 import type { Rec } from './util';
 
 export { staleRevert } from './stale';
+export type { UndoPlan } from './plan';
+
+/** One action being recorded: what `begin` returns and every write of the action carries. */
+export interface JournalGroup {
+  readonly id: string;
+  readonly libraryId: string;
+  readonly actor: Actor;
+  label: string;
+  kind: HistoryEntry['kind'];
+}
+
+/** Passed to every write. The journal groups file changes by `group`. */
+export interface ChangeContext {
+  actor: Actor;
+  group: JournalGroup;
+}
 
 interface JournalOptions {
   /** Journal root, e.g. ~/.local/share/boogie-browser/journal. One folder per library inside. */
   dir: string;
-  /** How long history is kept. Default 90. */
-  retentionDays?: number;
   /** Clock, for tests. */
   now?: () => number;
 }
@@ -42,33 +62,10 @@ interface StoredItem {
   at: number;
 }
 
-/** Journal plus read helpers the service and UI can use. */
-export interface JournalStore extends Journal {
-  /** Moved-out item folders still in the store, newest first. Never pruned automatically. */
-  listStored(libraryId: string): StoredItem[];
-  getEntry(groupId: string): HistoryEntry | null;
-  markPartnerPending(groupId: string): void;
-  clearPartnerPending(libraryId: string, ids: string[]): void;
-  partnerPendingIds(libraryId: string, opts?: { unseenOnly?: boolean }): string[];
-  partnerPendingBase(libraryId: string, id: string): string | null | undefined;
-  partnerPendingState(
-    libraryId: string,
-    id: string,
-  ): { base: string | null; seen: boolean } | undefined;
-  partnerPendingCount(libraryId: string): number;
-  markPartnerSeen(libraryId: string, ids: string[]): void;
-  clearAllPartnerPending(libraryId: string): void;
-  countStale(libraryId: string, since: number): number;
-  markKeptTheirs(groupId: string): HistoryEntry | null;
-  versionsOf(
-    libraryId: string,
-    relPath: string,
-    opts: { until: number; limit?: number },
-  ): { at: number; text: string }[];
-}
-
 const MAX_ITEM_IDS = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long history is kept. */
+const RETENTION_MS = 90 * DAY_MS;
 /** A "seen" pending row is dropped this long after it was marked. */
 const SEEN_KEEP_MS = DAY_MS;
 
@@ -207,21 +204,20 @@ function isMtimeIndex(relPath: string): boolean {
   return relPath === 'mtime.json';
 }
 
-export function createJournal(opts: JournalOptions): JournalStore {
-  return new JournalImpl(opts);
+export function createJournal(opts: JournalOptions): Journal {
+  return new Journal(opts);
 }
 
-class JournalImpl implements JournalStore {
+export class Journal implements JournalSink {
   private dbs = new Map<string, Database.Database>();
   private buffers = new Map<string, Buffer>();
   /** markUndone can arrive before the undo group commits; the link waits for the commit. */
   private pendingUndoOf = new Map<string, string>();
   private readonly now: () => number;
-  private readonly retentionMs: number;
 
   constructor(private readonly opts: JournalOptions) {
-    this.now = opts.now ?? Date.now;
-    this.retentionMs = (opts.retentionDays ?? 90) * DAY_MS;
+    // Looked up on every call, so a test's faked Date.now is seen.
+    this.now = opts.now ?? (() => Date.now());
   }
 
   // ───────────────────────── JournalSink (what the Eagle adapter calls) ─────────────────────────
@@ -270,6 +266,7 @@ class JournalImpl implements JournalStore {
 
   // ───────────────────────── Journal ─────────────────────────
 
+  /** Finalize: persists the group if it recorded anything; returns the entry (or null if empty). */
   commit(group: JournalGroup, summary: { itemIds: string[] }): HistoryEntry | null {
     const buf = this.buffers.get(group.id);
     this.buffers.delete(group.id);
@@ -302,6 +299,7 @@ class JournalImpl implements JournalStore {
   }
 
   /**
+   * Record an external change we detected (another program or person): before/after per item.
    * `staleBases` marks the group as a stale overwrite (HistoryEntry.staleOverwrite): per item, the
    * copy their Eagle held. Undoing the group then puts back only what that copy reverted.
    */
@@ -389,6 +387,7 @@ class JournalImpl implements JournalStore {
     })();
   }
 
+  /** The Eagle checks turned off: nothing is pending any more. */
   clearAllPartnerPending(libraryId: string): void {
     this.db(libraryId, false)?.exec('DELETE FROM partner_pending');
   }
@@ -543,6 +542,11 @@ class JournalImpl implements JournalStore {
     }
   }
 
+  /**
+   * Work out how to undo a group against the CURRENT state. Pure planning; the service applies it.
+   * Items: field-level inverse (tags/folders set-wise), skipping fields changed since.
+   * Root: id-level inverse for folders/smart folders/tag groups/quick access.
+   */
   async planUndo(groupId: string, current: CurrentState): Promise<UndoPlan> {
     const libraryId = libraryOfGroup(groupId);
     const db = this.db(libraryId, false);
@@ -595,6 +599,7 @@ class JournalImpl implements JournalStore {
     db.prepare('UPDATE groups SET undone_by = ? WHERE id = ?').run(undoGroupId, groupId);
   }
 
+  /** Moved-out item folders still in the store, newest first. Never pruned automatically. */
   listStored(libraryId: string): StoredItem[] {
     const db = this.db(libraryId, false);
     if (!db) return [];
@@ -645,7 +650,7 @@ class JournalImpl implements JournalStore {
    * never pruned automatically.
    */
   private prune(db: Database.Database): void {
-    const cutoff = this.now() - this.retentionMs;
+    const cutoff = this.now() - RETENTION_MS;
     const old = 'at < ? AND NOT EXISTS (SELECT 1 FROM moved_out m WHERE m.group_id = groups.id)';
     db.transaction(() => {
       db.prepare('DELETE FROM partner_pending WHERE seen = 1 AND at < ?').run(

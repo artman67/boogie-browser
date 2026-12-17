@@ -3,7 +3,7 @@
 // folder matches through the folders above it too ("art kit" finds "Art / Kitchen mixups"), and a
 // bigger folder (items in it and under it) wins a tie.
 import type Database from 'better-sqlite3';
-import type { EagleSmartFolderRecord, TagInfo } from '../../../shared/types';
+import type { SmartFolderRecord, TagInfo } from '../../../shared/types';
 import { rank } from '../../../shared/match';
 import { flattenSmartFolders } from './smartFolders';
 
@@ -85,7 +85,7 @@ export function folderEntries(db: Database.Database): SuggestEntry[] {
 }
 
 export function smartFolderEntries(
-  tree: EagleSmartFolderRecord[],
+  tree: SmartFolderRecord[],
   counts: Record<string, number>,
 ): SuggestEntry[] {
   return flattenSmartFolders(tree).map(({ node, path, ancestors }) => ({

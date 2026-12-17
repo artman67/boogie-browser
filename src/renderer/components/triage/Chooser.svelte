@@ -1,7 +1,6 @@
 <script lang="ts">
   // Pick a folder or a tag: for a key (it keeps it for this queue) or, with 0, for this item only.
   // Type to narrow the list, arrows to move, Enter to pick, Esc to cancel.
-  import { onMount } from 'svelte';
   import { rank } from '../../../shared/match';
   import { searchFolders } from '../../lib/folders';
   import { library } from '../../lib/stores/library.svelte';
@@ -10,13 +9,16 @@
   import { assignKey, chosen } from './actions';
   import { FILE_KEYS, TAG_KEYS } from '../../lib/triageKeys';
   import { quoted } from '../../lib/format';
+  import { ListNav } from '../../lib/ui/listNav.svelte';
+  import Modal from '../dialogs/Modal.svelte';
 
   let { session: s }: { session: TriageSession } = $props();
 
   const c = $derived(s.choosing!);
   let text = $state('');
-  let hi = $state(0);
   let input = $state<HTMLInputElement>();
+  let listEl = $state<HTMLDivElement>();
+  const nav = new ListNav({ count: () => rows.length, list: () => listEl });
 
   interface Row {
     value: string; // folder id or tag name
@@ -54,103 +56,65 @@
   function pick(r: Row | undefined) {
     if (r) void chosen(r.value);
   }
-
-  function onkey(e: KeyboardEvent) {
-    if (e.key === 'ArrowDown') hi = Math.min(rows.length - 1, hi + 1);
-    else if (e.key === 'ArrowUp') hi = Math.max(0, hi - 1);
-    else if (e.key === 'Enter') pick(rows[hi]);
-    else if (e.key === 'Escape') s.choosing = null;
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-
-  // The text field keeps the keyboard (a click on the title or the list doesn't take it away),
-  // and focus goes back where it was when the chooser closes.
-  onMount(() => {
-    const before = document.activeElement;
-    input?.focus();
-    return () => {
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
-    };
-  });
 </script>
 
-<div class="scrim" role="presentation" onclick={() => (s.choosing = null)}></div>
-<div
-  class="chooser"
-  role="dialog"
-  aria-label={title}
-  tabindex="-1"
-  onmousedown={(e) => e.target !== input && e.preventDefault()}
->
-  <div class="hd">{title}</div>
-  <input
-    bind:this={input}
-    bind:value={text}
-    oninput={() => (hi = 0)}
-    onkeydown={onkey}
-    placeholder={c.kind === 'folder' ? 'Find a folder' : 'Find or type a tag'}
-    spellcheck="false"
-  />
-  <div class="list" role="listbox">
-    {#each rows as r, i (r.value)}
-      <button
-        type="button"
-        role="option"
-        aria-selected={i === hi}
-        class="row"
-        class:hi={i === hi}
-        onmousemove={() => (hi = i)}
-        onclick={() => pick(r)}
-      >
-        <span class="lb">{r.label}</span>
-        {#if r.sub}<span class="sb">{r.sub}</span>{/if}
-      </button>
-    {:else}
-      <p class="none">{c.kind === 'folder' ? 'No folder has that name.' : 'Type a tag name.'}</p>
-    {/each}
-  </div>
-  <div class="ft">
-    <span>↑ ↓ to move · Enter to pick · Esc to cancel</span>
-    {#if c.slot !== null}
-      {@const has = c.kind === 'folder' ? s.keys.folders[c.slot] : s.keys.tags[c.slot]}
-      {#if has}<button
+<Modal layer="picker" label={title} width={520} onclose={() => (s.choosing = null)}>
+  <!-- The text field keeps the keyboard: a click on the title or the list doesn't take it away. -->
+  <div
+    class="chooser"
+    role="presentation"
+    onmousedown={(e) => e.target !== input && e.preventDefault()}
+  >
+    <div class="hd">{title}</div>
+    <input
+      data-autofocus
+      bind:this={input}
+      bind:value={text}
+      oninput={() => (nav.hi = 0)}
+      onkeydown={(e) => nav.key(e, (i) => pick(rows[i]))}
+      placeholder={c.kind === 'folder' ? 'Find a folder' : 'Find or type a tag'}
+      spellcheck="false"
+    />
+    <div class="list" role="listbox" bind:this={listEl}>
+      {#each rows as r, i (r.value)}
+        <button
           type="button"
-          class="clear"
-          onclick={() => (assignKey(c.kind, c.slot!, null), (s.choosing = null))}
-          >Clear this key</button
-        >{/if}
-    {/if}
+          role="option"
+          aria-selected={i === nav.at}
+          class="row"
+          class:hi={i === nav.at}
+          onmousemove={() => (nav.hi = i)}
+          onclick={() => pick(r)}
+        >
+          <span class="lb">{r.label}</span>
+          {#if r.sub}<span class="sb">{r.sub}</span>{/if}
+        </button>
+      {:else}
+        <p class="none">{c.kind === 'folder' ? 'No folder has that name.' : 'Type a tag name.'}</p>
+      {/each}
+    </div>
+    <div class="ft">
+      <span>↑ ↓ to move · Enter to pick · Esc to cancel</span>
+      {#if c.slot !== null}
+        {@const has = c.kind === 'folder' ? s.keys.folders[c.slot] : s.keys.tags[c.slot]}
+        {#if has}<button
+            type="button"
+            class="clear"
+            onclick={() => (assignKey(c.kind, c.slot!, null), (s.choosing = null))}
+            >Clear this key</button
+          >{/if}
+      {/if}
+    </div>
   </div>
-</div>
+</Modal>
 
 <style>
-  .scrim {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    background: var(--scrim);
-  }
   .chooser {
-    position: absolute;
-    z-index: 2;
-    top: 14vh;
-    left: 50%;
-    width: min(520px, calc(100vw - 40px));
-    transform: translateX(-50%);
-    display: flex;
-    flex-direction: column;
-    max-height: 60vh;
-    border-radius: var(--radius-lg);
-    background: var(--panel);
-    border: 1px solid var(--panel-line);
-    box-shadow: var(--shadow-pop);
-    overflow: hidden;
+    display: contents;
   }
   .hd {
     padding: 12px 16px 6px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-weight: 600;
     color: var(--mu);
   }
@@ -199,7 +163,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .none {
     margin: 10px;
@@ -211,11 +175,11 @@
     align-items: center;
     padding: 8px 14px;
     border-top: 1px solid var(--line);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .clear {
     color: var(--err);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
   }
 </style>

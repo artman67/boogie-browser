@@ -65,7 +65,7 @@ it('imports real images, a video and a bookmark the way Eagle would', async () =
   // A PNG named .jpg is stored as png.
   expect(c).toMatchObject({ name: 'fake', ext: 'png' });
 
-  // Video: dimensions, duration, a frame thumbnail, Eagle's key order.
+  // Video: dimensions, duration, a frame thumbnail.
   expect(v).toMatchObject({
     name: 'clip',
     ext: 'mp4',
@@ -76,13 +76,6 @@ it('imports real images, a video and a bookmark the way Eagle would', async () =
   });
   expect(v.duration).toBeCloseTo(2, 0);
   expect(itemFiles(res.added[3])).toContain('clip_thumbnail.png');
-  expect(Object.keys(v).slice(-7, -2)).toEqual([
-    'width',
-    'height',
-    'resolutionWidth',
-    'resolutionHeight',
-    'duration',
-  ]);
 
   // Everything is filed, tagged, whole-second and raised in mtime.json for Eagle.
   const mtimes = await env.mtimeIndex();

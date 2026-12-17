@@ -3,7 +3,7 @@
 // Shift+R rotate, the Ctrl zoom keys, Left/Right or A/D step), and the window's older single keys
 // (H, G, R, 1-9 and 0 for opacity) stay as shortcuts.
 
-type RefAction =
+export type RefAction =
   | 'close'
   | 'zoomIn'
   | 'zoomOut'
@@ -27,8 +27,8 @@ const KEYS: Record<string, RefAction> = {
   'Ctrl+0': 'actual',
   'Ctrl+9': 'fit',
   'Shift+H': 'flip',
-  'Shift+F': 'flip',
   H: 'flip',
+  'Shift+F': 'flip',
   'Ctrl+Alt+G': 'gray',
   G: 'gray',
   'Shift+R': 'rotate',
@@ -46,6 +46,11 @@ export function refAction(key: string): RefAction | null {
   if (/^[1-9]$/.test(key)) return { opacity: Number(key) / 10 };
   if (key === '0') return { opacity: 1 };
   return KEYS[key] ?? null;
+}
+
+/** The keys for an action, most familiar first, for tooltips. */
+export function refKeys(action: Exclude<RefAction, object>): string[] {
+  return Object.keys(KEYS).filter((k) => KEYS[k] === action);
 }
 
 /**

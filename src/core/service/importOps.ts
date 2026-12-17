@@ -3,12 +3,14 @@
 import { stat } from 'node:fs/promises';
 import { extname } from 'node:path';
 import type { Actor, ImportEntry, ImportOptions, ImportResult } from '../../shared/types';
-import type { ChangeContext } from '../contracts';
+import type { ChangeContext } from '../journal';
 import { extAliases, findExisting, sameSizeAndType } from '../import/ingest';
 import { ensureWritable, runGroup } from './group';
 import { itemsText, quoted } from './labels';
 import type { Session, Touch } from './types';
-import { errorMessage, mapLimit, plural } from './util';
+import { mapLimit } from '../pool';
+import { errorMessage, plural } from './util';
+import { findFolder } from '../eagle';
 
 // ───────────────────────── import ─────────────────────────
 
@@ -27,7 +29,7 @@ function retryOptions(
 }
 
 function importLabel(s: Session, n: number, folderId: string | null | undefined): string {
-  const folder = folderId ? s.env.deps.helpers.tree.findFolder(s.root, folderId)?.name : undefined;
+  const folder = folderId ? findFolder(s.root, folderId)?.name : undefined;
   return `Imported ${itemsText(n)}${folder ? ` into ${quoted(folder)}` : ''}`;
 }
 

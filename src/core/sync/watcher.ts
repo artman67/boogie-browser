@@ -27,8 +27,7 @@ import { statSync, watch, type FSWatcher } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ConflictFile } from '../../shared/types';
-import type { EagleLibrary, LibraryWatcher, WatchEvents } from '../contracts';
-import { isConflictedCopy } from '../eagle';
+import { isConflictedCopy, type Library } from '../eagle';
 import { isPlainObject } from '../eagle/json';
 import { rootConflicts } from './conflicts';
 
@@ -37,8 +36,6 @@ export interface WatcherOptions {
   pollMs?: number;
   /** Quiet time after the last `images/` event before we report (Dropbox renames in bursts). Default 1500. */
   itemDebounceMs?: number;
-  /** A burst that never goes quiet still gets reported after this long. Default 8000. */
-  itemMaxWaitMs?: number;
   /** Delay between a root-level fs event and the check it triggers. Default 250. */
   rootDebounceMs?: number;
   /**
@@ -48,14 +45,31 @@ export interface WatcherOptions {
   recheckMs?: number;
 }
 
-/** A watcher whose `poke()` also tells you when the poll it started has finished (handy in tests). */
-export interface PokeableWatcher extends LibraryWatcher {
-  poke(): Promise<void>;
+/** What the watcher asks of the library (tests hand in a stand-in). */
+export type WatchedLibrary = Pick<
+  Library,
+  'root' | 'recentSelfWrites' | 'recentRaises' | 'raisedValue'
+>;
+
+export interface WatchEvents {
+  /** Item folders appeared/disappeared, or mtime.json raised these ids. */
+  items(hint: { ids: string[]; listDir: boolean }): void;
+  root(): void; // root metadata.json changed (modificationTime went up)
+  conflicts(files: ConflictFile[]): void;
+  /** tags.json or saved-filters.json changed on disk. */
+  rootFiles(which: 'tags' | 'savedFilters'): void;
+  /** Someone else rewrote mtime.json (the other person's Eagle saving); `raisedByUs` = ids we
+   *  raised in the last ~20 s. `values`: the rewrite's entries as read (what that Eagle's memory held). */
+  foreignMtime(info: { at: number; raisedByUs: string[]; values: Record<string, number> }): void;
 }
+
+export type LibraryWatcher = ReturnType<typeof createWatcher>;
 
 const ID_LENGTHS = new Set([13, 36]);
 /** Ids watched for a late file at once; beyond this the index's next sync still catches them. */
 const MAX_PENDING = 5000;
+/** A burst of `images/` events that never goes quiet still gets reported after this long. */
+const ITEM_MAX_WAIT_MS = 8000;
 /** Our raises this recent are handed over with a foreign mtime.json rewrite (Eagle's lands ~3 s after its save). */
 const RAISED_WINDOW_MS = 20_000;
 const ROOT_FILES = { 'tags.json': 'tags', 'saved-filters.json': 'savedFilters' } as const;
@@ -118,7 +132,7 @@ class Session {
   private readonly root: string;
 
   constructor(
-    private readonly lib: EagleLibrary,
+    private readonly lib: WatchedLibrary,
     private readonly events: WatchEvents,
     private readonly o: Required<WatcherOptions>,
   ) {
@@ -308,7 +322,7 @@ class Session {
     if (this.itemTimer) clearTimeout(this.itemTimer);
     const wait = Math.max(
       0,
-      Math.min(this.o.itemDebounceMs, this.pendingSince + this.o.itemMaxWaitMs - now),
+      Math.min(this.o.itemDebounceMs, this.pendingSince + ITEM_MAX_WAIT_MS - now),
     );
     this.itemTimer = setTimeout(() => this.flushItems(), wait);
   }
@@ -492,8 +506,8 @@ class Session {
       }
       // Ours only if we wrote this value: the adapter remembers the values it wrote. (Comparing our
       // write time with the value can't tell: the value is the writer's clock, and someone's save
-      // made just before ours can arrive just after it.) Adapters without that: our write time.
-      const ours = this.lib.raisedValue ? this.raisedValue(id) : selfIds.get(id);
+      // made just before ours can arrive just after it.)
+      const ours = this.lib.raisedValue(id);
       if (ours !== undefined && ours >= n) selfCount++;
       else {
         changed.push(id);
@@ -520,10 +534,10 @@ class Session {
     const foreign =
       text !== prevText &&
       (!paths.has('mtime.json') || changed.length > 0 || lowered > 0 || dropped > 0);
-    if (foreign && this.events.foreignMtime) {
+    if (foreign) {
       let raisedByUs: string[] = [];
       try {
-        raisedByUs = this.lib.recentRaises?.(RAISED_WINDOW_MS) ?? [];
+        raisedByUs = this.lib.recentRaises(RAISED_WINDOW_MS);
       } catch {
         // an adapter bug must not stop the watcher
       }
@@ -536,7 +550,7 @@ class Session {
       for (const [id, v] of Object.entries(cur))
         if (id !== 'all' && num(v) !== null) values[id] = v as number;
       // Before the items it announces, so the service's view of their Eagle is current when they arrive.
-      this.emit(() => this.events.foreignMtime!({ at, raisedByUs, values }));
+      this.emit(() => this.events.foreignMtime({ at, raisedByUs, values }));
     }
     if (changed.length > 0 || listDir)
       await this.reportItems(
@@ -563,7 +577,7 @@ class Session {
       this.rootFileSigs.set(name, sig);
       if (baseline || before === undefined || before === sig) continue;
       if (sig !== 'missing' && this.isSelfPath(name, changeTime)) continue;
-      this.emit(() => this.events.rootFiles?.(ROOT_FILES[name]));
+      this.emit(() => this.events.rootFiles(ROOT_FILES[name]));
     }
   }
 
@@ -610,14 +624,6 @@ class Session {
     return { paths, ids };
   }
 
-  private raisedValue(id: string): number | undefined {
-    try {
-      return this.lib.raisedValue?.(id);
-    } catch {
-      return undefined; // an adapter bug must not stop the watcher
-    }
-  }
-
   /** Did we write `rel` at or after `changeTime`? A newer change from someone else still gets through. */
   private isSelfPath(rel: string, changeTime: number): boolean {
     const at = this.selfWrites().paths.get(rel);
@@ -634,21 +640,21 @@ class Session {
   }
 }
 
-export function createWatcher(opts: WatcherOptions = {}): PokeableWatcher {
+export function createWatcher(opts: WatcherOptions = {}) {
   const o: Required<WatcherOptions> = {
     pollMs: opts.pollMs ?? 2000,
     itemDebounceMs: opts.itemDebounceMs ?? 1500,
-    itemMaxWaitMs: opts.itemMaxWaitMs ?? 8000,
     rootDebounceMs: opts.rootDebounceMs ?? 250,
     recheckMs: opts.recheckMs ?? 120_000,
   };
   let session: Session | null = null;
   return {
-    start(lib, events) {
+    start(lib: WatchedLibrary, events: WatchEvents) {
       session?.stop();
       session = new Session(lib, events, o);
     },
-    poke() {
+    /** Force a check now (window focus); resolves when that poll has finished. */
+    poke(): Promise<void> {
       return session?.poke() ?? Promise.resolve();
     },
     stop() {

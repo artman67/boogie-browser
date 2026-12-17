@@ -2,7 +2,7 @@
 // changes the root metadata.json does it through one adapter root write per action.
 import type {
   Actor,
-  EagleFolderRecord,
+  FolderRecord,
   FolderColor,
   FolderPatch,
   MutationResult,
@@ -12,8 +12,9 @@ import type {
 import { findSmartFolder } from '../eagle';
 import { editItems, ensureWritable, runGroup, sharedWarning, toResult, writeRoot } from './group';
 import { itemsText, quoted } from './labels';
-import { itemIdsInFolders } from './sql';
 import type { Session } from './types';
+import * as edits from '../eagle/edits';
+import * as tree from '../eagle/root';
 
 // ───────────────────────── folders ─────────────────────────
 
@@ -25,7 +26,6 @@ export async function createFolder(
   opts?: { iconColor?: FolderColor },
 ): Promise<{ id: string; groupId: string }> {
   ensureWritable(s);
-  const { tree } = s.env.deps.helpers;
   const clean = name.trim();
   if (!clean) throw new Error('Give the folder a name.');
   const parent = parentId ? tree.findFolder(s.root, parentId) : null;
@@ -59,7 +59,6 @@ export async function updateFolder(
   patch: FolderPatch,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { tree } = s.env.deps.helpers;
   const before = tree.findFolder(s.root, id);
   if (!before) throw new Error('That folder does not exist.');
   const oldName = before.name;
@@ -91,12 +90,11 @@ export async function moveFolder(
   index: number,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { tree } = s.env.deps.helpers;
   const folder = tree.findFolder(s.root, id);
   if (!folder) throw new Error('That folder does not exist.');
   const parent = parentId ? tree.findFolder(s.root, parentId) : null;
   if (parentId && !parent) throw new Error('That parent folder does not exist.');
-  if (parentId && tree.descendantIds(s.root, id).includes(parentId))
+  if (parentId && tree.descendantIds(s.root, id, true).includes(parentId))
     throw new Error("A folder can't go inside itself.");
 
   const label = parent
@@ -118,7 +116,6 @@ export async function sortFolders(
   parentId: string | null,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { tree } = s.env.deps.helpers;
   const parent = parentId ? tree.findFolder(s.root, parentId) : null;
   if (parentId && !parent) throw new Error('That folder does not exist.');
   const label = parent
@@ -128,7 +125,7 @@ export async function sortFolders(
     await writeRoot(s, ctx, t, (root) => {
       const list = parentId ? tree.findFolder(root, parentId)?.children : root.folders;
       if (!Array.isArray(list)) return false;
-      const name = (f: EagleFolderRecord) => String(f?.name ?? '').toLowerCase();
+      const name = (f: FolderRecord) => String(f?.name ?? '').toLowerCase();
       const sorted = [...list].sort((a, b) => byName.compare(name(a), name(b)));
       if (sorted.every((f, i) => f === list[i])) return false;
       list.splice(0, list.length, ...sorted);
@@ -148,12 +145,11 @@ export async function deleteFolder(
   opts?: { deleteContents?: boolean },
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { tree, edits } = s.env.deps.helpers;
   const folder = tree.findFolder(s.root, id);
   if (!folder) throw new Error('That folder does not exist.');
-  const gone = tree.descendantIds(s.root, id);
+  const gone = tree.descendantIds(s.root, id, true);
   const goneSet = new Set(gone);
-  const affected = itemIdsInFolders(s.index, gone);
+  const affected = s.index.idsInFolders(gone);
 
   const { entry, t } = await runGroup(
     s,
@@ -194,7 +190,6 @@ export async function createSmartFolder(
   opts?: { iconColor?: FolderColor },
 ): Promise<{ id: string; groupId: string }> {
   ensureWritable(s);
-  const { tree } = s.env.deps.helpers;
   const clean = name.trim();
   if (!clean) throw new Error('Give the smart folder a name.');
   if (parentId && !findSmartFolder(s.root, parentId))
@@ -231,7 +226,6 @@ export async function updateSmartFolder(
   },
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { tree } = s.env.deps.helpers;
   const before = findSmartFolder(s.root, id);
   if (!before) throw new Error('That smart folder does not exist.');
   if (patch.name !== undefined && !patch.name.trim())
@@ -261,7 +255,6 @@ export async function deleteSmartFolder(
   id: string,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { tree } = s.env.deps.helpers;
   const folder = findSmartFolder(s.root, id);
   if (!folder) throw new Error('That smart folder does not exist.');
   const { entry, t } = await runGroup(
@@ -270,7 +263,7 @@ export async function deleteSmartFolder(
     `Deleted smart folder ${quoted(folder.name)}`,
     'folders',
     async (ctx, t) => {
-      await writeRoot(s, ctx, t, (root) => tree.removeSmartFolder(root, id));
+      await writeRoot(s, ctx, t, (root) => void tree.removeSmartFolder(root, id));
     },
   );
   return toResult(entry, t);
@@ -282,7 +275,6 @@ export async function setQuickAccess(
   entries: { type: 'folder' | 'smartFolder'; id: string }[],
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { tree } = s.env.deps.helpers;
   const { entry, t } = await runGroup(s, actor, 'Changed quick access', 'other', async (ctx, t) => {
     if (await writeRoot(s, ctx, t, (root) => tree.setQuickAccess(root, entries)))
       t.warning = sharedWarning(s);

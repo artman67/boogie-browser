@@ -102,7 +102,7 @@
     left: 0;
     right: 0;
     padding: 0 18px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
   }
   .div {

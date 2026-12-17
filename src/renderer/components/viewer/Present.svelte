@@ -101,7 +101,7 @@
   .present {
     position: fixed;
     inset: 0;
-    z-index: 70;
+    z-index: var(--z-dialog);
     /* Slideshow black, everything inside that follows --thumb-bg goes black too. */
     --thumb-bg: #000;
     background: #000;
@@ -147,10 +147,10 @@
     gap: 14px;
     max-width: 90vw;
     padding: 8px 16px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: rgba(20, 21, 24, 0.82);
     color: var(--tx);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     white-space: nowrap;
     opacity: 0;
     transition: opacity 200ms ease-out;
@@ -171,6 +171,6 @@
   }
   .h {
     color: var(--fa);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
   }
 </style>

@@ -3,12 +3,13 @@ import type { Command } from '../commands.svelte';
 import { redo, undo } from '../edit';
 import { addToLastFolder, lastFolderId } from '../lastFolder';
 import { ui } from '../stores/ui.svelte';
-import { hasSelection } from './shared';
+import { hasSelection } from '../commandGuards';
 
 export function itemCommands(): Command[] {
   return [
     {
       id: 'edit.undo',
+      suggested: 7,
       title: 'Undo',
       group: 'Edit',
       icon: 'undo-2',
@@ -27,6 +28,7 @@ export function itemCommands(): Command[] {
     },
     {
       id: 'item.tags',
+      suggested: 4,
       title: 'Tags…',
       group: 'Tags',
       icon: 'tag',
@@ -36,6 +38,7 @@ export function itemCommands(): Command[] {
     },
     {
       id: 'item.folderPicker',
+      suggested: 5,
       title: 'Add to folder…',
       group: 'Folders',
       icon: 'folder-input',
@@ -54,6 +57,7 @@ export function itemCommands(): Command[] {
     },
     {
       id: 'item.rename',
+      suggested: 6,
       title: 'Rename…',
       group: 'Edit',
       icon: 'pencil',

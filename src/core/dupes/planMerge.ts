@@ -1,7 +1,7 @@
 // Pure merge planning: how one keeper absorbs its duplicates. The service applies the returned
 // mutate function to a FRESH read of the keeper (someone may have edited it since the scan), so
 // every union is computed against `rec`, and the plan is safe to apply twice.
-import type { EagleItemRecord, MergeOptions } from '../../shared/types';
+import type { ItemRecord, MergeOptions } from '../../shared/types';
 
 /** A record's list field (tags, folders): its strings, whatever else the file holds. */
 export const strings = (v: unknown): string[] =>
@@ -16,17 +16,17 @@ function noteBlocks(note: string): Set<string> {
 }
 
 export function planMerge(
-  keeper: EagleItemRecord,
-  others: EagleItemRecord[],
+  keeper: ItemRecord,
+  others: ItemRecord[],
   opts: MergeOptions,
   folderAutoTags: (folderId: string) => string[],
-): { keeper: (rec: EagleItemRecord) => boolean; trashIds: string[] } {
+): { keeper: (rec: ItemRecord) => boolean; trashIds: string[] } {
   // Only records the caller named in otherIds (same library) take part: they are the only ones
   // trashed, and the only ones whose folders count (another library's folder ids mean nothing
   // here). An empty list merges nothing. The keeper never absorbs or trashes itself.
   const allowed = new Set(opts.otherIds ?? []);
   const seen = new Set<string>([keeper.id]);
-  const merged: EagleItemRecord[] = [];
+  const merged: ItemRecord[] = [];
   for (const o of others) {
     if (seen.has(o.id) || !allowed.has(o.id)) continue;
     seen.add(o.id);
@@ -37,7 +37,7 @@ export function planMerge(
   const unionFolders = opts.unionFolders !== false;
   const mergeNotes = opts.mergeNotes !== false;
 
-  const mutate = (rec: EagleItemRecord): boolean => {
+  const mutate = (rec: ItemRecord): boolean => {
     let changed = false;
 
     // Folders first: added folders bring their auto-tags and any hand-placed order.

@@ -1,5 +1,5 @@
-// Which filter popover is open and where, plus the session-only "keep filter" lock. Shared by the
-// toolbar (pipette, funnel), the filter bar (chips, + Filter) and the command palette.
+// Which filter popover is open and where. Shared by the toolbar (pipette, funnel), the filter bar
+// (chips, + Filter) and the command palette.
 import type { DateField, PopoverKind } from './chips';
 
 interface OpenPopover {
@@ -28,8 +28,6 @@ export const POPOVER_WIDTH: Record<PopoverKind, number> = {
 
 class FilterUi {
   open = $state<OpenPopover | null>(null);
-  /** "Keep filter when changing folders". Session only. */
-  lock = $state(false);
   /** Elements popovers and the + Filter menu hang from. Set by the toolbar and the filter bar. */
   toolbarAnchor = $state.raw<HTMLElement | null>(null);
   barAnchor = $state.raw<HTMLElement | null>(null);

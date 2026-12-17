@@ -2,7 +2,7 @@
 .dg-scrim {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: var(--z-dialog);
   background: var(--scrim);
   display: flex;
   align-items: flex-start;
@@ -49,7 +49,7 @@
 }
 .dg-head p {
   margin: 3px 0 0;
-  font-size: 12.5px;
+  font-size: var(--fs-body-lg);
   color: var(--mu);
   line-height: 1.45;
 }
@@ -63,7 +63,7 @@
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--mu);
   cursor: pointer;
   margin: -2px -6px 0 0;
@@ -91,7 +91,7 @@
   min-width: 0;
 }
 .dg-foot .dg-note {
-  font-size: 12px;
+  font-size: var(--fs-body);
   color: var(--fa);
   min-width: 0;
 }
@@ -108,7 +108,7 @@
   border: 1px solid var(--panel-line);
   background: transparent;
   color: var(--tx);
-  font-size: 12.5px;
+  font-size: var(--fs-body-lg);
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -153,8 +153,8 @@
 .dg-btn.sm {
   height: 24px;
   padding: 0 9px;
-  font-size: 12px;
-  border-radius: 6px;
+  font-size: var(--fs-body);
+  border-radius: var(--radius);
 }
 .dg-btn.ghost {
   border-color: transparent;
@@ -209,18 +209,18 @@
   margin-top: 4px;
 }
 .dg-label {
-  font-size: 12px;
+  font-size: var(--fs-body);
   font-weight: 500;
   color: var(--mu);
 }
 .dg-hint {
-  font-size: 12px;
+  font-size: var(--fs-body);
   color: var(--fa);
   line-height: 1.45;
   margin: 0;
 }
 .dg-err {
-  font-size: 12px;
+  font-size: var(--fs-body);
   color: var(--err);
   line-height: 1.45;
   margin: 0;
@@ -232,11 +232,11 @@
   width: 100%;
   height: 30px;
   padding: 0 9px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--fld);
   border: 1px solid var(--line);
   color: var(--tx);
-  font-size: 12.5px;
+  font-size: var(--fs-body-lg);
   min-width: 0;
 }
 .dg-textarea {
@@ -293,9 +293,9 @@
   min-width: 0;
 }
 .dg-code {
-  font: 11.5px/1.5 var(--mono);
+  font: var(--fs-small)/1.5 var(--mono);
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--fld);
   border: 1px solid var(--line);
   color: var(--mu);
@@ -308,7 +308,7 @@
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  font-size: 12.5px;
+  font-size: var(--fs-body-lg);
   cursor: pointer;
   line-height: 1.4;
   min-width: 0;
@@ -321,7 +321,7 @@
 .dg-check .dg-sub {
   display: block;
   color: var(--fa);
-  font-size: 12px;
+  font-size: var(--fs-body);
   margin-top: 1px;
 }
 .dg-check.off {
@@ -341,9 +341,9 @@
   flex: 1;
   height: 26px;
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--mu);
-  font-size: 12.5px;
+  font-size: var(--fs-body-lg);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -368,7 +368,7 @@
 }
 .dg-section > h3 {
   margin: 0 0 4px;
-  font-size: 10.5px;
+  font-size: var(--fs-label);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -380,7 +380,7 @@
   height: 18px;
   padding: 0 6px;
   border-radius: 9px;
-  font-size: 10.5px;
+  font-size: var(--fs-label);
   font-weight: 600;
   background: var(--chip);
   color: var(--mu);
@@ -419,8 +419,8 @@
   gap: 5px;
   height: 22px;
   padding: 0 7px;
-  border-radius: 6px;
-  font-size: 11.5px;
+  border-radius: var(--radius);
+  font-size: var(--fs-small);
   background: var(--chip);
   border: 1px solid var(--chip-line);
   color: var(--tx);
@@ -479,7 +479,7 @@
   padding: 36px 16px;
   color: var(--fa);
   text-align: center;
-  font-size: 12.5px;
+  font-size: var(--fs-body-lg);
 }
 .dg-empty svg {
   color: var(--fa);
@@ -491,7 +491,7 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--warn) 9%, transparent);
   border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
-  font-size: 12px;
+  font-size: var(--fs-body);
   color: var(--tx);
   line-height: 1.45;
 }

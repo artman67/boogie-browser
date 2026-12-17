@@ -2,7 +2,7 @@
 // the MCP server for agents) according to settings, and tells the core which ports we got.
 // Plain Node (no electron import). The real start functions are handed in by core.ts.
 import { join } from 'node:path';
-import type { CoreHost } from '../core/contracts';
+import type { CoreHost } from '../core/service';
 
 export interface CompatServer {
   apiPort: number | null;

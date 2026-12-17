@@ -31,6 +31,7 @@ import type {
   UndoResult,
   FolderColor,
 } from './types';
+import type { RenameOptions } from './rename';
 
 /** Library, query, mutation, import, dupes, history. Pure Node; no Electron. */
 export interface CoreApi {
@@ -93,11 +94,7 @@ export interface CoreApi {
   /** Manual order: place `ids` in folder `folderId` right before `beforeId` (null = at the end). */
   reorderItems(folderId: string, ids: string[], beforeId: string | null): Promise<MutationResult>;
   /** Batch rename with Eagle tokens: %N number, %D date, %T tags, * original name. */
-  renameItems(
-    ids: string[],
-    template: string,
-    opts?: { start?: number; find?: string; replace?: string; regex?: boolean },
-  ): Promise<MutationResult>;
+  renameItems(ids: string[], template: string, opts?: RenameOptions): Promise<MutationResult>;
   refreshThumbnails(ids: string[]): Promise<MutationResult>;
   setCustomThumbnail(id: string, imagePath: string): Promise<MutationResult>;
 
@@ -163,7 +160,7 @@ export interface CoreApi {
   ): Promise<ImportResult>;
   /** Several sources, each with its own options, as ONE job and ONE history entry (Eagle API batch
    *  adds). The job's result is an ImportResult whose `entryIds` line up with `entries`. */
-  importBatch?(entries: ImportEntry[]): Promise<{ jobId: string }>;
+  importBatch(entries: ImportEntry[]): Promise<{ jobId: string }>;
 
   // ── Duplicates ──
   findDuplicates(opts: DupeScanOptions): Promise<{ jobId: string }>; // result: DuplicateGroup[] in JobProgress.result
@@ -225,6 +222,30 @@ export interface CoreApi {
   setAgentPaused(name: string, paused: boolean): Promise<void>;
   /** setCustomThumbnail from picture bytes instead of a path (a video frame grabbed in the viewer). */
   setCustomThumbnailBytes?(id: string, bytes: Uint8Array): Promise<MutationResult>;
+
+  // ── Picture search (on once its model is downloaded; cancel a download with cancelJob) ──
+  getPictureSearch(): Promise<PictureSearchState>;
+  /** Start downloading the model (or get the download already running). Reading starts when it is done. */
+  downloadPictureSearch(): Promise<{ jobId: string }>;
+  /** Stop its jobs and delete the model and every library's stored picture data. */
+  deletePictureSearch(): Promise<void>;
+}
+
+export interface PictureSearchState {
+  installed: boolean;
+  /** Installed, but the model would not load (damaged files): searches use words only. */
+  broken: boolean;
+  /** Why the last download stopped, in a sentence for the user (null once it is installed). */
+  failure: string | null;
+  /** The download's size in bytes. */
+  sizeBytes: number;
+  /** What deleting frees: the model and the stored picture data, or what a download left. */
+  usedBytes: number;
+  /**
+   * Pictures of the window's library done (read or unreadable) of all of them. Null when picture
+   * search is off, no library is open, or it hasn't counted the library yet.
+   */
+  pictures: { read: number; total: number } | null;
 }
 
 /** Things that need Electron. Implemented in src/app. */

@@ -1,6 +1,6 @@
 // Watching the library, conflicted copies, Dropbox status, and detecting Eagle running here under
 // Wine.
-export { createWatcher } from './watcher';
-export { createEagleMonitor } from './eagleMonitor';
-export { createDropboxStatus } from './dropbox';
+export { createWatcher, type LibraryWatcher } from './watcher';
+export { createEagleMonitor, type EagleMonitor } from './eagleMonitor';
+export { createDropboxStatus, type DropboxStatus } from './dropbox';
 export { scanItemConflicts } from './conflicts';

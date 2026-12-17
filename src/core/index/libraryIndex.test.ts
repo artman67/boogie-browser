@@ -2,9 +2,9 @@ import { cpSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { EagleFolderRecord, EagleItemRecord } from '../../shared/types';
+import type { FolderRecord, ItemRecord } from '../../shared/types';
 import { openIndex, SCHEMA_VERSION } from './open';
-import type { SqliteLibraryIndex } from './libraryIndex';
+import type { LibraryIndex } from './libraryIndex';
 import {
   bruteCounts,
   copyLibrary,
@@ -16,11 +16,11 @@ import {
 } from './testHelpers';
 import { fixtureLibrary } from '../../../test/libraries';
 
-const open: SqliteLibraryIndex[] = [];
+const open: LibraryIndex[] = [];
 afterEach(() => {
   while (open.length) open.pop()!.close();
 });
-function track(ix: SqliteLibraryIndex): SqliteLibraryIndex {
+function track(ix: LibraryIndex): LibraryIndex {
   open.push(ix);
   return ix;
 }
@@ -28,9 +28,9 @@ function track(ix: SqliteLibraryIndex): SqliteLibraryIndex {
 const folder = (
   id: string,
   name: string,
-  children: EagleFolderRecord[] = [],
+  children: FolderRecord[] = [],
   tags: string[] = [],
-): EagleFolderRecord => ({
+): FolderRecord => ({
   id,
   name,
   description: '',
@@ -68,7 +68,7 @@ describe('incremental sync on a copy of sample', () => {
     // Edit item b on disk and raise its mtime.json entry: exactly b is re-read.
     const metaPath = join(lib.itemDir(b), 'metadata.json');
     const before = readFileSync(metaPath, 'utf8');
-    const rec = JSON.parse(before) as EagleItemRecord;
+    const rec = JSON.parse(before) as ItemRecord;
     const edited = {
       ...rec,
       tags: [...rec.tags, 'edited'],
@@ -87,7 +87,7 @@ describe('incremental sync on a copy of sample', () => {
     // An edit that never raised mtime.json is invisible to sync (like Eagle) ...
     const c1 = JSON.parse(
       readFileSync(join(lib.itemDir(c), 'metadata.json'), 'utf8'),
-    ) as EagleItemRecord;
+    ) as ItemRecord;
     writeFileSync(
       join(lib.itemDir(c), 'metadata.json'),
       JSON.stringify({ ...c1, annotation: 'sneaky' }),

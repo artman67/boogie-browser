@@ -224,9 +224,9 @@
     min-width: 0;
     height: 24px;
     padding: 0 6px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     color: var(--mu);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .cr.last {
     color: var(--tx);
@@ -280,17 +280,17 @@
   .n {
     flex: none;
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-variant-numeric: tabular-nums;
   }
   .emptytrash {
     flex: none;
     height: 22px;
     padding: 0 10px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     border: 1px solid var(--line);
     color: var(--err);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .emptytrash:hover:not(:disabled) {
     background: var(--bls);

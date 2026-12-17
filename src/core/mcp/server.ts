@@ -1,6 +1,6 @@
 // One MCP server instance: all the tools, bound to a CoreHost and a client name.
 import { McpServer } from '@modelcontextprotocol/server';
-import type { CoreHost } from '../contracts';
+import type { CoreHost } from '../service';
 import { toolRegistrar } from './kit';
 import { registerImportTools } from './tools/imports';
 import { registerItemTools } from './tools/items';

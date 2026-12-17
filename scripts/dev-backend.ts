@@ -15,7 +15,7 @@ import { basename, join, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin, ViteDevServer } from 'vite';
-import type { CoreHost } from '../src/core/contracts';
+import type { CoreHost } from '../src/core/service';
 import type { BoogieEventName } from '../src/shared/api';
 import { fixtureLibrary, privateLibrary } from '../test/libraries';
 
@@ -90,6 +90,8 @@ export function devBackend(): Plugin {
       const home = join(dir, 'home');
       process.env.BOOGIE_HOME = home;
       process.env.BOOGIE_WRITABLE_ROOTS = dir;
+      // Any web page can call this server's unauthenticated RPC: never let one start the real 690 MB download.
+      process.env.BOOGIE_MODEL_URL ||= 'http://127.0.0.1:9/';
 
       const load = (p: string) => server.ssrLoadModule(join(ROOT, p));
       const { createCoreHost } = await load('src/core/service/index.ts');

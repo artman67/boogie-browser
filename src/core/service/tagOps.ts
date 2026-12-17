@@ -1,29 +1,21 @@
 // Tags across the library (rename, merge, delete) and tag groups. A tag lives on items, in folder
 // auto-tags, smart-folder rules, tag groups and tags.json: each action reaches all of them as one
 // history group, the root file in one adapter write.
-import type {
-  Actor,
-  EagleFolderRecord,
-  EagleSmartFolderRecord,
-  MutationResult,
-} from '../../shared/types';
-import type { ChangeContext, EagleTagsFile } from '../contracts';
-import { upsertTagGroup as putTagGroup } from '../eagle';
+import type { Actor, FolderRecord, SmartFolderRecord, MutationResult } from '../../shared/types';
+import type { TagsFile } from '../eagle';
+import type { ChangeContext } from '../journal';
 import { editItems, ensureWritable, runGroup, sharedWarning, toResult, writeRoot } from './group';
 import { quoted } from './labels';
-import { itemIdsWithTag } from './sql';
 import { buildLibraryState } from './state';
 import { removeFromList, renameInList, writeTagsFile } from './tagsFile';
 import type { Session, Touch } from './types';
+import * as edits from '../eagle/edits';
+import * as tree from '../eagle/root';
 
 const NOTHING: MutationResult = { groupId: null, changed: 0, skipped: [] };
 
 /** A folder's auto-tags: `from` becomes `to` (no repeats). Walks the whole tree. */
-function renameInFolderTags(
-  list: EagleFolderRecord[] | undefined,
-  from: string,
-  to: string,
-): boolean {
+function renameInFolderTags(list: FolderRecord[] | undefined, from: string, to: string): boolean {
   let changed = false;
   for (const f of list ?? []) {
     if (Array.isArray(f.tags) && f.tags.includes(from)) {
@@ -35,7 +27,7 @@ function renameInFolderTags(
   return changed;
 }
 
-function removeFromFolderTags(list: EagleFolderRecord[] | undefined, tag: string): boolean {
+function removeFromFolderTags(list: FolderRecord[] | undefined, tag: string): boolean {
   let changed = false;
   for (const f of list ?? []) {
     if (Array.isArray(f.tags) && f.tags.includes(tag)) {
@@ -49,7 +41,7 @@ function removeFromFolderTags(list: EagleFolderRecord[] | undefined, tag: string
 
 /** Smart-folder "Tags" rules that list `from` now list `to` (no repeats), like Eagle's rename. */
 function renameInSmartRules(
-  list: EagleSmartFolderRecord[] | undefined,
+  list: SmartFolderRecord[] | undefined,
   from: string,
   to: string,
 ): boolean {
@@ -76,7 +68,7 @@ async function tagListsBestEffort(
   s: Session,
   ctx: ChangeContext,
   t: Touch,
-  mutate: (file: EagleTagsFile) => boolean,
+  mutate: (file: TagsFile) => boolean,
 ): Promise<boolean> {
   try {
     return await writeTagsFile(s, ctx, t, mutate);
@@ -101,11 +93,10 @@ export async function renameTag(
   to: string,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { edits, tree } = s.env.deps.helpers;
   const next = to.trim();
   if (!next) throw new Error('A tag needs a name.');
   if (from === next) return NOTHING;
-  const ids = itemIdsWithTag(s.index, from);
+  const ids = s.index.idsWithTag(from);
   const merging = s.index.tags().some((x) => x.name === next && x.count > 0);
   const label = merging
     ? `Merged tag ${quoted(from)} into ${quoted(next)}`
@@ -145,8 +136,7 @@ export async function renameTag(
 /** Delete from every item, folder auto-tags, tag groups and the starred list (Eagle's delete). */
 export async function deleteTag(s: Session, actor: Actor, name: string): Promise<MutationResult> {
   ensureWritable(s);
-  const { edits, tree } = s.env.deps.helpers;
-  const ids = itemIdsWithTag(s.index, name);
+  const ids = s.index.idsWithTag(name);
 
   let listsChanged = false;
   const { entry, t } = await runGroup(
@@ -199,8 +189,7 @@ export async function upsertTagGroup(
     `Saved tag group ${quoted(name)}`,
     'other',
     async (ctx, t) => {
-      // The adapter's own upsert: it takes null as "clear the color" (helpers.tree's type can't say it).
-      if (await writeRoot(s, ctx, t, (root) => void putTagGroup(root, record)))
+      if (await writeRoot(s, ctx, t, (root) => void tree.upsertTagGroup(root, record)))
         t.warning = sharedWarning(s);
     },
   );
@@ -213,7 +202,6 @@ export async function deleteTagGroup(
   id: string,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { tree } = s.env.deps.helpers;
   const group = s.root.tagsGroups?.find((g) => g.id === id);
   if (!group) throw new Error('That tag group does not exist.');
   const { entry, t } = await runGroup(

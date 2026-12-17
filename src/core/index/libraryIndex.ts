@@ -3,23 +3,27 @@
 // anything odd here is fixed by deleting the .sqlite file. Opening it is in open.ts, filling it
 // from the files in load.ts, its SQL in statements.ts and the sidebar numbers in counts.ts.
 import type Database from 'better-sqlite3';
-import type { Counts, EagleItemRecord, EagleRootRecord, TagInfo } from '../../shared/types';
-import type { EagleLibrary, IndexDelta, LibraryIndex, ScanProgress } from '../contracts';
+import type { Counts, ItemRecord, LibraryRecord, TagInfo } from '../../shared/types';
 import { computeCounts, hasLocked, numberFolders, tagInfos, type FolderNumbers } from './counts';
-import { flattenFolders } from './folders';
+import { LOCKED_ROWIDS, flattenFolders } from './folders';
 import {
   emptyDelta,
   IndexLoader,
   realFs,
+  type IndexDelta,
   type IndexFs,
+  type LibraryReader,
   type Outcome,
+  type ScanProgress,
   type SyncDelta,
   type VerifyOptions,
 } from './load';
+import { chunks } from '../pool';
 import { projectRecord, type FolderText, type ProjectedRecord } from './project';
+import { placeholders } from './query/sql';
 import { prepare, registerFunctions, type Statements } from './statements';
 
-export type { IndexFs, SyncDelta, VerifyOptions } from './load';
+export type { IndexDelta, ScanProgress } from './load';
 
 export interface IndexOpenOptions {
   /** Where the .sqlite files live. Default `<appPaths().cache>/index`. */
@@ -45,7 +49,8 @@ type FileFacts = { ext: string; width: number | null; height: number | null; siz
 /** Item rowids kept for changedRowidsSince (the query engine's incremental smart folder counts). */
 const CHANGE_LOG_MAX = 10_000;
 
-export class SqliteLibraryIndex implements LibraryIndex {
+export class LibraryIndex {
+  /** Schema: schema.sql. Only code in src/core/index may use it; everything else asks a method. */
   readonly db: Database.Database;
   readonly libraryId: string;
   private readonly st: Statements;
@@ -92,23 +97,23 @@ export class SqliteLibraryIndex implements LibraryIndex {
 
   // ───────────────────────── Root ─────────────────────────
 
-  setRoot(root: EagleRootRecord): void {
+  setRoot(root: LibraryRecord): void {
     this.assertOpen();
     this.applyRoot(root, JSON.stringify(root));
   }
 
-  getRoot(): EagleRootRecord | null {
+  getRoot(): LibraryRecord | null {
     const text = this.getMeta('root_text');
     if (!text) return null;
     try {
-      return JSON.parse(text) as EagleRootRecord;
+      return JSON.parse(text) as LibraryRecord;
     } catch {
       return null;
     }
   }
 
   /** Returns false when this exact root text is already indexed. */
-  private applyRoot(root: EagleRootRecord, text: string): boolean {
+  private applyRoot(root: LibraryRecord, text: string): boolean {
     const prev = this.getMeta('root_text');
     if (prev === text) return false;
     if (prev !== null && sameRecord(prev, text)) {
@@ -165,7 +170,7 @@ export class SqliteLibraryIndex implements LibraryIndex {
   // ───────────────────────── Loading from the library (load.ts) ─────────────────────────
 
   sync(
-    lib: EagleLibrary,
+    lib: LibraryReader,
     onProgress?: (p: ScanProgress) => void,
     signal?: AbortSignal,
   ): Promise<SyncDelta> {
@@ -174,7 +179,7 @@ export class SqliteLibraryIndex implements LibraryIndex {
   }
 
   refresh(
-    lib: EagleLibrary,
+    lib: LibraryReader,
     hint: { ids?: string[]; root?: boolean; listDir?: boolean },
   ): Promise<SyncDelta> {
     this.assertOpen();
@@ -185,7 +190,7 @@ export class SqliteLibraryIndex implements LibraryIndex {
    * Slow background pass: stat every metadata.json and re-read the ones whose mtime differs from what we
    * indexed. Catches edits that never raised mtime.json. Throttled, and stops quietly when aborted or closed.
    */
-  verify(lib: EagleLibrary, opts: VerifyOptions = {}): Promise<SyncDelta> {
+  verify(lib: LibraryReader, opts: VerifyOptions = {}): Promise<SyncDelta> {
     this.assertOpen();
     return this.loader.verify(lib, opts);
   }
@@ -197,7 +202,7 @@ export class SqliteLibraryIndex implements LibraryIndex {
 
   // ───────────────────────── Writing item rows ─────────────────────────
 
-  upsertRecords(records: EagleItemRecord[]): void {
+  upsertRecords(records: ItemRecord[]): void {
     this.assertOpen();
     this.tx(() => {
       // meta_file_mtime 0: we didn't read the file, so the verify pass looks at it once and fixes the number.
@@ -233,7 +238,7 @@ export class SqliteLibraryIndex implements LibraryIndex {
   }
 
   /** Insert or update one item. Must run inside a transaction. */
-  private applyOne(rec: EagleItemRecord, text: string, metaMtime: number): Outcome {
+  private applyOne(rec: ItemRecord, text: string, metaMtime: number): Outcome {
     const row = this.st.byId.get(rec.id) as
       { rowid: number; record_json: string; meta_file_mtime: number } | undefined;
     if (row && (row.record_json === text || sameRecord(row.record_json, text))) {
@@ -304,11 +309,11 @@ export class SqliteLibraryIndex implements LibraryIndex {
 
   // ───────────────────────── Reading ─────────────────────────
 
-  getRecord(id: string): EagleItemRecord | null {
+  getRecord(id: string): ItemRecord | null {
     const text = this.st.record.get(id) as string | undefined;
     if (text === undefined) return null;
     try {
-      return JSON.parse(text) as EagleItemRecord;
+      return JSON.parse(text) as ItemRecord;
     } catch {
       return null;
     }
@@ -350,6 +355,113 @@ export class SqliteLibraryIndex implements LibraryIndex {
     return tagInfos(this.st, this.getRoot());
   }
 
+  // ─────────────── Id lists for the other modules (trashed items included unless "live") ───────────────
+
+  /** Which of these ids are in the index at all. */
+  existingIds(ids: readonly string[]): Set<string> {
+    return this.idsWhere('id IN', ids);
+  }
+
+  /** The trashed ids among `among`, or every trashed id when it is left out. */
+  trashedIds(among?: readonly string[]): Set<string> {
+    if (!among) return new Set(this.pluck('SELECT id FROM items WHERE is_deleted = 1'));
+    return this.idsWhere('is_deleted = 1 AND id IN', among);
+  }
+
+  allIds(): string[] {
+    return this.pluck('SELECT id FROM items');
+  }
+
+  /** Items that sit in any of these folders. */
+  idsInFolders(folderIds: readonly string[]): string[] {
+    const found = new Set<string>();
+    for (const part of chunked(folderIds))
+      for (const id of this.pluck(
+        `SELECT DISTINCT i.id FROM item_folders f JOIN items i ON i.rowid = f.item_rowid WHERE f.folder_id IN (${placeholders(part.length)})`,
+        part,
+      ))
+        found.add(id);
+    return [...found];
+  }
+
+  /** Items carrying this exact tag. */
+  idsWithTag(tag: string): string[] {
+    return this.pluck(
+      'SELECT i.id FROM item_tags t JOIN items i ON i.rowid = t.item_rowid WHERE t.tag = ?',
+      [tag],
+    );
+  }
+
+  /** Each item's first folder (lowest folder id), for those of `ids` in any folder. */
+  firstFolderOf(ids: readonly string[]): Map<string, string> {
+    const rows = this.db
+      .prepare(
+        `SELECT i.id, MIN(f.folder_id) FROM items i JOIN item_folders f ON f.item_rowid = i.rowid
+         WHERE i.id IN (SELECT value FROM json_each(?)) GROUP BY i.id`,
+      )
+      .raw()
+      .all(JSON.stringify(ids)) as [string, string][];
+    return new Map(rows);
+  }
+
+  /** Live items of exactly this size whose ext is one of `exts` (import's duplicate check). */
+  liveIdsWithSize(size: number, exts: readonly string[]): string[] {
+    return this.pluck(
+      `SELECT id FROM items WHERE size = ? AND ext IN (${placeholders(exts.length)}) AND is_deleted = 0`,
+      [size, ...exts],
+    );
+  }
+
+  /**
+   * Live items and their sizes (the duplicate scan), limited to `ids` when given, and with
+   * `previewableExts` to items with a preview whose ext is in that list. Items in password-locked
+   * folders are left out, as the grid hides them.
+   */
+  liveSizes(
+    opts: { ids?: readonly string[]; previewableExts?: readonly string[] } = {},
+  ): { id: string; size: number }[] {
+    const params: unknown[] = [];
+    let sql = 'SELECT i.id AS id, i.size AS size FROM items i WHERE i.is_deleted = 0';
+    if (opts.previewableExts) {
+      sql += ` AND i.no_preview = 0 AND i.ext IN (${placeholders(opts.previewableExts.length)})`;
+      params.push(...opts.previewableExts);
+    }
+    if (opts.ids) {
+      sql += ' AND i.id IN (SELECT value FROM json_each(?))';
+      params.push(JSON.stringify(opts.ids));
+    }
+    if (this.db.prepare('SELECT 1 FROM folders WHERE locked = 1 LIMIT 1').get())
+      sql += ` AND i.rowid NOT IN (${LOCKED_ROWIDS})`;
+    return this.db.prepare(sql).all(...params) as { id: string; size: number }[];
+  }
+
+  /** Live items as [id, size, mtime], newest import first (picture search's to-do list). */
+  liveFileStamps(): [id: string, size: number, mtime: number][] {
+    return this.db
+      .prepare('SELECT id, size, mtime FROM items WHERE is_deleted = 0 ORDER BY imported_at DESC')
+      .raw()
+      .all() as [string, number, number][];
+  }
+
+  private pluck(sql: string, params: readonly unknown[] = []): string[] {
+    return this.db
+      .prepare(sql)
+      .pluck()
+      .all(...params) as string[];
+  }
+
+  /** Ids matching `<cond> (...ids)`, asked in chunks. */
+  private idsWhere(cond: string, ids: readonly string[]): Set<string> {
+    const found = new Set<string>();
+    for (const part of chunked(ids))
+      for (const id of this.pluck(
+        `SELECT id FROM items WHERE ${cond} (${placeholders(part.length)})`,
+        part,
+      ))
+        found.add(id);
+    return found;
+  }
+
   // ───────────────────────── Hashes ─────────────────────────
 
   getHashes(ids?: string[]): HashRow[] {
@@ -388,6 +500,9 @@ export class SqliteLibraryIndex implements LibraryIndex {
     if (this.closed) throw new Error('The index is closed');
   }
 }
+
+/** Id lists go to SQLite in parts, well under its variable limit. */
+const chunked = <T>(list: readonly T[]): T[][] => chunks(list, 500);
 
 /** An item's stored palette rows ([l, a, bb, ratio] by idx) hold what `p` would write. */
 function samePalette(rows: number[][], p: ProjectedRecord): boolean {

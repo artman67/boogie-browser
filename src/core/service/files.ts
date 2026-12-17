@@ -1,8 +1,12 @@
 // Serving files to the boogie:// protocol: which file, and what type it is.
 import { open, stat } from 'node:fs/promises';
-import type { EagleItemRecord } from '../../shared/types';
-import type { EagleLibrary, LibraryIndex, MediaService, UrlBuilder } from '../contracts';
-import { HUGE_IMAGE, canRenderLocally, kindOfExt } from '../media/formats';
+import type { ItemRecord } from '../../shared/types';
+import type { Library } from '../eagle';
+import type { LibraryIndex } from '../index';
+import type { UrlBuilder } from '../index/query';
+import type { MediaService } from '../media';
+import { kindOfExt } from '../../shared/fileTypes';
+import { HUGE_IMAGE, canRenderLocally } from '../media/formats';
 import { isItemId } from '../eagle/ids';
 
 /** Long edge of Boogie's own thumbnails for types Eagle leaves icon-only (tiles are at most ~400 px). */
@@ -28,7 +32,7 @@ export function isHugeImage(rec: { ext?: unknown; width?: unknown; height?: unkn
 export function hugeImageLookup(index: LibraryIndex): (id: string) => boolean {
   return (id) => {
     try {
-      const facts = index.fileFacts?.(id);
+      const facts = index.fileFacts(id);
       return !!facts && isHugeImage(facts);
     } catch {
       return false; // the index was closed
@@ -129,7 +133,7 @@ async function mimeOf(path: string, ext: string): Promise<string> {
 /** What resolveFile needs from an open library (the current one, or a duplicate-scan source). */
 export interface FileSource {
   ref: { id: string };
-  lib: EagleLibrary;
+  lib: Library;
   index: LibraryIndex;
   urls: UrlBuilder;
 }
@@ -155,7 +159,7 @@ export async function resolveItemFile(
   itemId: string,
 ): Promise<{ path: string; mime: string } | null> {
   if (!isItemId(itemId)) return null;
-  const rec: EagleItemRecord | null =
+  const rec: ItemRecord | null =
     src.index.getRecord(itemId) ?? (await src.lib.readItem(itemId))?.value ?? null;
   if (!rec) return null;
 

@@ -4,16 +4,12 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import type { EagleRootRecord, ImportOptions, ImportResult } from '../../shared/types';
-import type {
-  ChangeContext,
-  ImportDeps,
-  Importer,
-  ImporterFactory,
-  ProbeResult,
-  ScanProgress,
-} from '../contracts';
-import { autoTagsFor, findFolder, normalizeTags } from '../eagle';
+import type { LibraryRecord, ImportOptions, ImportResult } from '../../shared/types';
+import { autoTagsFor, findFolder, normalizeTags, type Library } from '../eagle';
+import type { LibraryIndex, ScanProgress } from '../index';
+import type { ChangeContext } from '../journal';
+import type { MediaService, ProbeResult } from '../media';
+import { mapLimit } from '../pool';
 import { dropFileExt, downloadUrl, filenameFromUrl, saveDataUrl, WebPageLink } from './download';
 import { ensureFolders, FOLDER_GONE } from './folders';
 import { Pipeline, type Job, type Outcome } from './ingest';
@@ -32,7 +28,15 @@ interface Target {
   autoTags: string[];
 }
 
-class ImporterImpl implements Importer {
+export interface ImportDeps {
+  lib: Library;
+  index: LibraryIndex;
+  media: MediaService;
+  tmpDir: string; // for downloads/clipboard; our own dir, never inside a library
+  nameMaxChars: number;
+}
+
+export class Importer {
   private lastStamp = 0;
   private readonly pipeline: Pipeline;
 
@@ -73,40 +77,37 @@ class ImporterImpl implements Importer {
     // An explicit name only makes sense for a single file.
     const named = total === 1 ? opts.name?.trim() : undefined;
     const first = this.stamps(opts, total);
+    // Kept by index outside the pool: a cancel makes mapLimit throw, and what finished still counts.
     const outcomes: (Outcome | undefined)[] = new Array(total);
-    let next = 0;
     let done = 0;
 
-    const worker = async () => {
-      while (!signal?.aborted) {
-        const i = next++;
-        if (i >= total) return;
-        const { src, dir } = plan.files[i];
-        const here: Target = dir ? { folders: [dir.folderId!], autoTags: dir.autoTags! } : base;
-        outcomes[i] = await this.pipeline.ingest(
-          {
-            src,
-            moveSource: false, // never move a file the user gave us
-            name: named || nameWithoutExt(src),
-            stripNameExt: !!named,
-            ...this.filing(opts, here, extra),
-            modificationTime: first + i,
-            ...details(opts),
-            thumb: 'auto',
-            signal,
-          },
-          opts,
-          ctx,
-        );
-        done++;
-        try {
-          onProgress?.({ done, total });
-        } catch {
-          /* a broken progress listener must not stop the import */
-        }
+    const one = async ({ src, dir }: Plan['files'][number], i: number) => {
+      const here: Target = dir ? { folders: [dir.folderId!], autoTags: dir.autoTags! } : base;
+      outcomes[i] = await this.pipeline.ingest(
+        {
+          src,
+          moveSource: false, // never move a file the user gave us
+          name: named || nameWithoutExt(src),
+          stripNameExt: !!named,
+          ...this.filing(opts, here, extra),
+          modificationTime: first + i,
+          ...details(opts),
+          thumb: 'auto',
+          signal,
+        },
+        opts,
+        ctx,
+      );
+      done++;
+      try {
+        onProgress?.({ done, total });
+      } catch {
+        /* a broken progress listener must not stop the import */
       }
     };
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, worker));
+    await mapLimit(plan.files, CONCURRENCY, one, signal).catch((e: unknown) => {
+      if (e !== signal?.reason) throw e; // cancelled: the files not done are reported as skipped
+    });
 
     const skipped: string[] = [];
     plan.files.forEach((f, i) => {
@@ -306,7 +307,7 @@ class ImporterImpl implements Importer {
   }
 
   /** Current root: the index's copy, or straight from disk if the index has none yet. */
-  private async currentRoot(fresh = false): Promise<EagleRootRecord> {
+  private async currentRoot(fresh = false): Promise<LibraryRecord> {
     const cached = fresh ? null : this.deps.index.getRoot();
     return cached ?? (await this.deps.lib.readRoot()).value;
   }
@@ -342,7 +343,7 @@ class ImporterImpl implements Importer {
     // The index needs the new tree before items that point at these folders are added to it.
     if (written) {
       try {
-        this.deps.index.setRoot(JSON.parse(written.after) as EagleRootRecord);
+        this.deps.index.setRoot(JSON.parse(written.after) as LibraryRecord);
       } catch {
         /* the index is disposable; the next refresh reads the root again */
       }
@@ -442,7 +443,3 @@ function hostOf(url: string): string {
     return '';
   }
 }
-
-export const importers: ImporterFactory = {
-  create: (deps: ImportDeps): Importer => new ImporterImpl(deps),
-};

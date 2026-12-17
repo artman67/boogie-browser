@@ -11,6 +11,7 @@
   import X from '@lucide/svelte/icons/x';
   import type { Item } from '../../../shared/types';
   import { fileSize } from '../../lib/format';
+  import { withShortcut } from '../../lib/keyLabel';
   import { items } from '../../lib/stores/items.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
   import IconBtn from './IconBtn.svelte';
@@ -108,8 +109,10 @@
 
 <div class="cmp" role="dialog" aria-label="Compare">
   <header class="bar">
-    <IconBtn label="Close compare" title="Close (Esc)" onclick={() => (ui.viewer = null)}
-      ><X size={17} /></IconBtn
+    <IconBtn
+      label="Close compare"
+      title={withShortcut('Close', 'viewer.close')}
+      onclick={() => (ui.viewer = null)}><X size={17} /></IconBtn
     >
     <span class="ttl">Compare {panes.length || (ui.viewer?.ids.length ?? 0)} items</span>
     <span class="sp"></span>
@@ -157,21 +160,21 @@
     >
     <IconBtn
       label="Flip horizontally"
-      title="Flip horizontally (Shift+H)"
+      title={withShortcut('Flip horizontally', 'viewer.flip')}
       toggle
       on={viewer.flip}
       onclick={() => (viewer.flip = !viewer.flip)}><FlipHorizontal size={16} /></IconBtn
     >
     <IconBtn
       label="Grayscale"
-      title="Grayscale (Ctrl+Alt+G)"
+      title={withShortcut('Grayscale', 'viewer.gray')}
       toggle
       on={viewer.gray}
       onclick={() => (viewer.gray = !viewer.gray)}><Contrast size={16} /></IconBtn
     >
     <IconBtn
       label="Rotate 90 degrees"
-      title="Rotate the view (Shift+R)"
+      title={withShortcut('Rotate the view', 'viewer.rotate')}
       on={viewer.rotate !== 0}
       onclick={() => viewer.turn()}><RotateCw size={16} /></IconBtn
     >
@@ -242,7 +245,7 @@
   .cmp {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: var(--z-viewer);
     display: flex;
     flex-direction: column;
     background: var(--bg);
@@ -289,7 +292,7 @@
     padding: 0 10px;
     border-radius: 5px;
     color: var(--mu);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .seg button.on {
     background: var(--chip);
@@ -307,7 +310,7 @@
     padding: 0 10px;
     border-radius: var(--radius);
     color: var(--mu);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .txt:hover {
     background: var(--hov);
@@ -321,7 +324,7 @@
     padding: 0 6px;
     border-radius: var(--radius);
     color: var(--mu);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     white-space: nowrap;
   }
   .sync:hover {
@@ -397,7 +400,7 @@
     padding: 0 12px;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     white-space: nowrap;
     overflow: hidden;
   }
@@ -412,7 +415,7 @@
     margin-left: auto;
     align-self: center;
     color: var(--fa);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     font-variant-numeric: tabular-nums;
   }
   .stage {
@@ -455,7 +458,7 @@
     position: relative;
     width: 12px;
     height: 36px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--tx);
     box-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
   }
@@ -471,10 +474,10 @@
     align-items: baseline;
     gap: 6px;
     padding: 4px 9px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: rgba(20, 21, 24, 0.78);
     color: var(--tx);
-    font-size: 12px;
+    font-size: var(--fs-body);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

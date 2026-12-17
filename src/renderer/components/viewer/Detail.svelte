@@ -25,15 +25,9 @@
   import { items } from '../../lib/stores/items.svelte';
   import { tabs } from '../../lib/stores/tabs.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
-  import { openDefault } from '../../lib/files';
-  import {
-    draggedToTabs,
-    dragToTabs,
-    openReferenceHere,
-    popOut,
-    putBack,
-    showInMainWindow,
-  } from './actions';
+  import { openDefault, openReference } from '../../lib/files';
+  import { shortcut, withShortcut } from '../../lib/keyLabel';
+  import { draggedToTabs, dragToTabs, popOut, putBack, showInMainWindow } from './actions';
   import { openItemMenu } from './menu';
   import IconBtn from './IconBtn.svelte';
   import TabPane from './TabPane.svelte';
@@ -66,7 +60,7 @@
     openMenuBelow(e.currentTarget as HTMLElement, [
       {
         label: 'Fit',
-        keys: 'Ctrl+9',
+        command: 'viewer.fit',
         checked: viewer.zoom.atFit,
         run: () => viewer.eachStage((st) => st.fit()),
       },
@@ -75,7 +69,7 @@
       { label: '50%', checked: same(0.5), run: () => at(0.5) },
       {
         label: '100%',
-        keys: 'Ctrl+0',
+        command: 'viewer.actual',
         checked: same(1),
         run: () => viewer.eachStage((st) => st.actual()),
       },
@@ -108,7 +102,7 @@
     {:else}
       <IconBtn
         label="Back to the library"
-        title="Close this tab and go back (Esc)"
+        title={withShortcut('Close this tab and go back', 'viewer.close')}
         onclick={() => (ui.viewer = null)}><ArrowLeft size={17} /></IconBtn
       >
     {/if}
@@ -128,13 +122,15 @@
     <button
       type="button"
       class="zoom"
-      title="Zoom (Ctrl+= and Ctrl+-, wheel). Fit: Ctrl+9, 100%: Ctrl+0"
+      title="Zoom ({shortcut('viewer.zoomIn')} and {shortcut(
+        'viewer.zoomOut',
+      )}, wheel). Fit: {shortcut('viewer.fit')}, 100%: {shortcut('viewer.actual')}"
       disabled={stageless}
       onclick={zoomMenu}>{stageless ? '' : zoomLabel}</button
     >
     <IconBtn
       label="Flip horizontally"
-      title="Flip horizontally (Shift+H)"
+      title={withShortcut('Flip horizontally', 'viewer.flip')}
       toggle
       disabled={stageless}
       on={viewer.flip}
@@ -142,7 +138,7 @@
     >
     <IconBtn
       label="Grayscale"
-      title="Grayscale (Ctrl+Alt+G)"
+      title={withShortcut('Grayscale', 'viewer.gray')}
       toggle
       disabled={stageless}
       on={viewer.gray}
@@ -150,7 +146,7 @@
     >
     <IconBtn
       label="Rotate 90 degrees"
-      title="Rotate the view (Shift+R)"
+      title={withShortcut('Rotate the view', 'viewer.rotate')}
       disabled={stageless}
       on={viewer.rotate !== 0}
       onclick={() => viewer.turn()}><RotateCw size={16} /></IconBtn
@@ -176,13 +172,14 @@
     {/if}
     <IconBtn
       label="Open in reference window"
-      title="Open in reference window (Ctrl+O)"
+      title={withShortcut('Open in reference window', 'viewer.reference')}
       disabled={!id}
-      onclick={() => id && void openReferenceHere(id)}><SquareArrowOutUpRight size={16} /></IconBtn
+      onclick={() => id && void openReference(id, ui.viewer?.ids)}
+      ><SquareArrowOutUpRight size={16} /></IconBtn
     >
     <IconBtn
       label="Open with default app"
-      title="Open with default app (Shift+Enter)"
+      title={withShortcut('Open with default app', 'viewer.openDefault')}
       disabled={!id}
       onclick={() => id && void openDefault(id)}><ExternalLink size={16} /></IconBtn
     >
@@ -196,7 +193,7 @@
       <span class="rule"></span>
       <IconBtn
         label="Close window"
-        title="Close this window (Esc)"
+        title={withShortcut('Close this window', 'viewer.close')}
         onclick={() => void api.windowControl('close')}><X size={17} /></IconBtn
       >
     {:else}
@@ -222,7 +219,7 @@
         type="button"
         class="nav prev"
         aria-label="Previous item"
-        title="Previous (Left or A)"
+        title={withShortcut('Previous', 'viewer.prev')}
         onclick={() => step(-1)}><ChevronLeft size={22} /></button
       >
     {/if}
@@ -231,7 +228,7 @@
         type="button"
         class="nav next"
         aria-label="Next item"
-        title="Next (Right or D)"
+        title={withShortcut('Next', 'viewer.next')}
         onclick={() => step(1)}><ChevronRight size={22} /></button
       >
     {/if}
@@ -241,7 +238,7 @@
 <style>
   .detail {
     position: fixed;
-    z-index: 60;
+    z-index: var(--z-viewer);
     top: var(--tabs-h, 0px);
     left: 0;
     bottom: var(--strip-h);
@@ -302,7 +299,7 @@
   .idx {
     flex: none;
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     font-variant-numeric: tabular-nums;
   }
   .sp {
@@ -322,7 +319,7 @@
   .zoom {
     padding: 0 10px;
     margin-right: 4px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }

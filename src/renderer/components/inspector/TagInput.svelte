@@ -7,6 +7,7 @@
   import Tag from '@lucide/svelte/icons/tag';
   import { api } from '../../lib/api';
   import { focus } from '../../lib/commands.svelte';
+  import { keyLabel } from '../../lib/keyLabel';
   import { canonicalTag, splitTags, tagExists } from '../../lib/tags';
   import { library } from '../../lib/stores/library.svelte';
   import Chip from './Chip.svelte';
@@ -199,7 +200,12 @@
 {#if frequent.length}
   <div class="sugg">
     {#each frequent as name, i (name)}
-      <Chip label={name} ghost title="Add {name} (Alt+{i + 1})" onclick={() => add([name])}>
+      <Chip
+        label={name}
+        ghost
+        title="Add {name} ({keyLabel(`Alt+${i + 1}`)})"
+        onclick={() => add([name])}
+      >
         {#snippet lead()}<i class="num">{i + 1}</i>{/snippet}
       </Chip>
     {/each}
@@ -217,11 +223,11 @@
     gap: 8px;
     height: 30px;
     padding: 0 6px 0 9px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--fld);
     border: 1px solid var(--line);
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .tagin.on {
     border-color: var(--bl);
@@ -265,7 +271,7 @@
     height: 28px;
     padding: 0 8px;
     border-radius: 5px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     text-align: left;
     cursor: pointer;
   }

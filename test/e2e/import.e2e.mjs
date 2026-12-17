@@ -210,7 +210,8 @@ describe('import', () => {
     await until(() => lagging().length === 0, 'mtime.json to list every new item').catch(() => {
       assert.deepEqual(lagging(), []);
     });
-    assert.equal(JSON.parse(readFileSync(join(lib, 'mtime.json'), 'utf8')).all, live().length);
+    // The sample's mtime.json starts as {}, so `all` is one per item added.
+    assert.equal(JSON.parse(readFileSync(join(lib, 'mtime.json'), 'utf8')).all, ours.length);
     for (const m of live().slice(0, 3)) assert.equal(itemMeta(lib, m.id).id, m.id);
   });
 });

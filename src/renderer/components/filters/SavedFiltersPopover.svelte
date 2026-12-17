@@ -8,6 +8,7 @@
   import { library } from '../../lib/stores/library.svelte';
   import { view } from '../../lib/stores/view.svelte';
   import type { SavedFilterInfo } from '../../../shared/types';
+  import { withShortcut } from '../../lib/keyLabel';
   import { MENU } from './filterMenu';
   import { filterUi } from './filterUi.svelte';
   import Popover from './Popover.svelte';
@@ -137,7 +138,7 @@
         class="kind"
         data-autofocus={!list.length && i === 0 ? true : undefined}
         onkeydown={(e) => onkey(e)}
-        title={m.keys ? `${m.label} (${m.keys})` : m.label}
+        title={m.command ? withShortcut(m.label, m.command) : m.label}
         onclick={() => filterUi.openPopover(m.kind, filterUi.menuAnchor(), m.field)}
         >{m.label}</button
       >
@@ -179,8 +180,8 @@
     width: 100%;
     height: 28px;
     padding: 0 8px 0 2px;
-    border-radius: 6px;
-    font-size: 12.5px;
+    border-radius: var(--radius);
+    font-size: var(--fs-body-lg);
     text-align: left;
     color: var(--tx);
   }
@@ -207,7 +208,7 @@
   }
   .hint {
     margin: 0 0 8px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--fa);
   }
   .save {
@@ -218,7 +219,7 @@
     padding: 0 10px;
     border-radius: 7px;
     border: 1px dashed var(--chip-line);
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
   }
   .save:hover:not(:disabled) {
@@ -236,10 +237,10 @@
   .kind {
     height: 24px;
     padding: 0 9px;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     background: var(--hov);
     border: 1px solid var(--chip-line);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--tx);
   }
   .kind:hover {

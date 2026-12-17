@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EagleItemRecord, EagleRootRecord } from '../../shared/types';
+import type { ItemRecord, LibraryRecord } from '../../shared/types';
 import {
   addFolders,
   addTags,
@@ -34,7 +34,7 @@ import {
   upsertTagGroup,
 } from './root';
 
-function tree(): EagleRootRecord {
+function tree(): LibraryRecord {
   const f = (id: string, name: string, tags: string[], children: any[] = []) => ({
     id,
     name,
@@ -60,7 +60,7 @@ function tree(): EagleRootRecord {
     quickAccess: [{ type: 'folder', id: 'A1', extra: 'junk' } as any, { type: 'folder', id: 'B' }],
     tagsGroups: [],
     modificationTime: 5,
-  } as EagleRootRecord;
+  } as LibraryRecord;
 }
 
 describe('folder tree helpers', () => {
@@ -81,7 +81,7 @@ describe('folder tree helpers', () => {
     expect(autoTagsFor(r, 'missing')).toEqual([]);
   });
 
-  it("new folder records use Eagle's key order; sub-folders nest; ids are unique", () => {
+  it('new folder records have the full shape; sub-folders nest; ids are unique', () => {
     const r = tree();
     const id = addFolder(r, { name: 'New/Sub', parentId: 'B' });
     const rec = findFolder(r, id)!;
@@ -102,7 +102,7 @@ describe('folder tree helpers', () => {
     expect(new Set([id, addFolder(r, { name: 'a' }), addFolder(r, { name: 'b' })]).size).toBe(3);
   });
 
-  it('updateFolder slots new keys where Eagle writes them and writes orderBy with sortIncrease', () => {
+  it('updateFolder sets and clears keys and writes orderBy with sortIncrease', () => {
     const r = tree();
     expect(
       updateFolder(r, 'A2', {
@@ -115,21 +115,6 @@ describe('folder tree helpers', () => {
       }),
     ).toBe(true);
     const rec = findFolder(r, 'A2')!;
-    expect(Object.keys(rec)).toEqual([
-      'id',
-      'name',
-      'description',
-      'children',
-      'modificationTime',
-      'tags',
-      'icon',
-      'iconColor',
-      'password',
-      'passwordTips',
-      'coverId',
-      'orderBy',
-      'sortIncrease',
-    ]);
     expect(rec).toMatchObject({
       description: 'hi',
       tags: ['x', 'y'],
@@ -270,7 +255,7 @@ describe('smart folders, quick access, tag groups', () => {
 });
 
 describe('item edit helpers', () => {
-  const rec = (over: Partial<EagleItemRecord> = {}): EagleItemRecord =>
+  const rec = (over: Partial<ItemRecord> = {}): ItemRecord =>
     ({
       id: 'X',
       name: 'n',
@@ -285,7 +270,7 @@ describe('item edit helpers', () => {
       annotation: '',
       modificationTime: 1,
       ...over,
-    }) as EagleItemRecord;
+    }) as ItemRecord;
 
   it('tags: trim, cap at 1024, de-dup, append at the end, keep the existing order', () => {
     const r = rec();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EagleRootRecord } from '../../shared/types';
+import type { LibraryRecord } from '../../shared/types';
 import {
   mergeItem,
   mergeRoot,
@@ -210,7 +210,7 @@ const folder = (id: string, name: string, extra: Rec = {}, children: unknown[] =
   passwordTips: '',
   ...extra,
 });
-const root = (folders: unknown[], extra: Rec = {}): EagleRootRecord =>
+const root = (folders: unknown[], extra: Rec = {}): LibraryRecord =>
   ({
     folders,
     smartFolders: [],
@@ -219,8 +219,8 @@ const root = (folders: unknown[], extra: Rec = {}): EagleRootRecord =>
     modificationTime: 1,
     applicationVersion: '4.0.0',
     ...extra,
-  }) as unknown as EagleRootRecord;
-const names = (r: EagleRootRecord) => r.folders.map((f) => `${f.id}=${f.name}`);
+  }) as unknown as LibraryRecord;
+const names = (r: LibraryRecord) => r.folders.map((f) => `${f.id}=${f.name}`);
 
 describe('the root metadata.json', () => {
   const r0 = root([folder('F1', 'Hands')]);
@@ -258,7 +258,7 @@ describe('the root metadata.json', () => {
   it('a folder we deleted stays deleted, unless the copy made a new subfolder in it since', () => {
     const base = root([folder('F1', 'Hands'), folder('F2', 'Feet')]);
     const live = root([folder('F1', 'Hands')]);
-    const verdicts = (copy: EagleRootRecord) =>
+    const verdicts = (copy: LibraryRecord) =>
       mergeRoot(live, copy, [base], { auto: true }).map((d) => `${d.id}:${d.verdict}`);
     expect(verdicts(base)).toEqual(['F2:live']);
     const withNew = root([folder('F1', 'Hands'), folder('F2', 'Feet', {}, [folder('F9', 'Toes')])]);
@@ -279,7 +279,7 @@ describe('the root metadata.json', () => {
     const before = root([]);
     const live = root([folder('F1', 'Hands')]);
     const copy = root([folder('F1', 'Hand studies')]);
-    const verdicts = (bases: EagleRootRecord[]) =>
+    const verdicts = (bases: LibraryRecord[]) =>
       mergeRoot(live, copy, bases, { auto: true }).map((d) => `${d.id}:${d.verdict}`);
     expect(verdicts([live, before])).toEqual(['F1:copy']);
     expect(verdicts([before])).toEqual(['F1:ask']); // no base that knows the folder: nothing is certain

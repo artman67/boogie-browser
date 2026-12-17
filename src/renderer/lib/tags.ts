@@ -5,6 +5,7 @@
 import { api } from './api';
 import { canEdit, editItems, mutate } from './edit';
 import { plural } from './format';
+import { withShortcut } from './keyLabel';
 import { items } from './stores/items.svelte';
 import { library } from './stores/library.svelte';
 import { ui } from './stores/ui.svelte';
@@ -35,12 +36,15 @@ export function tagExists(name: string): boolean {
   );
 }
 
-/** "a, b ,,c" -> ["a", "b", "c"]: trimmed, no empties, no repeats, each in the library's spelling. */
+/**
+ * "a, b ,,c" or one per line -> ["a", "b", "c"]: trimmed, no empties, no repeats, each in the
+ * library's spelling.
+ */
 export function splitTags(text: string): string[] {
   return [
     ...new Set(
       text
-        .split(',')
+        .split(/[,\r\n]+/)
         .map((s) => canonicalTag(s))
         .filter(Boolean),
     ),
@@ -57,13 +61,13 @@ export function renameTarget(from: string, typed: string): string {
   return canon.toLowerCase() === from.toLowerCase() ? to : canon;
 }
 
-/** A tag group's color: one of Eagle's color names, or any CSS color (the file holds free text). */
 /** After a tag rename, merge (`to` = the other tag) or delete (null): Triage's keys follow it. */
 export function followTagInTriageKeys(from: string, to: string | null): void {
   const lib = library.state?.ref.id;
   if (lib) renameTagInKeys(lib, from, to);
 }
 
+/** A tag group's color: one of Eagle's color names, or any CSS color (the file holds free text). */
 export function groupColor(c: string | null | undefined): string | undefined {
   if (!c) return undefined;
   if (c in FOLDER_COLORS) return FOLDER_COLORS[c as FolderColor];
@@ -87,7 +91,8 @@ export async function copyTags(ids: string[]): Promise<number> {
 
 /** Add the copied tags to these items (one change, undoable). */
 export async function pasteTags(ids: string[]): Promise<void> {
-  if (!copiedTags.length) return void ui.toast('Copy some tags first (Ctrl+Shift+C)');
+  if (!copiedTags.length)
+    return void ui.toast(withShortcut('Copy some tags first', 'grid.copyTags'));
   const tags = [...copiedTags];
   await editItems(
     ids,

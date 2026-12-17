@@ -2,7 +2,7 @@
 // tests can call it directly.
 import { converter } from 'culori';
 import { markWords } from '../../shared/match';
-import type { EagleItemRecord } from '../../shared/types';
+import type { ItemRecord } from '../../shared/types';
 
 const toLab65 = converter('lab65');
 
@@ -101,7 +101,7 @@ export type FolderLookup = ReadonlyMap<string, FolderText> | ReadonlySet<string>
 
 /** Record text is untrusted: real libraries hold zero-filled files, string dates and junk keys. */
 export function projectRecord(
-  rec: EagleItemRecord,
+  rec: ItemRecord,
   text: string,
   folders: FolderLookup,
 ): ProjectedRecord {
@@ -176,7 +176,7 @@ export function projectRecord(
   };
 }
 
-function paletteRows(rec: EagleItemRecord): PaletteRow[] {
+function paletteRows(rec: ItemRecord): PaletteRow[] {
   const out: PaletteRow[] = [];
   if (!Array.isArray(rec.palettes)) return out;
   for (const p of rec.palettes) {

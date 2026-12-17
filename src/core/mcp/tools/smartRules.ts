@@ -1,10 +1,9 @@
-// Checks smart folder conditions that arrive from outside (Eagle API v2 smartFolder/create and
-// update, the MCP smart folder tool) before they are written into the library, the way Eagle's own
-// API checks them: known property, a method that property takes, and a value of the right shape.
-// A bad rule would otherwise land in the library's metadata.json and quietly empty the folder,
-// here and in Eagle.
-import { ruleFor, SMART_RULES } from '../../shared/smartRules';
-import type { SmartCondition, SmartRule } from '../../shared/types';
+// Checks smart folder conditions that arrive from outside (the MCP smart folder tool) before they
+// are written into the library, the way Eagle's own API checks them: known property, a method that
+// property takes, and a value of the right shape. A bad rule would otherwise land in the library's
+// metadata.json and quietly empty the folder, here and in Eagle.
+import { ruleFor, SMART_RULES } from '../../../shared/smartRules';
+import type { SmartCondition, SmartRule } from '../../../shared/types';
 
 const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 

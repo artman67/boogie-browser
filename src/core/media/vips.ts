@@ -75,3 +75,35 @@ export function vipsThumbnailArgs(
     'srgb',
   ];
 }
+
+export interface ShrinkOptions {
+  maxEdge: number;
+  format: 'png' | 'jpg';
+  /** JPEG quality (default 80). */
+  quality?: number;
+  /**
+   * Convert to sRGB (for viewers that ignore color profiles, like an agent). Off by default: a
+   * copied picture keeps its own pixels and profile, a grey one stays grey.
+   */
+  srgb?: boolean;
+}
+
+/** An 8192 px PNG of a noisy 100 MP scan takes about 10 s on an idle machine. */
+const SHRINK_TIMEOUT_MS = 60_000;
+
+/**
+ * The picture shrunk (never enlarged) to fit `maxEdge`, as PNG or JPEG bytes. For the clipboard,
+ * the drag icon and agents; never written into a library. Rejects when vips can't read it.
+ */
+export async function shrinkImage(
+  ctx: MediaContext,
+  src: string,
+  o: ShrinkOptions,
+): Promise<Buffer<ArrayBuffer>> {
+  const out = o.format === 'png' ? '.png' : `.jpg[Q=${o.quality ?? 80}]`;
+  const edge = String(o.maxEdge);
+  const args = ['thumbnail', src, out, edge, '--height', edge, '--size', 'down'];
+  if (o.srgb) args.push('--output-profile', 'srgb');
+  const timeoutMs = Math.max(ctx.imageTimeoutMs, SHRINK_TIMEOUT_MS);
+  return (await ctx.runner.run('vips', args, { timeoutMs })).stdout;
+}
