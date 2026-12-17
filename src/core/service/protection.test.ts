@@ -389,9 +389,17 @@ describe('re-sending never loses an outside write', () => {
       copyFileSync(f, to);
       return to;
     });
+    // Copies of pictures already in the library: kept, or the import would skip them.
+    const add = async (paths: string[]) => {
+      const job = await s.job(
+        (await s.host.api.importPaths(paths, { onDuplicate: 'keep-both' })).jobId,
+      );
+      const ids = (job.result as { added: string[] }).added;
+      expect(ids).toHaveLength(paths.length);
+      return ids;
+    };
     const eagle = new TheirEagle(s);
-    const job = await s.job((await s.host.api.importPaths(files.slice(0, 2))).jobId);
-    const kept = (job.result as { added: string[] }).added;
+    const kept = await add(files.slice(0, 2));
     for (const id of kept) await flushed(s, id);
     eagle.poll(); // their Eagle read the new items
     const lm = new Map(kept.map((id) => [id, s.read(id).lastModified]));
@@ -400,13 +408,18 @@ describe('re-sending never loses an outside write', () => {
     await sleep(3000);
     expect(kept.filter((id) => s.read(id).lastModified !== lm.get(id))).toEqual([]);
 
-    const job2 = await s.job((await s.host.api.importPaths(files.slice(2))).jobId);
-    const dropped = (job2.result as { added: string[] }).added;
+    // Imports racing a save of theirs: their rewrite ~3 s after the save, from a memory that
+    // never polled our flush, drops the new ids.
+    const saved = Date.now();
+    eagle.save(b, (r) => (r.star = 3));
+    const dropped = await add(files.slice(2));
     for (const id of dropped) await flushed(s, id);
     const lm2 = new Map(dropped.map((id) => [id, s.read(id).lastModified]));
-    eagle.save(b, (r) => (r.star = 3));
-    eagle.rewriteMtime(); // from memory: it never saw these, so they are gone from mtime.json
-    await s.waitFor(() => dropped.every((id) => mtimeOf(s)[id] !== undefined), 8000);
+    await sleep(Math.max(0, 3000 - (Date.now() - saved)));
+    eagle.rewriteMtime();
+    expect(dropped.filter((id) => id in mtimeOf(s))).toEqual([]);
+    // Re-announced: the same value back in mtime.json, the item files untouched.
+    await s.waitFor(() => dropped.every((id) => mtimeOf(s)[id] === lm2.get(id)), 8000);
     expect(dropped.filter((id) => s.read(id).lastModified !== lm2.get(id))).toEqual([]);
     expect(eagle.poll().reread).toEqual(expect.arrayContaining(dropped));
   });
