@@ -156,7 +156,7 @@
       />
     {/key}
   {:else if item === null}
-    <p class="msg">This item isn’t in the library any more.</p>
+    <p class="msg">{current.error || 'This item isn’t in the library any more.'}</p>
   {/if}
   <!-- Trashed since the list was made: still shown (it's a reference), but never passed off as normal. -->
   {#if item?.isDeleted}<span class="trashed">In the trash</span>{/if}

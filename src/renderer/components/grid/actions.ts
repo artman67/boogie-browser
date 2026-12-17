@@ -32,7 +32,7 @@ export function compare(ids: string[] = selection.ids): void {
 
 /** Double-click / Ctrl+double-click. */
 export function activate(id: string, ctrl = false): void {
-  const action = library.settings?.doubleClickAction ?? 'detail';
+  const action = library.settings.doubleClickAction;
   if (ctrl || action === 'reference') void openReference(id, view.result?.ids);
   else if (action === 'open') void openDefault(id);
   else openViewer('detail', id);

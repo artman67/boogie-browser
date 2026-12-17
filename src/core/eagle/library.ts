@@ -101,7 +101,7 @@ const SELF_WRITE_MS = 10_000;
 const LOCATE_CACHE_MAX = 50_000;
 
 /** What `open` takes, plus knobs for tests and diagnostics. */
-interface EagleOpenOptions {
+interface OpenOptions {
   readOnly: boolean;
   journal: JournalSink;
   nameMaxChars: number;
@@ -165,7 +165,7 @@ export class Library {
   private readonly thumbBudget: number;
   private closed = false;
 
-  constructor(root: string, opts: EagleOpenOptions) {
+  constructor(root: string, opts: OpenOptions) {
     this.root = root;
     this.readOnly = opts.readOnly;
     this.journal = opts.journal;
@@ -841,7 +841,7 @@ export class Library {
 
 // ───────────────────────── factory ─────────────────────────
 
-export async function openLibrary(root: string, opts: EagleOpenOptions): Promise<Library> {
+export async function openLibrary(root: string, opts: OpenOptions): Promise<Library> {
   const path = resolve(root);
   if (!(await pathExists(join(path, ROOT_METADATA))))
     throw new LibraryUnreadableError(join(path, ROOT_METADATA), 'metadata.json is missing');

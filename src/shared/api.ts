@@ -31,6 +31,7 @@ import type {
   UndoResult,
   FolderColor,
 } from './types';
+import type { RenameOptions } from './rename';
 
 /** Library, query, mutation, import, dupes, history. Pure Node; no Electron. */
 export interface CoreApi {
@@ -93,11 +94,7 @@ export interface CoreApi {
   /** Manual order: place `ids` in folder `folderId` right before `beforeId` (null = at the end). */
   reorderItems(folderId: string, ids: string[], beforeId: string | null): Promise<MutationResult>;
   /** Batch rename with Eagle tokens: %N number, %D date, %T tags, * original name. */
-  renameItems(
-    ids: string[],
-    template: string,
-    opts?: { start?: number; find?: string; replace?: string; regex?: boolean },
-  ): Promise<MutationResult>;
+  renameItems(ids: string[], template: string, opts?: RenameOptions): Promise<MutationResult>;
   refreshThumbnails(ids: string[]): Promise<MutationResult>;
   setCustomThumbnail(id: string, imagePath: string): Promise<MutationResult>;
 
@@ -163,7 +160,7 @@ export interface CoreApi {
   ): Promise<ImportResult>;
   /** Several sources, each with its own options, as ONE job and ONE history entry (Eagle API batch
    *  adds). The job's result is an ImportResult whose `entryIds` line up with `entries`. */
-  importBatch?(entries: ImportEntry[]): Promise<{ jobId: string }>;
+  importBatch(entries: ImportEntry[]): Promise<{ jobId: string }>;
 
   // ── Duplicates ──
   findDuplicates(opts: DupeScanOptions): Promise<{ jobId: string }>; // result: DuplicateGroup[] in JobProgress.result

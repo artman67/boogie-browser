@@ -179,10 +179,8 @@ export async function startAdd(ctx: Ctx, r: Req, entries: ImportEntry[]): Promis
   const job = (p: Promise<{ jobId: string }>): Promise<Started> =>
     p.then(({ jobId }) => ({ jobId }));
   let started: Started;
-  if (entries.length > 1) {
-    if (!w.importBatch) throw new HttpError(501, 'Adding several items at once is not supported.');
-    started = await job(w.importBatch(entries));
-  } else {
+  if (entries.length > 1) started = await job(w.importBatch(entries));
+  else {
     const e = entries[0];
     const o = e.opts ?? {};
     if (e.path) started = await job(w.importPaths([e.path], o));

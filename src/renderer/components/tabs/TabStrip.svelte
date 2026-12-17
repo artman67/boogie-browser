@@ -135,7 +135,7 @@
         type="button"
         class="x"
         aria-label="Close tab"
-        title={withShortcut('Close tab', 'tabs.close')}
+        title={tabs.active === tab.key ? withShortcut('Close tab', 'tabs.close') : 'Close tab'}
         onpointerdown={(e) => e.stopPropagation()}
         onclick={() => tabs.close(tab.key)}><X size={13} /></button
       >

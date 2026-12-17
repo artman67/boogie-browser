@@ -61,7 +61,7 @@ export function libraryCommands(): Command[] {
   return [
     {
       id: 'folder.goTo',
-      suggested: true,
+      suggested: 3,
       mainWindow: true,
       title: 'Go to folder…',
       group: 'Folders',
@@ -105,7 +105,7 @@ export function libraryCommands(): Command[] {
     },
     {
       id: 'import.files',
-      suggested: true,
+      suggested: 8,
       title: 'Import files…',
       group: 'Library',
       icon: 'download',
@@ -138,7 +138,7 @@ export function libraryCommands(): Command[] {
     },
     {
       id: 'dupes.open',
-      suggested: true,
+      suggested: 9,
       title: 'Find duplicates…',
       group: 'Library',
       icon: 'files',

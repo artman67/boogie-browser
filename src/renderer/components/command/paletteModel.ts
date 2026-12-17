@@ -79,7 +79,7 @@ export interface PaletteInput {
   images: { total: number; thumbs: { id: string; url: string }[] } | null;
   /** The folder whose matching subfolders are listed under it. */
   expanded?: string | null;
-  commands: { id: string; title: string; keys?: string[]; icon?: string; suggested?: boolean }[];
+  commands: { id: string; title: string; keys?: string[]; icon?: string; suggested?: number }[];
   recentCommandIds: string[];
   /** The last few searches in this library, newest first. */
   recentSearches?: string[];
@@ -136,7 +136,9 @@ function emptyPalette(input: PaletteInput): PaletteSection[] {
   );
   const shown = new Set(recent.map((c) => c.id));
   // The commands marked `suggested`, then any with a shortcut.
-  const suggested = input.commands.filter((c) => c.suggested && !shown.has(c.id));
+  const suggested = input.commands
+    .filter((c) => c.suggested !== undefined && !shown.has(c.id))
+    .sort((a, b) => a.suggested! - b.suggested!);
   for (const c of input.commands)
     if (suggested.length < 8 && c.keys?.length && !shown.has(c.id) && !suggested.includes(c))
       suggested.push(c);

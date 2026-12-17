@@ -68,6 +68,16 @@ describe('settings', () => {
     await expect(store.update({ layout: 'purple' as never })).rejects.toThrow(/layout/);
     expect((await store.update({ thumbSize: 5000 })).thumbSize).toBe(1000);
   });
+
+  it('two saves that overlap both land, in memory and on disk', async () => {
+    const cfg = join(dir, 'settings-c');
+    const store = createSettingsStore(cfg);
+    await store.load();
+    await Promise.all([store.update({ thumbSize: 300 }), store.update({ showNames: false })]);
+    const want = { ...DEFAULT_SETTINGS, thumbSize: 300, showNames: false };
+    expect(store.get()).toEqual(want);
+    expect(JSON.parse(readFileSync(join(cfg, 'settings.json'), 'utf8'))).toEqual(want);
+  });
 });
 
 describe('the read-only tick', () => {

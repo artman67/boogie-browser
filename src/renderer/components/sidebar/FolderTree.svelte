@@ -186,9 +186,12 @@
   // ── expand / collapse ──
   const expandAll = () => expanded.add(branchIds(treeRoots));
   const collapseAll = () => expanded.replace(new Set());
-  function toggleAll() {
+  function allExpanded(): boolean {
     const all = branchIds(treeRoots);
-    if (all.length && all.every((id) => expanded.set.has(id))) collapseAll();
+    return all.length > 0 && all.every((id) => expanded.set.has(id));
+  }
+  function toggleAll() {
+    if (allExpanded()) collapseAll();
     else expandAll();
   }
 
@@ -261,9 +264,18 @@
       run: () => ui.openDialog('smartFolderEdit', {}),
     },
     { separator: true },
-    { label: 'Expand or collapse all', command: 'sidebar.toggleAll', run: toggleAll },
+    // `*` toggles: its hint goes on whichever of the two it would do now.
+    {
+      label: 'Expand all folders',
+      command: allExpanded() ? undefined : 'sidebar.toggleAll',
+      run: expandAll,
+    },
+    {
+      label: 'Collapse all folders',
+      command: allExpanded() ? 'sidebar.toggleAll' : undefined,
+      run: collapseAll,
+    },
     { label: 'Sort folders A to Z', edits: true, run: () => void act.sortFoldersAZ(null) },
-    { label: 'Collapse all folders', run: collapseAll },
     ...(focusId
       ? [{ separator: true }, { label: 'Show all folders', run: () => setFocus(null) }]
       : []),

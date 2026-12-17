@@ -519,7 +519,7 @@ describe('imports and duplicates', () => {
     const s = await open();
     const [p1, p2] = pngs(s.dir, 2, 'batch');
     const png = readFileSync(p1);
-    const { jobId } = await s.host.api.importBatch!([
+    const { jobId } = await s.host.api.importBatch([
       { path: p1, opts: { name: 'First one', onDuplicate: 'keep-both' } },
       { path: join(s.dir, 'missing.png') },
       { bytes: png, fileName: 'third.png', opts: { tags: ['third'], onDuplicate: 'keep-both' } },

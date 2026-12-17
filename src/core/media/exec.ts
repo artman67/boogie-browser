@@ -23,7 +23,8 @@ interface RunOptions {
 }
 
 interface RunResult {
-  stdout: Buffer;
+  /** Buffer.concat makes a plain ArrayBuffer, the type a clipboard Blob needs. */
+  stdout: Buffer<ArrayBuffer>;
   stderr: string;
 }
 

@@ -387,7 +387,7 @@ describe('small things', () => {
       execFileSync('vips', ['black', p, String(40 + i), '30']);
       return p;
     });
-    const { jobId } = await s.host.api.importBatch!(paths.map((path) => ({ path })));
+    const { jobId } = await s.host.api.importBatch(paths.map((path) => ({ path })));
     const result = (await s.job(jobId, 60_000)).result as ImportResult;
     expect(result.entryIds?.every(Boolean)).toBe(true);
     const items = await s.host.api.getItems(result.entryIds as string[]);

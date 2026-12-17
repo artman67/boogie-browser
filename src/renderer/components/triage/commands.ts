@@ -194,7 +194,6 @@ export function registerTriageCommands(): () => void {
     },
     ...stageCommands({ prefix: 'triage', when: live, priority: P, group: G, hidden: true }),
     {
-      // Esc also closes the chooser (its text field handles Esc itself while it has focus).
       id: 'triage.exit',
       title: 'Leave triage',
       group: G,
@@ -204,8 +203,7 @@ export function registerTriageCommands(): () => void {
       when: (c) => !!triage.session && free(c),
       run: () => {
         const s = triage.session;
-        if (s?.choosing) s.choosing = null;
-        else if (s?.editing) s.editing = false;
+        if (s?.editing) s.editing = false;
         else triage.close();
       },
     },

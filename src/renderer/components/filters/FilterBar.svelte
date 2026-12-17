@@ -127,7 +127,7 @@
     const off = registerCommands([
       {
         id: 'filter.menu',
-        suggested: true,
+        suggested: 2,
         mainWindow: true,
         title: 'Add a filter…',
         group: 'Filter',

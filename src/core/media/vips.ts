@@ -98,6 +98,5 @@ export async function shrinkImage(
   const out = o.format === 'png' ? '.png' : `.jpg[Q=${o.quality ?? 80}]`;
   const args = vipsThumbnailArgs(src, out, o.maxEdge, o.maxEdge, 'down');
   const timeoutMs = Math.max(ctx.imageTimeoutMs, SHRINK_TIMEOUT_MS);
-  // Buffer.concat always allocates a plain ArrayBuffer; the clipboard's Blob needs that type.
-  return (await ctx.runner.run('vips', args, { timeoutMs })).stdout as Buffer<ArrayBuffer>;
+  return (await ctx.runner.run('vips', args, { timeoutMs })).stdout;
 }

@@ -66,7 +66,7 @@ export async function importUrls(
   if (!urls.length || !canEdit()) return;
   try {
     const opts = { folderId };
-    await api.importBatch!(
+    await api.importBatch(
       urls.map((url) => (asBookmarks ? { bookmark: url, opts } : { url, opts })),
     );
     ui.toast(

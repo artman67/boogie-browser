@@ -18,17 +18,12 @@ import {
   type SyncDelta,
   type VerifyOptions,
 } from './load';
+import { chunks } from '../pool';
 import { projectRecord, type FolderText, type ProjectedRecord } from './project';
+import { placeholders } from './query/sql';
 import { prepare, registerFunctions, type Statements } from './statements';
 
-export type {
-  IndexDelta,
-  IndexFs,
-  LibraryReader,
-  ScanProgress,
-  SyncDelta,
-  VerifyOptions,
-} from './load';
+export type { IndexDelta, ScanProgress } from './load';
 
 export interface IndexOpenOptions {
   /** Where the .sqlite files live. Default `<appPaths().cache>/index`. */
@@ -382,7 +377,7 @@ export class LibraryIndex {
     const found = new Set<string>();
     for (const part of chunked(folderIds))
       for (const id of this.pluck(
-        `SELECT DISTINCT i.id FROM item_folders f JOIN items i ON i.rowid = f.item_rowid WHERE f.folder_id IN (${marks(part.length)})`,
+        `SELECT DISTINCT i.id FROM item_folders f JOIN items i ON i.rowid = f.item_rowid WHERE f.folder_id IN (${placeholders(part.length)})`,
         part,
       ))
         found.add(id);
@@ -412,7 +407,7 @@ export class LibraryIndex {
   /** Live items of exactly this size whose ext is one of `exts` (import's duplicate check). */
   liveIdsWithSize(size: number, exts: readonly string[]): string[] {
     return this.pluck(
-      `SELECT id FROM items WHERE size = ? AND ext IN (${marks(exts.length)}) AND is_deleted = 0`,
+      `SELECT id FROM items WHERE size = ? AND ext IN (${placeholders(exts.length)}) AND is_deleted = 0`,
       [size, ...exts],
     );
   }
@@ -427,7 +422,7 @@ export class LibraryIndex {
     const params: unknown[] = [];
     let sql = 'SELECT i.id AS id, i.size AS size FROM items i WHERE i.is_deleted = 0';
     if (opts.previewableExts) {
-      sql += ` AND i.no_preview = 0 AND i.ext IN (${marks(opts.previewableExts.length)})`;
+      sql += ` AND i.no_preview = 0 AND i.ext IN (${placeholders(opts.previewableExts.length)})`;
       params.push(...opts.previewableExts);
     }
     if (opts.ids) {
@@ -457,7 +452,7 @@ export class LibraryIndex {
     const found = new Set<string>();
     for (const part of chunked(ids))
       for (const id of this.pluck(
-        `SELECT id FROM items WHERE ${cond} (${marks(part.length)})`,
+        `SELECT id FROM items WHERE ${cond} (${placeholders(part.length)})`,
         part,
       ))
         found.add(id);
@@ -504,13 +499,7 @@ export class LibraryIndex {
 }
 
 /** Id lists go to SQLite in parts, well under its variable limit. */
-function chunked<T>(list: readonly T[], size = 500): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
-}
-
-const marks = (n: number) => Array.from({ length: n }, () => '?').join(',');
+const chunked = <T>(list: readonly T[]): T[][] => chunks(list, 500);
 
 /** An item's stored palette rows ([l, a, bb, ratio] by idx) hold what `p` would write. */
 function samePalette(rows: number[][], p: ProjectedRecord): boolean {

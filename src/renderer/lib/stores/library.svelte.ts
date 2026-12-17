@@ -70,8 +70,9 @@ class LibraryStore {
       view.reset(next.ref.id, (s) => this.exists(s));
       // However it was opened (here, the Eagle API's library switch, an agent), load its tags.
       void this.reloadMeta().catch(() => {});
-    } else if (prev.indexing && !next.indexing) {
-      // The first scan just finished: the tags asked for while it ran were not all there yet.
+    } else if ((prev.indexing && !next.indexing) || !this.counts) {
+      // The first scan just finished: the tags asked for while it ran were not all there yet. Or
+      // they never loaded: something reopened this library while init was asking (see init).
       void this.reloadMeta().catch(() => {});
     }
   }
@@ -109,7 +110,10 @@ class LibraryStore {
       tabs.load(this.state.ref.id);
     }
     this.markReady();
-    if (this.state) await this.reloadMeta();
+    // Opening the library that is already open reloads it (an agent, the web API, or a test doing
+    // so as the app starts), and while it reloads nothing is open: the 'library' event that comes
+    // after asks again (see the state setter).
+    if (this.state) await this.reloadMeta().catch(() => {});
   }
 
   /**
@@ -127,7 +131,8 @@ class LibraryStore {
     this.status = status;
     if (!this.#state) this.#state = state;
     this.markReady();
-    if (this.#state) await this.reloadMeta();
+    // A failure here (the library reloading, see init) must not stop the window showing its item.
+    if (this.#state) await this.reloadMeta().catch(() => {});
   }
 
   async open(path: string): Promise<void> {

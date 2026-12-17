@@ -2,7 +2,7 @@
 // `vips`; never sharp in this process). Plain Node (no electron import).
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-import { kindOfExt } from '../core/media/formats';
+import { kindOfExt } from '../shared/fileTypes';
 import type { CoreHost } from '../core/service';
 
 type Shrink = CoreHost['shrinkImage'];

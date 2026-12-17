@@ -51,7 +51,7 @@
   });
 
   function showExternal() {
-    if (external?.itemIds.length) view.setScope({ kind: 'ids', ids: external.itemIds });
+    if (external?.itemIds.length) view.showUnfiltered({ kind: 'ids', ids: external.itemIds });
   }
 
   function openHistory() {

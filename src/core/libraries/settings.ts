@@ -62,6 +62,7 @@ export interface SettingsStore {
 export function createSettingsStore(configDir: string): SettingsStore {
   const file = join(configDir, 'settings.json');
   let current: AppSettings = { ...DEFAULT_SETTINGS };
+  let saving: Promise<unknown> = Promise.resolve();
   return {
     get: () => current,
     async load() {
@@ -69,10 +70,20 @@ export function createSettingsStore(configDir: string): SettingsStore {
       return current;
     },
     async update(patch) {
+      const prev = current;
       const next = mergeSettings(current, patch, true);
-      await writeFileAtomic(file, JSON.stringify(next, null, 2) + '\n');
+      // Set before the write, so a save that overlaps this one builds on it instead of losing it.
+      // Writes go one at a time, so the file ends up with the last one.
       current = next;
-      return current;
+      const write = saving.then(() => writeFileAtomic(file, JSON.stringify(next, null, 2) + '\n'));
+      saving = write.catch(() => {});
+      try {
+        await write;
+      } catch (e) {
+        if (current === next) current = prev;
+        throw e;
+      }
+      return next;
     },
   };
 }

@@ -374,11 +374,19 @@ export class EagleProtection {
     return [...out].map(([id, urgent]) => ({ id, urgent }));
   }
 
+  /** Undo `take` for ids that were never sent, so they go out next time. */
+  private putBack(entries: { id: string; urgent: Urgent | null }[]): void {
+    for (const { id, urgent } of entries)
+      if (!urgent) this.queue.add(id);
+      else if (!this.urgent.has(id)) this.urgent.set(id, urgent);
+  }
+
   /** Runs in the session lock, like any write. */
   private async sendAll(batch: { id: string; urgent: Urgent | null }[]): Promise<void> {
     const s = this.s;
     // stopped: the tick went off while this batch waited for the lock.
-    if (this.stopped || s.closed || s.readOnly || !batch.length) return;
+    if (this.stopped || s.closed || !batch.length) return;
+    if (s.readOnly) return this.putBack(batch); // read-only for now: they stay pending
     // Read them again first, so an outside write waiting there is logged and judged, never
     // re-sent as ours. A running index sync re-reads them afterwards anyway.
     if (!s.syncPromise) await this.io.refreshAndLog(batch.map((b) => b.id));
@@ -387,8 +395,10 @@ export class EagleProtection {
     const done: string[] = [];
     const gone: string[] = [];
     const records: ItemRecord[] = [];
+    const reached = new Set<string>();
     try {
       await mapLimit(batch, 8, async ({ id, urgent }) => {
+        reached.add(id);
         // Still waiting? An outside save just read (above) may have settled it.
         const pending = s.journal.partnerPendingState(s.ref.id, id);
         if (!urgent && (!pending || pending.seen)) return;
@@ -438,6 +448,8 @@ export class EagleProtection {
         }
       });
     } finally {
+      // A hard failure stops the pool: the ids it never reached go back for the next round.
+      this.putBack(batch.filter((b) => !reached.has(b.id)));
       // Our own touch must never look like an outside change to the index.
       if (records.length) s.index.upsertRecords(records);
       if (s.syncPromise) for (const id of done) s.dirtyDuringSync.add(id);

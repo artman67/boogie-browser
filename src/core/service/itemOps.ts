@@ -3,14 +3,23 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Actor, ItemRecord, ItemPatch, MutationResult, Scope } from '../../shared/types';
-import { applyWrites, editItems, ensureWritable, runGroup, toResult, writeRoot } from './group';
+import {
+  adapterSkip,
+  applyWrites,
+  editItems,
+  ensureWritable,
+  runGroup,
+  toResult,
+  writeRoot,
+} from './group';
+import { isSkippableItemError } from '../eagle';
 import { isItemId } from '../eagle/ids';
 import { itemsText, patchLabel, quoted } from './labels';
 import { expandRenameTemplate, type RenameOptions } from '../../shared/rename';
 import { cleanIds, notFound, skip, skipUntouched, unchanged } from './skips';
 import type { Session } from './types';
-import { mapLimit } from '../pool';
-import { chunks, unique } from './util';
+import { chunks, mapLimit } from '../pool';
+import { unique } from './util';
 import * as edits from '../eagle/edits';
 import * as order from '../eagle/order';
 import * as tree from '../eagle/root';
@@ -268,12 +277,19 @@ export async function reorderItems(
     movedList.forEach((id, i) => rewrite.set(id, fresh[i]));
 
     await mapLimit([...rewrite], 8, async ([id, key]) => {
-      applyWrites(s, t, [
-        await s.lib.updateItem(id, (rec) => edits.setOrder(rec, folderId, key), ctx),
-      ]);
+      try {
+        applyWrites(s, t, [
+          await s.lib.updateItem(id, (rec) => edits.setOrder(rec, folderId, key), ctx),
+        ]);
+      } catch (e) {
+        // One item gone from disk must not stop the drag (as in editItems).
+        if (!isSkippableItemError(e)) throw e;
+        t.skipped.push(adapterSkip(id, e.message));
+      }
     });
-    t.count = movedList.length;
-    t.label = label(movedList.length);
+    const written = movedList.filter((id) => t.changed.has(id)).length;
+    t.count = written;
+    t.label = label(written);
   });
   return toResult(entry, t);
 }

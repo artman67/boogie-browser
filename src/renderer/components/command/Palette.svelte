@@ -265,7 +265,7 @@
   }
 </script>
 
-<Modal layer="picker" {onclose} label="Command palette" width={640} top="13vh">
+<Modal layer="picker" {onclose} label="Command palette" width={640}>
   <!-- Clicks anywhere in the palette keep the keyboard in its input, so keys never reach the
        window behind while it's open. -->
   <div

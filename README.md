@@ -21,10 +21,8 @@ This is an independent project. It is not made by or affiliated with the makers 
   for tags, ratings, notes, links and folders.
 - Search by keyword, tag, color, date, size and type. Smart folders and saved filters are stored
   in the library itself.
-- Picture search: describe what a picture shows ("woman in a red dress") and pictures that look
-  like it come after the keyword matches, best first. It runs on your computer, using Google's
-  SigLIP 2 model (about 690 MB to download). Each picture in the open library is read once in the
-  background.
+- Picture search: type what a picture shows and find it. Turn it on in Settings (a one-time 690 MB
+  download). It runs on your computer.
 - Folders, tags, tag groups, starred tags, trash, and import from files and the clipboard.
 - A duplicate finder (exact and visually similar), and a triage mode for sorting new items quickly.
 - Every change goes into a history kept outside the library for 90 days, and most changes can be

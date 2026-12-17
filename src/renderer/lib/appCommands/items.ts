@@ -9,7 +9,7 @@ export function itemCommands(): Command[] {
   return [
     {
       id: 'edit.undo',
-      suggested: true,
+      suggested: 7,
       title: 'Undo',
       group: 'Edit',
       icon: 'undo-2',
@@ -28,7 +28,7 @@ export function itemCommands(): Command[] {
     },
     {
       id: 'item.tags',
-      suggested: true,
+      suggested: 4,
       title: 'Tags…',
       group: 'Tags',
       icon: 'tag',
@@ -38,7 +38,7 @@ export function itemCommands(): Command[] {
     },
     {
       id: 'item.folderPicker',
-      suggested: true,
+      suggested: 5,
       title: 'Add to folder…',
       group: 'Folders',
       icon: 'folder-input',
@@ -57,7 +57,7 @@ export function itemCommands(): Command[] {
     },
     {
       id: 'item.rename',
-      suggested: true,
+      suggested: 6,
       title: 'Rename…',
       group: 'Edit',
       icon: 'pencil',

@@ -5,7 +5,8 @@ import type { Library } from '../eagle';
 import type { LibraryIndex } from '../index';
 import type { UrlBuilder } from '../index/query';
 import type { MediaService } from '../media';
-import { HUGE_IMAGE, canRenderLocally, kindOfExt } from '../media/formats';
+import { kindOfExt } from '../../shared/fileTypes';
+import { HUGE_IMAGE, canRenderLocally } from '../media/formats';
 import { isItemId } from '../eagle/ids';
 
 /** Long edge of Boogie's own thumbnails for types Eagle leaves icon-only (tiles are at most ~400 px). */

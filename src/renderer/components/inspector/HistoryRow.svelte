@@ -80,8 +80,9 @@
     <div class="meta">
       <span title={dateTime(entry.at)}>{when}</span>
       {#if entry.itemIds.length}
-        <button type="button" onclick={() => view.setScope({ kind: 'ids', ids: entry.itemIds })}
-          >Show them</button
+        <button
+          type="button"
+          onclick={() => view.showUnfiltered({ kind: 'ids', ids: entry.itemIds })}>Show them</button
         >
       {/if}
       {#if undone}

@@ -19,7 +19,6 @@
     label,
     subtitle,
     width = 560,
-    top = '14vh',
     dismissable = true,
     backdropClose = true,
     focusFirstField = true,
@@ -35,8 +34,6 @@
     label?: string;
     subtitle?: string;
     width?: number;
-    /** A picker's distance from the top of the window. */
-    top?: string;
     /** False for the startup library picker: nothing closes it except opening a library. */
     dismissable?: boolean;
     /** Clicking outside closes. Turn off for forms so a stray click can't lose typing. */
@@ -136,7 +133,6 @@
     tabindex="-1"
     bind:this={panel}
     style:--dg-w="{width}px"
-    style:top={picker ? top : undefined}
     onkeydown={(e) => trapTab(e, panel)}
     onkeydowncapture={blockHeldEnter}
   >
@@ -176,6 +172,7 @@
   .pk-panel {
     outline: none;
     position: absolute;
+    top: 14vh;
     left: 50%;
     transform: translateX(-50%);
     width: min(var(--dg-w), calc(100vw - 32px));

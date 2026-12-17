@@ -1,7 +1,8 @@
 // probe(): what is this file, and how big. Header reads only, no pixel decoding.
 
 import type { MediaContext } from './context';
-import { AUDIO_SIZE, FONT_SIZE, kindOfExt, type MediaKind } from './formats';
+import { kindOfExt, type MediaKind } from '../../shared/fileTypes';
+import { AUDIO_SIZE, FONT_SIZE } from './formats';
 import { headerSaysAnimated, sniffFile } from './sniff';
 import { vipsHeader } from './vips';
 import { readZipEntry } from './zip';

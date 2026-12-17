@@ -15,7 +15,8 @@ import { PartialWriteError, type ItemWrite } from '../eagle';
 import { notFound, skip } from './skips';
 import { buildLibraryState } from './state';
 import type { Session, Touch } from './types';
-import { chunks, Mutex, yieldToLoop } from './util';
+import { chunks } from '../pool';
+import { Mutex, yieldToLoop } from './util';
 
 /** Big batches are written in slices of this many, yielding to the event loop between them. */
 export const CHUNK = 200;
@@ -127,7 +128,7 @@ export function inOrder<T>(s: Session, actor: Actor, fn: () => Promise<T>): Prom
 }
 
 /** The adapter's skip reasons name the id, which the skipped list already carries. */
-const adapterSkip = (id: string, reason: string) =>
+export const adapterSkip = (id: string, reason: string) =>
   /not found/i.test(reason)
     ? notFound(id)
     : skip(id, "It couldn't be read (it may still be syncing), so it was left alone.");

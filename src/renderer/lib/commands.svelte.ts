@@ -39,8 +39,8 @@ export interface Command {
   priority?: number;
   /** Hide from the command palette (still runs by key). */
   hidden?: boolean;
-  /** Listed before anything is typed in the command palette. */
-  suggested?: boolean;
+  /** Listed before anything is typed in the command palette, lowest number first. */
+  suggested?: number;
   /**
    * The shortcuts list shows commands with the same family (rate 1, rate 2...) as one row with
    * this title and all their keys.

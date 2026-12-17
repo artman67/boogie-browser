@@ -27,13 +27,7 @@
   import { ui } from '../../lib/stores/ui.svelte';
   import { openDefault, openReference } from '../../lib/files';
   import { shortcut, withShortcut } from '../../lib/keyLabel';
-  import {
-    draggedToTabs,
-    dragToTabs,
-    popOut,
-    putBack,
-    showInMainWindow,
-  } from './actions';
+  import { draggedToTabs, dragToTabs, popOut, putBack, showInMainWindow } from './actions';
   import { openItemMenu } from './menu';
   import IconBtn from './IconBtn.svelte';
   import TabPane from './TabPane.svelte';
@@ -180,7 +174,8 @@
       label="Open in reference window"
       title={withShortcut('Open in reference window', 'viewer.reference')}
       disabled={!id}
-      onclick={() => id && void openReference(id, ui.viewer?.ids)}><SquareArrowOutUpRight size={16} /></IconBtn
+      onclick={() => id && void openReference(id, ui.viewer?.ids)}
+      ><SquareArrowOutUpRight size={16} /></IconBtn
     >
     <IconBtn
       label="Open with default app"

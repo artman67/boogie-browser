@@ -3,7 +3,7 @@
 
 import type { Palette } from '../../../shared/types';
 import type { MediaContext } from '../context';
-import { kindOfExt } from '../formats';
+import { kindOfExt } from '../../../shared/fileTypes';
 import { decodeRaw, toRgba } from '../pixels';
 import { sniffFile } from '../sniff';
 import { vipsHeader } from '../vips';

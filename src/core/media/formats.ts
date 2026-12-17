@@ -3,8 +3,6 @@
 
 import { kindOfExt } from '../../shared/fileTypes';
 
-export { kindOfExt, type MediaKind } from '../../shared/fileTypes';
-
 /** Eagle's fixed sizes for types with no pixels of their own. */
 export const AUDIO_SIZE = { width: 280, height: 140 };
 export const FONT_SIZE = { width: 600, height: 600 };
