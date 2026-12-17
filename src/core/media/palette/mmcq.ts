@@ -1,7 +1,6 @@
-// Eagle's color palette, reproduced. It is the public MMCQ (modified median cut) quantizer with Eagle's changes:
-// 12 colors requested, 5 cuts per phase, alpha below 170 skipped, a sampling stride that
-// depends on buffer size, and the original MMCQ "else if" bounds quirk. The quirks change the
-// output, so they stay.
+// A color palette: the standard MMCQ (modified median cut) quantizer, 12 colors requested,
+// 5 cuts per phase, pixels with alpha below 170 skipped, and a sampling stride that depends on
+// buffer size.
 //
 // Pure: takes decoded RGBA pixels, needs no vips, so it is unit-testable on its own.
 

@@ -174,7 +174,7 @@
     display: flex;
     justify-content: space-between;
     gap: 16px;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .kh b {
@@ -186,7 +186,7 @@
   }
   .ek {
     color: var(--link);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
   }
   .ek:hover {
     text-decoration: underline;
@@ -195,7 +195,7 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     font-weight: 600;
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -247,7 +247,7 @@
   }
   .lg {
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-weight: 600;
   }
   .ct {
@@ -262,7 +262,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-weight: 500;
   }
   .key.unset .nm {

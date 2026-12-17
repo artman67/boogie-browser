@@ -52,16 +52,16 @@
   .scrim {
     position: fixed;
     inset: 0;
-    z-index: 84;
+    z-index: calc(var(--z-popover) - 1);
   }
   .pop {
     position: fixed;
-    z-index: 85;
+    z-index: var(--z-popover);
     display: flex;
     flex-direction: column;
     background: var(--panel);
     border: 1px solid var(--panel-line);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     box-shadow: var(--shadow-pop);
     animation: pop-in 120ms ease-out;
   }
@@ -82,16 +82,16 @@
   }
   h3 {
     margin: 0;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     font-weight: 600;
     flex: 1;
   }
   header button {
     height: 24px;
     padding: 0 8px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     color: var(--mu);
-    font-size: 12px;
+    font-size: var(--fs-body);
     display: grid;
     place-items: center;
   }
@@ -112,7 +112,7 @@
   /* Controls shared by the popovers. */
   .pop :global(.sub) {
     margin: 12px 0 6px;
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -131,9 +131,9 @@
   .pop :global(.seg button) {
     flex: 1;
     height: 26px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     color: var(--mu);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .pop :global(.seg button:hover) {
     color: var(--tx);
@@ -157,7 +157,7 @@
     border: 1px solid var(--chip-line);
     background: var(--chip);
     color: var(--tx);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .pop :global(.tog:hover) {
     border-color: var(--mu);
@@ -179,10 +179,10 @@
     min-width: 0;
     width: 100%;
     padding: 0 9px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--fld);
     border: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     outline: none;
   }
   .pop :global(.inp:focus-visible),
@@ -198,7 +198,7 @@
     align-items: center;
     gap: 8px;
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .pop :global(.lab) {
     display: grid;
@@ -206,12 +206,12 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 8px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
   }
   .pop :global(.hint) {
     margin-top: 8px;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .pop :global(button:focus-visible) {

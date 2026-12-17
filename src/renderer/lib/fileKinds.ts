@@ -1,28 +1,16 @@
-// What kind of file an extension is: the one table for badges, placeholder icons, hover previews,
-// the viewer and the inspector. It follows the core's table (src/core/media/formats.ts kindOfExt),
-// split a little finer for display (pdf out of doc, archives out of other), with one deliberate
-// difference: `.ts` is not a video here. In real libraries it is TypeScript source far more often
-// than an MPEG transport stream, and a video player for source code helps nobody.
+// What kind of file an extension is, for badges, placeholder icons, hover previews, the viewer and
+// the inspector. It is the core's table (shared/fileTypes.ts), split a little finer for display
+// (pdf out of doc, archives out of other), with one deliberate difference: `.ts` is not a video
+// here. In real libraries it is TypeScript source far more often than an MPEG transport stream,
+// and a video player for source code helps nobody.
+
+import { kindOfExt } from '../../shared/fileTypes';
 
 export type FileKind =
   'image' | 'video' | 'audio' | 'font' | 'pdf' | 'doc' | '3d' | 'archive' | 'other';
 
 const set = (s: string) => new Set(s.split(/\s+/).filter(Boolean));
 
-// Same lists as the core (images include camera raw).
-const IMAGE =
-  set(`jpg jpeg jpe jfif png gif webp avif heic heif hif bmp tif tiff psd psb psdt svg ico
-  icns jxl tga dds exr hdr kra clip
-  cr2 cr3 crw nef nrw arw sr2 srf dng raf orf rw2 pef srw 3fr iiq erf kdc mef mos mrw x3f raw rwl dcr`);
-const VIDEO = set(
-  'mp4 m4v mov webm mkv avi wmv flv mpg mpeg mpe 3gp 3g2 m2ts mts ogv f4v asf vob rm rmvb mxf divx',
-);
-const AUDIO = set('mp3 wav flac ogg oga opus m4a m4b aac wma aiff aif mid midi ape amr');
-const FONT = set('ttf otf ttc woff woff2');
-const MODEL = set('3mf 3ds dae ifc ply stl fbx obj glb gltf blend skp dwg c4d');
-const DOC =
-  set(`ai eps doc docx xls xlsx ppt pptx potx key numbers pages odt ods odp rtf txt md epub xd
-  sketch fig af afpub afphoto afdesign indd indt idml graffle xmind mindnode cdr html mhtml`);
 const ARCHIVE = set('zip rar 7z tar gz tgz bz2 xz');
 
 /** Containers Chromium can open in <video>. If the codec inside isn't supported it errors and callers fall back. */
@@ -33,14 +21,9 @@ const PLAIN = set('jpg jpeg jpe jfif png webp avif bmp svg ico tif tiff heic hei
 export function fileKind(ext: string): FileKind {
   const e = ext.replace(/^\./, '').toLowerCase();
   if (e === 'pdf') return 'pdf';
-  if (IMAGE.has(e)) return 'image';
-  if (VIDEO.has(e)) return 'video';
-  if (AUDIO.has(e)) return 'audio';
-  if (FONT.has(e)) return 'font';
-  if (MODEL.has(e)) return '3d';
-  if (DOC.has(e)) return 'doc';
+  if (e === 'ts') return 'other';
   if (ARCHIVE.has(e)) return 'archive';
-  return 'other';
+  return kindOfExt(e);
 }
 
 /**

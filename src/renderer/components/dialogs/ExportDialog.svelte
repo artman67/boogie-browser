@@ -121,7 +121,7 @@
   .dest {
     flex: 1;
     min-width: 0;
-    font: 12px var(--mono);
+    font: var(--fs-body) var(--mono);
     color: var(--tx);
   }
   .dest.none {

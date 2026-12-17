@@ -1,9 +1,9 @@
 // The picture search model (Google's SigLIP 2, base size, ONNX export) and the worker thread that
-// runs it. Downloaded once into the app cache, never into a library.
+// runs it. Downloaded into the app cache only when the user asks for it, never into a library.
 import { availableParallelism } from 'node:os';
 import { createWriteStream } from 'node:fs';
-import { mkdir, rename, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, rename, rm, rmdir, stat } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Worker } from 'node:worker_threads';
@@ -13,21 +13,61 @@ export const MODEL_NAME = 'siglip2-base-patch16-224';
 export const DIM = 768;
 export const SIDE = 224;
 
-const BASE = 'https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/main/';
-/** What to fetch, with sizes from the repository (a size mismatch means a broken download). */
-const FILES: { name: string; path: string; size: number }[] = [
-  { name: 'tokenizer_config.json', path: 'tokenizer_config.json', size: 47_240 },
-  { name: 'tokenizer.json', path: 'tokenizer.json', size: 34_363_039 },
-  { name: 'text_model_quantized.onnx', path: 'onnx/text_model_quantized.onnx', size: 283_438_275 },
-  { name: 'vision_model.onnx', path: 'onnx/vision_model.onnx', size: 371_807_752 },
-];
-export const MODEL_BYTES = FILES.reduce((n, f) => n + f.size, 0);
+/** Where the model comes from: `base` + each file's `path`, with sizes from the repository (a size
+ *  mismatch means a broken download). */
+export interface ModelSource {
+  base: string;
+  files: { name: string; path: string; size: number }[];
+}
+
+export const MODEL_SOURCE: ModelSource = {
+  // BOOGIE_MODEL_URL serves the same files from somewhere else (trying the download without the
+  // 690 MB trip to the internet).
+  base:
+    process.env.BOOGIE_MODEL_URL ||
+    'https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/main/',
+  files: [
+    { name: 'tokenizer_config.json', path: 'tokenizer_config.json', size: 47_240 },
+    { name: 'tokenizer.json', path: 'tokenizer.json', size: 34_363_039 },
+    {
+      name: 'text_model_quantized.onnx',
+      path: 'onnx/text_model_quantized.onnx',
+      size: 283_438_275,
+    },
+    { name: 'vision_model.onnx', path: 'onnx/vision_model.onnx', size: 371_807_752 },
+  ],
+};
+
+export const sourceBytes = (src: ModelSource) => src.files.reduce((n, f) => n + f.size, 0);
 
 /** The worker goes away after this long without work (it holds about 1 GB). */
 const IDLE_MS = 5 * 60_000;
 
 export function modelDir(cacheDir: string): string {
   return join(cacheDir, 'models', MODEL_NAME);
+}
+
+/**
+ * Delete the model's own files (finished and half-downloaded) and then the folder if that left it
+ * empty. Never a recursive delete: whatever else is in there, or wherever a bad setting points,
+ * only these named files can go.
+ */
+export async function removeModelFiles(dir: string, src: ModelSource): Promise<void> {
+  if (!isAbsolute(dir)) throw new Error(`Not removing the picture search model from ${dir}.`);
+  for (const f of src.files) {
+    await rm(join(dir, f.name), { force: true });
+    await rm(join(dir, `${f.name}.part`), { force: true });
+  }
+  await rmdir(dir).catch(() => undefined);
+}
+
+/** Bytes of the model's files on disk (finished and half-downloaded). */
+export async function modelFileBytes(dir: string, src: ModelSource): Promise<number> {
+  let n = 0;
+  for (const f of src.files)
+    for (const p of [join(dir, f.name), join(dir, `${f.name}.part`)])
+      n += Math.max(0, await sizeOf(p));
+  return n;
 }
 
 async function sizeOf(path: string): Promise<number> {
@@ -37,20 +77,21 @@ async function sizeOf(path: string): Promise<number> {
   );
 }
 
-export async function modelReady(dir: string): Promise<boolean> {
-  for (const f of FILES) if ((await sizeOf(join(dir, f.name))) !== f.size) return false;
+export async function modelReady(dir: string, src = MODEL_SOURCE): Promise<boolean> {
+  for (const f of src.files) if ((await sizeOf(join(dir, f.name))) !== f.size) return false;
   return true;
 }
 
-/** Fetch what is missing. `progress` gets bytes done of MODEL_BYTES. */
+/** Fetch what is missing. `progress` gets bytes done of all the files. */
 export async function downloadModel(
   dir: string,
   progress: (done: number) => void,
   signal: AbortSignal,
+  src = MODEL_SOURCE,
 ): Promise<void> {
   await mkdir(dir, { recursive: true });
   let done = 0;
-  for (const f of FILES) {
+  for (const f of src.files) {
     const dest = join(dir, f.name);
     if ((await sizeOf(dest)) === f.size) {
       done += f.size;
@@ -58,7 +99,7 @@ export async function downloadModel(
       continue;
     }
     const part = `${dest}.part`;
-    const res = await fetch(BASE + f.path, { signal });
+    const res = await fetch(src.base + f.path, { signal });
     if (!res.ok || !res.body)
       throw new Error(`Couldn't download the picture search model (HTTP ${res.status}).`);
     const before = done;

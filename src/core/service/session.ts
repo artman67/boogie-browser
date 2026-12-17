@@ -188,7 +188,6 @@ export async function openSession(env: Env, path: string, entry: SharingEntry): 
       readOnly: decision.reason !== null,
       readOnlyReason: decision.reason,
       readOnlyKind: decision.kind,
-      adapterReadOnly: decision.reason !== null,
       versionReason: version,
       // As saved: applySharing below sees no change, so the journal's pending list is kept.
       sharing: sharingOf(entry),

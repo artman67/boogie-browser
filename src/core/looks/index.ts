@@ -2,12 +2,27 @@
 // they are named or tagged. Each picture is read once into a vector (a few hundred numbers saying what it
 // shows); a search turns its words into a vector the same way and ranks pictures by closeness.
 // Only the window's library is read in the background; searching works on any library.
-import { join } from 'node:path';
+// It is off until the user downloads the model in Settings: the model on disk is the switch.
+import { readdir, rm, rmdir, stat } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
+import type { PictureSearchState } from '../../shared/api';
 import type { Library } from '../eagle';
 import type { LibraryIndex } from '../index';
 import type { MediaService } from '../media';
 import type { JobManager } from '../service/jobs';
-import { DIM, LooksModel, MODEL_BYTES, SIDE, downloadModel, modelDir, modelReady } from './model';
+import {
+  DIM,
+  LooksModel,
+  MODEL_SOURCE,
+  SIDE,
+  downloadModel,
+  modelDir,
+  modelFileBytes,
+  modelReady,
+  removeModelFiles,
+  sourceBytes,
+  type ModelSource,
+} from './model';
 import { LooksStore } from './store';
 
 /** What a background pass needs from an open library. */
@@ -36,15 +51,21 @@ const MB = (bytes: number) => Math.round(bytes / 1e6);
 /** Job labels (the status strip adds the numbers; while downloading they are megabytes). */
 const DOWNLOADING = 'Downloading picture search';
 const READING = 'Reading pictures for search';
+/** The vector stores' files (`<libraryId>.sqlite` and SQLite's side files): all delete removes. */
+const STORE_FILE = /^[0-9a-f]+\.sqlite(-wal|-shm|-journal)?$/;
 
 export class Looks {
   private readonly dir: string;
+  private readonly storeDir: string;
   private readonly model: LooksModel;
   private readonly stores = new Map<string, LooksStore>();
   private readonly textCache = new Map<string, Float32Array>();
   private ready = false;
   /** The pass running now (one at a time, for the whole app). */
   private running: { libraryId: string; done: Promise<void> } | null = null;
+  private downloading: { jobId: string; done: Promise<void> } | null = null;
+  /** Set while delete runs, so nothing starts reading or searching files about to go. */
+  private removing = false;
   /** The index's items version each library's last pass started from. */
   private readonly seen = new Map<string, number>();
   /** Libraries not to read again until the next start: the user stopped the pass, or it failed. */
@@ -54,14 +75,105 @@ export class Looks {
     private readonly cacheDir: string,
     private readonly jobs: JobManager,
     private readonly media: () => MediaService,
+    /** Tests download from a fake. */
+    private readonly source: ModelSource = MODEL_SOURCE,
   ) {
     this.dir = modelDir(cacheDir);
+    this.storeDir = join(cacheDir, 'looks');
     this.model = new LooksModel(this.dir);
+  }
+
+  /** Picture search is on: the model is downloaded (and not being deleted). */
+  async installed(): Promise<boolean> {
+    if (this.removing) return false;
+    this.ready ||= await modelReady(this.dir, this.source);
+    return this.ready;
+  }
+
+  /** For Settings: installed or not, what is running, how far reading the window's library got. */
+  async state(lib: { libraryId: string; index: LibraryIndex } | null): Promise<PictureSearchState> {
+    const installed = await this.installed();
+    const job = this.jobs.list().find((j) => j.kind === 'looks' && j.state === 'running');
+    let read = 0;
+    let total = 0;
+    if (installed && lib) {
+      const have = this.store(lib.libraryId).stamps();
+      for (const [id, size, mtime] of lib.index.liveFileStamps()) {
+        total++;
+        if (have.get(id) === `${size}:${mtime}`) read++;
+      }
+    }
+    return {
+      installed,
+      sizeBytes: sourceBytes(this.source),
+      usedBytes: installed ? await this.diskBytes() : 0,
+      jobId: job?.jobId ?? null,
+      read,
+      total,
+    };
+  }
+
+  /**
+   * Download the model as a job (or return the one running). `onDone` runs once it is in place,
+   * so reading starts without a restart. A cancel removes what had arrived; a failure keeps the
+   * finished files, so trying again picks up where it stopped.
+   */
+  download(onDone: () => void): { jobId: string } {
+    if (this.downloading) return { jobId: this.downloading.jobId };
+    const total = MB(sourceBytes(this.source));
+    const { jobId, result } = this.jobs.launch('looks', DOWNLOADING, async (h) => {
+      try {
+        await downloadModel(this.dir, (b) => h.progress(MB(b), total), h.signal, this.source);
+      } catch (e) {
+        if (h.signal.aborted) await removeModelFiles(this.dir, this.source);
+        throw e;
+      }
+    });
+    const done = result.then(
+      () => {
+        this.ready = true;
+        this.seen.clear();
+        this.stopped.clear();
+        onDone();
+      },
+      () => undefined, // the job's progress says why
+    );
+    this.downloading = { jobId, done };
+    void done.finally(() => {
+      if (this.downloading?.done === done) this.downloading = null;
+    });
+    return { jobId };
+  }
+
+  /**
+   * Turn picture search off: stop its jobs, then delete the model and every library's stored
+   * vectors. Only those files, by name, under the app's cache: never a recursive delete.
+   */
+  async remove(): Promise<void> {
+    this.removing = true;
+    try {
+      for (const j of this.jobs.list())
+        if (j.kind === 'looks' && j.state === 'running') this.jobs.cancel(j.jobId);
+      await Promise.all([this.running?.done, this.downloading?.done]);
+      await this.model.close();
+      for (const s of this.stores.values()) s.close();
+      this.stores.clear();
+      this.textCache.clear();
+      this.seen.clear();
+      this.stopped.clear();
+      this.ready = false;
+      await removeModelFiles(this.dir, this.source);
+      for (const name of await this.storeFiles())
+        await rm(join(this.storeDir, name), { force: true });
+      await rmdir(this.storeDir).catch(() => undefined);
+    } finally {
+      this.removing = false;
+    }
   }
 
   /** Read the library's new and changed pictures, unless that is running or nothing changed. */
   keepUp(s: LooksSource): void {
-    if (this.running || this.stopped.has(s.libraryId) || s.closed.aborted) return;
+    if (this.running || this.removing || this.stopped.has(s.libraryId) || s.closed.aborted) return;
     const version = s.index.versions().items;
     if (this.seen.get(s.libraryId) === version) return;
     this.seen.set(s.libraryId, version);
@@ -82,14 +194,13 @@ export class Looks {
     pool: string[],
     exclude: ReadonlySet<string>,
   ): Promise<{ ids: string[]; pending: number }> {
-    if (!pool.length) return { ids: [], pending: 0 };
-    if (!(await this.modelIsReady())) return { ids: [], pending: pool.length };
+    if (!pool.length || !(await this.installed())) return { ids: [], pending: 0 };
     const query = await this.textVector(text);
     return lookalikes(pool, this.store(libraryId).scores(query, pool), exclude);
   }
 
   async close(): Promise<void> {
-    await this.running?.done;
+    await Promise.all([this.running?.done, this.downloading?.done]);
     await this.model.close();
     for (const s of this.stores.values()) s.close();
     this.stores.clear();
@@ -100,15 +211,28 @@ export class Looks {
   private store(libraryId: string): LooksStore {
     let s = this.stores.get(libraryId);
     if (!s) {
-      s = new LooksStore(join(this.cacheDir, 'looks', `${libraryId}.sqlite`));
+      s = new LooksStore(join(this.storeDir, `${libraryId}.sqlite`));
       this.stores.set(libraryId, s);
     }
     return s;
   }
 
-  private async modelIsReady(): Promise<boolean> {
-    this.ready ||= await modelReady(this.dir);
-    return this.ready;
+  /** The store files that are there (none when the cache path isn't a full path: a bad setting). */
+  private async storeFiles(): Promise<string[]> {
+    if (!isAbsolute(this.cacheDir)) return [];
+    const names = await readdir(this.storeDir).catch(() => [] as string[]);
+    return names.filter((n) => STORE_FILE.test(n));
+  }
+
+  /** What delete frees: the model and the stored vectors. */
+  private async diskBytes(): Promise<number> {
+    let n = await modelFileBytes(this.dir, this.source);
+    for (const name of await this.storeFiles())
+      n += await stat(join(this.storeDir, name)).then(
+        (s) => s.size,
+        () => 0,
+      );
+    return n;
   }
 
   private async textVector(text: string): Promise<Float32Array> {
@@ -125,15 +249,12 @@ export class Looks {
 
   /** A job only when there is something to do, so edits don't flash one in the status strip. */
   private async run(s: LooksSource): Promise<void> {
-    const ready = await this.modelIsReady();
-    const todo = ready ? this.plan(s) : null;
-    if (todo && !todo.length) return;
-    const { result } = this.jobs.launch(
-      'looks',
-      ready ? READING : DOWNLOADING,
-      (h) => this.pass(s, h, todo),
-      { scope: s.libraryId },
-    );
+    if (!(await this.installed())) return;
+    const todo = this.plan(s);
+    if (!todo.length) return;
+    const { result } = this.jobs.launch('looks', READING, (h) => this.pass(s, h, todo), {
+      scope: s.libraryId,
+    });
     try {
       await result;
     } catch (e) {
@@ -150,29 +271,20 @@ export class Looks {
   /** The live items whose picture hasn't been read, or has changed since. Newest first. */
   private plan(s: LooksSource): { id: string; stamp: string }[] {
     const store = this.store(s.libraryId);
-    store.keepOnly(new Set(s.index.db.prepare('SELECT id FROM items').pluck().all() as string[]));
+    store.keepOnly(new Set(s.index.allIds()));
     const have = store.stamps();
-    const rows = s.index.db
-      .prepare('SELECT id, size, mtime FROM items WHERE is_deleted = 0 ORDER BY imported_at DESC')
-      .raw()
-      .all() as [string, number, number][];
-    return rows
+    return s.index
+      .liveFileStamps()
       .map(([id, size, mtime]) => ({ id, stamp: `${size}:${mtime}` }))
       .filter((r) => have.get(r.id) !== r.stamp);
   }
 
   private async pass(
     s: LooksSource,
-    h: { signal: AbortSignal; progress(done: number, total: number): void; label(t: string): void },
-    planned: { id: string; stamp: string }[] | null,
+    h: { signal: AbortSignal; progress(done: number, total: number): void },
+    todo: { id: string; stamp: string }[],
   ): Promise<void> {
-    if (!planned) {
-      await downloadModel(this.dir, (done) => h.progress(MB(done), MB(MODEL_BYTES)), h.signal);
-      this.ready = true;
-      h.label(READING);
-    }
     const store = this.store(s.libraryId);
-    const todo = planned ?? this.plan(s);
     h.progress(0, todo.length);
 
     const read = (batch: typeof todo) => Promise.all(batch.map((r) => this.pixels(s, r.id)));

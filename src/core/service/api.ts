@@ -150,5 +150,16 @@ export function makeApi(svc: CoreService, actor: Actor, libraryId?: string): Cor
       if (actor.kind !== 'user') throw new Error('Only you can pause or resume an agent.');
       svc.agentPauses.set(name, paused);
     },
+
+    // ── Picture search: a 690 MB download is the user's call, never an agent's ──
+    getPictureSearch: () => svc.pictureSearch(),
+    downloadPictureSearch: async () => {
+      if (actor !== USER) throw new Error('Only you can download picture search, in Settings.');
+      return svc.downloadPictureSearch();
+    },
+    deletePictureSearch: async () => {
+      if (actor !== USER) throw new Error('Only you can delete picture search, in Settings.');
+      return svc.looks.remove();
+    },
   };
 }

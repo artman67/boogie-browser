@@ -2,7 +2,6 @@
 // color, auto-tags, drag items onto a folder (add, and Shift = move), manual order by dragging in a
 // folder, move/reorder folders (drag and Ctrl+] / Ctrl+[), delete with Undo.
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe } from 'node:test';
 import {
@@ -48,7 +47,6 @@ describe('folders', () => {
   const it = withShots(() => ctx);
   let lib;
   let ids;
-  const backups = () => readdirSync(join(lib, 'backup')).length;
 
   before(async () => {
     const f = makeFixtures();
@@ -60,10 +58,9 @@ describe('folders', () => {
   });
   after(() => ctx?.close());
 
-  it('creates a folder with + and a subfolder from the menu (root file, modificationTime, backup)', async () => {
+  it('creates a folder with + and a subfolder from the menu (root file, modificationTime)', async () => {
     const { win } = ctx;
     const root0 = rootMeta(lib);
-    const b0 = backups();
     await win.getByRole('button', { name: 'New folder' }).click();
     await win.getByRole('textbox', { name: 'New folder name' }).fill('Studies');
     await win.keyboard.press('Enter');
@@ -71,7 +68,6 @@ describe('folders', () => {
     const root1 = rootMeta(lib);
     assert.ok(root1.modificationTime > root0.modificationTime, 'root modificationTime not raised');
     assert.equal(root1.applicationVersion, root0.applicationVersion);
-    await until(() => backups() > b0, 'an Eagle-style backup of the root');
     await folderRow(win, 'Studies').click({ button: 'right' });
     await menu(win, 'New subfolder');
     await win.getByRole('textbox', { name: 'New folder name' }).fill('Heads');

@@ -81,7 +81,7 @@ describe('folder tree helpers', () => {
     expect(autoTagsFor(r, 'missing')).toEqual([]);
   });
 
-  it("new folder records use Eagle's key order; sub-folders nest; ids are unique", () => {
+  it('new folder records have the full shape; sub-folders nest; ids are unique', () => {
     const r = tree();
     const id = addFolder(r, { name: 'New/Sub', parentId: 'B' });
     const rec = findFolder(r, id)!;
@@ -102,7 +102,7 @@ describe('folder tree helpers', () => {
     expect(new Set([id, addFolder(r, { name: 'a' }), addFolder(r, { name: 'b' })]).size).toBe(3);
   });
 
-  it('updateFolder slots new keys where Eagle writes them and writes orderBy with sortIncrease', () => {
+  it('updateFolder sets and clears keys and writes orderBy with sortIncrease', () => {
     const r = tree();
     expect(
       updateFolder(r, 'A2', {
@@ -115,21 +115,6 @@ describe('folder tree helpers', () => {
       }),
     ).toBe(true);
     const rec = findFolder(r, 'A2')!;
-    expect(Object.keys(rec)).toEqual([
-      'id',
-      'name',
-      'description',
-      'children',
-      'modificationTime',
-      'tags',
-      'icon',
-      'iconColor',
-      'password',
-      'passwordTips',
-      'coverId',
-      'orderBy',
-      'sortIncrease',
-    ]);
     expect(rec).toMatchObject({
       description: 'hi',
       tags: ['x', 'y'],

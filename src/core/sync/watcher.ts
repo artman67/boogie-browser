@@ -36,8 +36,6 @@ export interface WatcherOptions {
   pollMs?: number;
   /** Quiet time after the last `images/` event before we report (Dropbox renames in bursts). Default 1500. */
   itemDebounceMs?: number;
-  /** A burst that never goes quiet still gets reported after this long. Default 8000. */
-  itemMaxWaitMs?: number;
   /** Delay between a root-level fs event and the check it triggers. Default 250. */
   rootDebounceMs?: number;
   /**
@@ -47,10 +45,11 @@ export interface WatcherOptions {
   recheckMs?: number;
 }
 
-/** What the watcher asks of the library. Tests hand in a stand-in, most without `raisedValue`
- *  (then our own mtime.json writes are told apart by their time). */
-export type WatchedLibrary = Pick<Library, 'root' | 'recentSelfWrites' | 'recentRaises'> &
-  Partial<Pick<Library, 'raisedValue'>>;
+/** What the watcher asks of the library (tests hand in a stand-in). */
+export type WatchedLibrary = Pick<
+  Library,
+  'root' | 'recentSelfWrites' | 'recentRaises' | 'raisedValue'
+>;
 
 export interface WatchEvents {
   /** Item folders appeared/disappeared, or mtime.json raised these ids. */
@@ -61,7 +60,7 @@ export interface WatchEvents {
   rootFiles(which: 'tags' | 'savedFilters'): void;
   /** Someone else rewrote mtime.json (the other person's Eagle saving); `raisedByUs` = ids we
    *  raised in the last ~20 s. `values`: the rewrite's entries as read (what that Eagle's memory held). */
-  foreignMtime(info: { at: number; raisedByUs: string[]; values?: Record<string, number> }): void;
+  foreignMtime(info: { at: number; raisedByUs: string[]; values: Record<string, number> }): void;
 }
 
 export type LibraryWatcher = ReturnType<typeof createWatcher>;
@@ -69,6 +68,8 @@ export type LibraryWatcher = ReturnType<typeof createWatcher>;
 const ID_LENGTHS = new Set([13, 36]);
 /** Ids watched for a late file at once; beyond this the index's next sync still catches them. */
 const MAX_PENDING = 5000;
+/** A burst of `images/` events that never goes quiet still gets reported after this long. */
+const ITEM_MAX_WAIT_MS = 8000;
 /** Our raises this recent are handed over with a foreign mtime.json rewrite (Eagle's lands ~3 s after its save). */
 const RAISED_WINDOW_MS = 20_000;
 const ROOT_FILES = { 'tags.json': 'tags', 'saved-filters.json': 'savedFilters' } as const;
@@ -321,7 +322,7 @@ class Session {
     if (this.itemTimer) clearTimeout(this.itemTimer);
     const wait = Math.max(
       0,
-      Math.min(this.o.itemDebounceMs, this.pendingSince + this.o.itemMaxWaitMs - now),
+      Math.min(this.o.itemDebounceMs, this.pendingSince + ITEM_MAX_WAIT_MS - now),
     );
     this.itemTimer = setTimeout(() => this.flushItems(), wait);
   }
@@ -505,8 +506,8 @@ class Session {
       }
       // Ours only if we wrote this value: the adapter remembers the values it wrote. (Comparing our
       // write time with the value can't tell: the value is the writer's clock, and someone's save
-      // made just before ours can arrive just after it.) Adapters without that: our write time.
-      const ours = this.lib.raisedValue ? this.raisedValue(id) : selfIds.get(id);
+      // made just before ours can arrive just after it.)
+      const ours = this.lib.raisedValue(id);
       if (ours !== undefined && ours >= n) selfCount++;
       else {
         changed.push(id);
@@ -623,14 +624,6 @@ class Session {
     return { paths, ids };
   }
 
-  private raisedValue(id: string): number | undefined {
-    try {
-      return this.lib.raisedValue?.(id);
-    } catch {
-      return undefined; // an adapter bug must not stop the watcher
-    }
-  }
-
   /** Did we write `rel` at or after `changeTime`? A newer change from someone else still gets through. */
   private isSelfPath(rel: string, changeTime: number): boolean {
     const at = this.selfWrites().paths.get(rel);
@@ -651,7 +644,6 @@ export function createWatcher(opts: WatcherOptions = {}) {
   const o: Required<WatcherOptions> = {
     pollMs: opts.pollMs ?? 2000,
     itemDebounceMs: opts.itemDebounceMs ?? 1500,
-    itemMaxWaitMs: opts.itemMaxWaitMs ?? 8000,
     rootDebounceMs: opts.rootDebounceMs ?? 250,
     recheckMs: opts.recheckMs ?? 120_000,
   };

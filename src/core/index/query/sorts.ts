@@ -113,35 +113,19 @@ export function sqlOrderExpr(by: OrderBy, manualFolderId: string | null): SqlOrd
 // ── natural, case-insensitive name key ──
 
 const NON_ASCII = /[^\x00-\x7f]/;
-// ICU (which Eagle's name order follows) orders spaces and punctuation before digits, and in its own
-// order among themselves ("-" before "(" before "~"), not in ASCII order. Ask the runtime's ICU for
-// that order once and give each of those characters a rank character below "0" in the key.
-const PUNCT_RANK = (() => {
-  const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
-  const punct = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).filter(
-    (c) => !/[0-9A-Za-z]/.test(c),
-  );
-  punct.sort((a, b) => collator.compare(a, b));
-  return new Map(punct.map((c, i) => [c, String.fromCharCode(1 + i)]));
-})();
-const ASCII_PUNCT = /[\x20-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g;
 const keyCache = new Map<string, string>();
 
 /**
- * A string that compares (plain `<`) the way Eagle orders names, so both apps list them in the
- * same order: case and accents ignored, digit runs compared as numbers, punctuation in ICU order.
- * An approximation (not full ICU: no ligature or script rules), built so the result is a plain
- * string we can sort 85k of in tens of ms.
+ * A string that compares (plain `<`) in the order people expect names in: case and accents
+ * ignored, digit runs compared as numbers (img_2 before img_10). A plain string, so 85k of them
+ * sort in tens of ms.
  */
 export function naturalKey(name: string): string {
   const hit = keyCache.get(name);
   if (hit !== undefined) return hit;
   let s = name;
   if (NON_ASCII.test(s)) s = s.normalize('NFD').replace(/\p{M}+/gu, '');
-  s = s
-    .toLowerCase()
-    .replace(ASCII_PUNCT, (c) => PUNCT_RANK.get(c) ?? c)
-    .replace(/\d+/g, (d) => (d.length >= 20 ? d : '0'.repeat(20 - d.length) + d));
+  s = s.toLowerCase().replace(/\d+/g, (d) => (d.length >= 20 ? d : '0'.repeat(20 - d.length) + d));
   if (keyCache.size > 300_000) keyCache.clear();
   keyCache.set(name, s);
   return s;

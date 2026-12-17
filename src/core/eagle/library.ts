@@ -6,6 +6,7 @@ import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, unlink } from
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { ItemRecord, LibraryRecord } from '../../shared/types';
 import type { ChangeContext, JournalGroup } from '../journal';
+import { mapLimit } from '../pool';
 import { assertWritable } from '../safety/writeGuard';
 import {
   copyFileGuarded,
@@ -108,10 +109,9 @@ interface EagleOpenOptions {
   retryDelayMs?: number;
   /** Quiet time before mtime.json is written (default 1000 ms). */
   mtimeDelayMs?: number;
-  mtimeMaxWaitMs?: number;
   /** How long the batched mtime.json write may keep failing before it is reported (default 60000). */
   mtimeReportAfterMs?: number;
-  /** Failures of background work (the batched mtime.json write, the root backup copy). */
+  /** A batched mtime.json write that keeps failing. Default: logged. */
   onError?: (err: unknown) => void;
   /** Journal bytes a thumbnail refresh may spend per action (default 64 MB). */
   thumbJournalBudget?: number;
@@ -152,7 +152,6 @@ export class Library {
   private readonly journal: JournalSink;
   private readonly nameMaxChars: number;
   private readonly retryDelayMs: number;
-  private readonly onError?: (err: unknown) => void;
   private readonly mtime: MtimeBatcher;
   private readonly itemLock = new KeyedLock();
   private readonly rootLock = new KeyedLock();
@@ -172,15 +171,14 @@ export class Library {
     this.journal = opts.journal;
     this.nameMaxChars = opts.nameMaxChars;
     this.retryDelayMs = opts.retryDelayMs ?? RETRY_DELAY_MS;
-    this.onError = opts.onError;
     this.thumbBudget = opts.thumbJournalBudget ?? THUMB_JOURNAL_BUDGET;
     this.mtime = new MtimeBatcher({
       root,
       delayMs: opts.mtimeDelayMs,
-      maxWaitMs: opts.mtimeMaxWaitMs,
       reportAfterMs: opts.mtimeReportAfterMs,
       onWrite: (rel) => this.noteWrite(rel),
-      onError: opts.onError,
+      onError:
+        opts.onError ?? ((e) => console.error('[boogie] background library write failed', e)),
     });
   }
 
@@ -448,33 +446,22 @@ export class Library {
     this.assertCanWrite();
     const unique = [...new Set(ids)];
     const results = new Map<string, ItemWrite>();
-    let fatal: unknown;
-    let failed = false;
-    let next = 0;
-    const worker = async () => {
-      while (!failed) {
-        const id = unique[next++];
-        if (id === undefined) return;
-        if (!isItemId(id)) {
-          onSkip?.(id, 'not a valid item id');
-          continue;
-        }
+    try {
+      await mapLimit(unique, BATCH_CONCURRENCY, async (id) => {
+        if (!isItemId(id)) return onSkip?.(id, 'not a valid item id');
         try {
           const w = await this.updateItem(id, mutate, ctx);
           if (w) results.set(id, w);
         } catch (err) {
-          if (isSkippableItemError(err)) onSkip?.(id, err.message);
-          else {
-            failed = true;
-            fatal = err;
-          }
+          if (!isSkippableItemError(err)) throw err;
+          onSkip?.(id, err.message);
         }
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(BATCH_CONCURRENCY, unique.length) }, worker));
-    const writes = unique.flatMap((id) => results.get(id) ?? []);
-    if (failed) throw writes.length ? new PartialWriteError(writes, fatal) : fatal;
-    return writes;
+      });
+    } catch (fatal) {
+      const writes = unique.flatMap((id) => results.get(id) ?? []);
+      throw writes.length ? new PartialWriteError(writes, fatal) : fatal;
+    }
+    return unique.flatMap((id) => results.get(id) ?? []);
   }
 
   async renameItem(id: string, newName: string, ctx: ChangeContext): Promise<ItemWrite | null> {
@@ -797,7 +784,6 @@ export class Library {
       journal: this.journal,
       retryDelayMs: this.retryDelayMs,
       marked: (rels, fn) => this.marked(rels, fn),
-      onError: this.onError,
     };
   }
 

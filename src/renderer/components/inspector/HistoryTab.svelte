@@ -63,10 +63,10 @@
     width: 100%;
     height: 30px;
     margin-top: 10px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--chip);
     color: var(--tx);
-    font-size: 12px;
+    font-size: var(--fs-body);
     cursor: pointer;
   }
   .more:disabled {

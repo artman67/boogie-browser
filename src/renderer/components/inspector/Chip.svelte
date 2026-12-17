@@ -43,7 +43,7 @@
     height: 24px;
     border-radius: 5px;
     background: var(--chip);
-    font-size: 12px;
+    font-size: var(--fs-body);
     white-space: nowrap;
   }
   .chip.ghost {
@@ -72,7 +72,7 @@
     text-overflow: ellipsis;
   }
   .sub {
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     color: var(--fa);
   }
   .rm .main {

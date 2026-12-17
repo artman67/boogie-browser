@@ -128,10 +128,10 @@
     gap: 8px;
     margin-bottom: 10px;
     padding: 6px 8px 6px 10px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: color-mix(in srgb, var(--warn) 14%, transparent);
     color: var(--warn);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .msg {
     flex: 1;
@@ -145,7 +145,7 @@
     border-radius: 5px;
     background: var(--chip);
     color: var(--tx);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     cursor: pointer;
   }
   .trash button:disabled {

@@ -156,7 +156,7 @@ export async function launch({
     ...process.env,
     BOOGIE_HOME: home,
     BOOGIE_WRITABLE_ROOTS: WORK,
-    BOOGIE_PICTURE_SEARCH: 'off', // no 690 MB model download per test home
+    BOOGIE_MODEL_URL: 'http://127.0.0.1:9/', // a click on Download never fetches the real 690 MB
     ELECTRON_OZONE_PLATFORM_HINT: 'x11',
     XDG_SESSION_TYPE: 'x11',
     ...env,

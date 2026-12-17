@@ -93,8 +93,8 @@ export async function requireFolder(ctx: Ctx, id: string): Promise<LibraryState>
 const TERMINAL = new Set<JobProgress['state']>(['done', 'failed', 'cancelled']);
 const isTerminal = (j: JobProgress) => TERMINAL.has(j.state);
 
-/** Imports run as jobs. A few routes (v2 item/add, addFromPath) must answer with the new item
- * id, so they wait here for the job to finish, with a cap. */
+/** Imports run as jobs. addFromPath must answer with the new item id, so it waits here for the
+ * job to finish, with a cap. */
 export class JobTracker {
   private seen = new Map<string, JobProgress>();
   private wakers = new Set<() => void>();

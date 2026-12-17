@@ -1,9 +1,9 @@
 // Change lists: the exact before/after an agent sees in a dry run. Pure functions, no I/O.
-// Batch rename and duplicate merge use the app's own rules (service/rename.ts, dupes planMerge),
+// Batch rename and duplicate merge use the app's own rules (shared/rename.ts, dupes planMerge),
 // so a dry run can never show something different from what gets applied.
 import type { ItemRecord, Item, ItemPatch } from '../../shared/types';
 import { planMerge } from '../dupes';
-import { expandRenameTemplate, type RenameOptions } from '../service/rename';
+import { expandRenameTemplate, type RenameOptions } from '../../shared/rename';
 import type { FolderIndex } from './folders';
 import { uniq } from './kit';
 

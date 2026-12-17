@@ -55,14 +55,14 @@ export function fakeLib(
   root: string,
   selfWrites: Map<string, number> = new Map(),
   raises: string[] = [],
-  /** The mtime.json values the library says it wrote (leave out: a library without raisedValue). */
-  values?: Map<string, number>,
+  /** The mtime.json values the library says it wrote. */
+  values: Map<string, number> = new Map(),
 ): WatchedLibrary {
   return {
     root,
     recentSelfWrites: () => selfWrites,
     recentRaises: () => raises,
-    ...(values ? { raisedValue: (id: string) => values.get(id) } : {}),
+    raisedValue: (id: string) => values.get(id),
   };
 }
 

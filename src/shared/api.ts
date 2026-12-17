@@ -225,6 +225,27 @@ export interface CoreApi {
   setAgentPaused(name: string, paused: boolean): Promise<void>;
   /** setCustomThumbnail from picture bytes instead of a path (a video frame grabbed in the viewer). */
   setCustomThumbnailBytes?(id: string, bytes: Uint8Array): Promise<MutationResult>;
+
+  // ── Picture search (on once its model is downloaded; cancel a download with cancelJob) ──
+  getPictureSearch(): Promise<PictureSearchState>;
+  /** Start downloading the model (or get the download already running). Reading starts when it is done. */
+  downloadPictureSearch(): Promise<{ jobId: string }>;
+  /** Stop its jobs and delete the model and every library's stored picture data. */
+  deletePictureSearch(): Promise<void>;
+}
+
+export interface PictureSearchState {
+  installed: boolean;
+  /** The download's size in bytes. */
+  sizeBytes: number;
+  /** What deleting frees: the model and the stored picture data. */
+  usedBytes: number;
+  /** The running picture search job (download or reading), if any. */
+  jobId: string | null;
+  /** Pictures of the window's library done (read or unreadable), of `total` live ones. */
+  read: number;
+  /** 0 when no library is open or picture search is off. */
+  total: number;
 }
 
 /** Things that need Electron. Implemented in src/app. */

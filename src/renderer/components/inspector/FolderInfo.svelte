@@ -172,7 +172,7 @@
     align-items: baseline;
     gap: 12px;
     min-height: 27px;
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   dt {
     color: var(--fa);
@@ -192,7 +192,7 @@
     margin-right: -4px;
     border-radius: 5px;
     color: var(--tx);
-    font-size: 12px;
+    font-size: var(--fs-body);
     cursor: pointer;
   }
   .sort:hover {

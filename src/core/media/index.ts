@@ -11,25 +11,22 @@ import { decodeRgb } from './pixels';
 import { previewOf } from './preview';
 import { probeFile, type ProbeResult } from './probe';
 import { makeThumbnail } from './thumbnail';
+import { shrinkImage, type ShrinkOptions } from './vips';
 
 interface MediaServiceOptions {
   cacheDir: string;
-  /** Subprocesses running at once (default 6). */
-  concurrency?: number;
   /** Kill an image tool after this long (default 30 s). */
   imageTimeoutMs?: number;
-  /** Kill ffmpeg/ffprobe after this long (default 60 s). */
-  videoTimeoutMs?: number;
 }
 
 export type MediaService = ReturnType<typeof createMediaService>;
 
 export function createMediaService(opts: MediaServiceOptions) {
   const ctx: MediaContext = {
-    runner: new Runner(Math.max(1, opts.concurrency ?? 6)),
+    runner: new Runner(6),
     cacheDir: resolve(opts.cacheDir),
     imageTimeoutMs: opts.imageTimeoutMs ?? 30_000,
-    videoTimeoutMs: opts.videoTimeoutMs ?? 60_000,
+    videoTimeoutMs: 60_000,
     previewJobs: new Map(),
     previewFailures: new Map(),
   };
@@ -52,6 +49,8 @@ export function createMediaService(opts: MediaServiceOptions) {
     md5: (path: string, signal?: AbortSignal) => md5File(resolve(path), signal),
     /** The picture squeezed to exactly w x h, as RGB bytes (transparency flattened onto white). */
     rgb: (imagePath: string, w: number, h: number) => decodeRgb(ctx, resolve(imagePath), w, h),
+    /** PNG or JPEG bytes that fit `maxEdge` (clipboard, drag icon, agents). */
+    shrink: (src: string, o: ShrinkOptions) => shrinkImage(ctx, resolve(src), o),
     isBrowserViewable,
     close: () => ctx.runner.close(),
   };
@@ -59,3 +58,4 @@ export function createMediaService(opts: MediaServiceOptions) {
 
 export type { ThumbnailResult } from './thumbnail';
 export type { ProbeResult } from './probe';
+export type { ShrinkOptions } from './vips';

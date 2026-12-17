@@ -250,7 +250,7 @@
     gap: 7px;
     height: 30px;
     padding: 0 9px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--fld);
     border: 1px solid var(--line);
     color: var(--fa);
@@ -264,7 +264,7 @@
     background: none;
     border: 0;
     outline: none;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .search input:focus-visible {
     outline: none;
@@ -293,9 +293,9 @@
     gap: 8px;
     height: 30px;
     padding: 0 6px 0 8px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     cursor: grab;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .row:hover {
     background: var(--hov);
@@ -318,7 +318,7 @@
   }
   .ct {
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-variant-numeric: tabular-nums;
     flex: none;
   }
@@ -351,6 +351,6 @@
     padding: 22px 8px;
     text-align: center;
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
 </style>

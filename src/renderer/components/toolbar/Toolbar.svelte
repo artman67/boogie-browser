@@ -194,7 +194,7 @@
     flex: none;
     width: 30px;
     height: 30px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     color: var(--mu);
   }
   .ib:hover:not(:disabled) {
@@ -238,7 +238,7 @@
     padding: 0 8px;
     border-radius: 5px;
     color: var(--mu);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .seg button:hover:not(:disabled) {
     color: var(--tx);

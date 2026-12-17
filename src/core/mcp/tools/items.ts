@@ -223,6 +223,15 @@ export function registerItemTools(tool: Tool): void {
       const offset = args.offset ?? 0;
       const ids = result.ids.slice(offset, offset + (args.limit ?? 50));
       const folders = new FolderIndex(state.folders);
+      // Without its model, looks_like is ignored: the words in query are all that searched.
+      const looksOff =
+        !!args.looks_like?.trim() &&
+        result.looksTotal === undefined &&
+        !(await call.api.getPictureSearch()).installed;
+      if (looksOff && !args.query?.trim())
+        throw new UserError(
+          'Picture search is not set up. The user can download it in Settings. Use query to search by words.',
+        );
       const { items } = await getItemsInOrder(call.api, ids);
       return {
         total,
@@ -235,6 +244,9 @@ export function registerItemTools(tool: Tool): void {
               looks_like_note: `Picture search hasn't read ${result.looksPending} of these pictures yet (it reads the library open in the window, in the background).`,
             }
           : {}),
+        ...(looksOff && {
+          looks_like_note: 'Picture search is not set up. The user can download it in Settings.',
+        }),
         ...(result.partialKeywords
           ? { note: 'No word starts with the query, so these items match it inside a word.' }
           : {}),

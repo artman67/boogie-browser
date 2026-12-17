@@ -185,7 +185,7 @@ describe('versions', () => {
 });
 
 describe('createLibrary and probeLibrary', () => {
-  it("writes Eagle's skeleton byte for byte", async () => {
+  it('writes a new library skeleton byte for byte', async () => {
     const parent = await scratch();
     const before = Date.now();
     const lib = await createLibrary(parent, 'My: Lib.library');
@@ -200,12 +200,8 @@ describe('createLibrary and probeLibrary', () => {
     expect(await readText(join(lib, 'mtime.json'))).toBe('{}');
     expect(await readText(join(lib, 'tags.json'))).toBe('{"historyTags":[],"starredTags":[]}');
     expect(await readText(join(lib, 'saved-filters.json'))).toBe('[]');
-    expect(await readText(join(lib, 'actions.json'))).toBe('[]');
     expect((await stat(join(lib, 'images'))).isDirectory()).toBe(true);
-    expect((await stat(join(lib, 'backup'))).isDirectory()).toBe(true);
     expect((await readdir(lib)).sort()).toEqual([
-      'actions.json',
-      'backup',
       'images',
       'metadata.json',
       'mtime.json',

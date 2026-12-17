@@ -105,7 +105,7 @@
     align-items: center;
     gap: 6px;
     margin-top: 7px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     white-space: nowrap;
   }
   .l :global(svg) {

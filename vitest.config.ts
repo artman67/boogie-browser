@@ -12,8 +12,9 @@ export default defineConfig({
     // Every library write in the unit suite stays under the repo's .tmp (core/safety/writeGuard),
     // so a test that forgets to fence itself can't reach a real library.
     env: {
-      BOOGIE_PICTURE_SEARCH: 'off',
       BOOGIE_WRITABLE_ROOTS: resolve(import.meta.dirname, '.tmp'),
+      // A test that starts the picture search download by mistake never fetches the real 690 MB.
+      BOOGIE_MODEL_URL: 'http://127.0.0.1:9/',
     },
   },
 });

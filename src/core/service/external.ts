@@ -19,7 +19,6 @@ import { runConflictPass } from './conflicts';
 import { currentCounts } from './group';
 import { itemsText, quoted } from './labels';
 import { rootChangeParts } from './rootChanges';
-import { allItemIds } from './sql';
 import { buildLibraryState } from './state';
 import { verifyPlan } from './storage';
 import type { Session } from './types';
@@ -288,7 +287,7 @@ export function startVerify(s: Session, opts: { pauseMs?: number } = {}): Promis
       plan.finished();
     }
     if (!plan.conflictScan) return;
-    const found = await scanItemConflicts(s.lib.root, allItemIds(s.index), {
+    const found = await scanItemConflicts(s.lib.root, s.index.allIds(), {
       concurrency: 2,
       signal,
     });

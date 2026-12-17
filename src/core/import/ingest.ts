@@ -7,6 +7,7 @@ import { mkdir, open, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import type { ItemRecord, ImportOptions, Palette } from '../../shared/types';
 import { addFolders, addTags, type NewItemInit } from '../eagle';
+import type { LibraryIndex } from '../index';
 import type { ChangeContext } from '../journal';
 import type { ProbeResult, ThumbnailResult } from '../media';
 import type { ImportDeps } from './importer';
@@ -271,21 +272,15 @@ export function extAliases(ext: string): string[] {
 }
 
 /** Live items with this byte size and type (the index has `items(size)`, so this is instant). */
-export function sameSizeAndType(index: ImportDeps['index'], size: number, ext: string): string[] {
-  const exts = extAliases(ext);
-  const rows = index.db
-    .prepare(
-      `SELECT id FROM items WHERE size = ? AND ext IN (${exts.map(() => '?').join(',')}) AND is_deleted = 0`,
-    )
-    .all(size, ...exts) as { id: string }[];
-  return rows.map((r) => r.id);
+export function sameSizeAndType(index: LibraryIndex, size: number, ext: string): string[] {
+  return index.liveIdsWithSize(size, extAliases(ext));
 }
 
 /** The hash cache is best effort: a failure here must not fail the caller. */
 export function saveHash(
-  index: ImportDeps['index'],
+  index: LibraryIndex,
   id: string,
-  h: Parameters<ImportDeps['index']['setHash']>[1],
+  h: Parameters<LibraryIndex['setHash']>[1],
 ): void {
   try {
     index.setHash(id, h);

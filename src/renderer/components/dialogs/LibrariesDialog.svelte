@@ -512,7 +512,7 @@
     place-items: center;
     border-radius: 9px;
     font-weight: 600;
-    font-size: 12px;
+    font-size: var(--fs-body);
     background: linear-gradient(135deg, var(--chip), var(--hov));
     border: 1px solid var(--chip-line);
   }
@@ -542,7 +542,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--fa);
     min-width: 0;
   }
@@ -558,7 +558,7 @@
     align-items: center;
     gap: 6px;
     flex: none;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
   }
   .rowerr {
@@ -574,7 +574,7 @@
     align-items: center;
     gap: 8px;
     min-width: 0;
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .tog {
     flex: none;
@@ -652,7 +652,7 @@
     align-items: center;
   }
   .flabel {
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
     white-space: nowrap;
   }
@@ -670,8 +670,8 @@
     padding: 0 9px;
     background: var(--fld);
     border: 1px solid var(--line);
-    border-radius: 6px;
-    font-size: 12.5px;
+    border-radius: var(--radius);
+    font-size: var(--fs-body-lg);
     color: var(--mu);
   }
   .name {
@@ -679,7 +679,7 @@
     min-width: 0;
   }
   .opt {
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--fa);
   }
   @media (prefers-reduced-motion: reduce) {
@@ -703,6 +703,6 @@
     align-items: center;
     padding: 0 9px;
     font-family: var(--font);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
 </style>

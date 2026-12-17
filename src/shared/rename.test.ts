@@ -11,6 +11,8 @@ describe('expandRenameTemplate', () => {
     expect(out[0]).toBe('Study 01');
     expect(out[11]).toBe('Study 12');
     expect(expandRenameTemplate('%N', [src('a'), src('b')], { start: 99 })).toEqual(['099', '100']);
+    // The picker previews only the first few, padded as the whole batch will be.
+    expect(expandRenameTemplate('%N', [src('a')], { total: 100 })).toEqual(['001']);
   });
 
   it('keeps the original name with * and fills date and tag tokens', () => {

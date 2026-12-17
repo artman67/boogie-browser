@@ -144,10 +144,10 @@
     gap: 7px;
     background: var(--fld);
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--radius);
     padding: 7px 9px;
     margin-bottom: 8px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     line-height: 1.4;
   }
   .fld:focus-within {

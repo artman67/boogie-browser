@@ -160,7 +160,7 @@
     padding: 6px 8px 0;
     background: var(--strip);
     border-bottom: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     color: var(--mu);
     user-select: none;
     -webkit-app-region: drag;
@@ -213,7 +213,7 @@
   .ct {
     flex: none;
     color: var(--fa);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     font-variant-numeric: tabular-nums;
   }
   .x {
@@ -243,7 +243,7 @@
     background: var(--panel);
     border: 1px solid var(--panel-line);
     color: var(--tx);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     pointer-events: none;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
   }

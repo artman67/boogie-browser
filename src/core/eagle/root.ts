@@ -1,8 +1,8 @@
 // Pure helpers for the library's root metadata.json (folders, smart folders, quick access, tag
-// groups). They work on the raw parsed record, keep the key order of anything they don't touch,
-// and return whether they changed something, so they slot straight into
-// `lib.updateRoot((root) => addFolder(root, {...}), ctx)`. Writing (version guard, backup, ...)
-// is the adapter's job; this file never touches the disk.
+// groups). They work on the raw parsed record, keep the key order of anything they don't touch
+// (a new key is appended), and return whether they changed something, so they slot straight into
+// `lib.updateRoot((root) => addFolder(root, {...}), ctx)`. Writing (version guard, ...) is the
+// library's job; this file never touches the disk.
 import type {
   FolderRecord,
   LibraryRecord,
@@ -34,63 +34,7 @@ const ORDER_BYS: readonly string[] = [
   'RANDOM',
 ];
 
-// ───────────────────────── key order ─────────────────────────
-// Eagle rewrites every folder record with the same key order, so a NEW key goes where Eagle would
-// put it (not at the end) when the record is well formed. Unknown keys never move.
-
-const FOLDER_KEYS = [
-  'id',
-  'name',
-  'description',
-  'children',
-  'modificationTime',
-  'tags',
-  'extendTags',
-  'pinyin',
-  'icon',
-  'iconColor',
-  'password',
-  'passwordTips',
-  'coverId',
-  'orderBy',
-  'sortIncrease',
-];
-const SMART_KEYS = [
-  'id',
-  'icon',
-  'iconColor',
-  'name',
-  'description',
-  'modificationTime',
-  'conditions',
-  'children',
-  'orderBy',
-  'sortIncrease',
-];
-const GROUP_KEYS = ['id', 'name', 'tags', 'color', 'description'];
-
 type Bag = Record<string, unknown>;
-
-/** Set `key`; a key already present keeps its position, a new one is slotted in by `order`. */
-function setOrdered(rec: object, key: string, value: unknown, order: readonly string[]): void {
-  const o = rec as Bag;
-  if (key in o) {
-    o[key] = value;
-    return;
-  }
-  const rank = order.indexOf(key);
-  const nextKey = Object.keys(o).find((k) => order.indexOf(k) > rank);
-  if (rank < 0 || nextKey === undefined) {
-    o[key] = value;
-    return;
-  }
-  const entries = Object.entries(o);
-  for (const [k] of entries) delete o[k];
-  for (const [k, v] of entries) {
-    if (k === nextKey) o[key] = value;
-    o[k] = v;
-  }
-}
 
 function deleteKey(rec: object, key: string): boolean {
   if (!(key in rec)) return false;
@@ -238,7 +182,7 @@ export function autoTagsFor(root: LibraryRecord, folderId: string): string[] {
 
 // ───────────────────────── folders: editing ─────────────────────────
 
-/** Add a folder (top level, or under `parentId`) and return its id. Record keys follow Eagle's order. */
+/** Add a folder (top level, or under `parentId`) and return its id. */
 export function addFolder(
   root: LibraryRecord,
   opts: { name: string; parentId?: string | null; iconColor?: FolderColor | null; now?: number },
@@ -259,10 +203,10 @@ export function addFolder(
     children: [],
     modificationTime: now,
     tags: [],
+    ...(opts.iconColor ? { iconColor: checkColor(opts.iconColor) } : {}),
     password: '',
     passwordTips: '',
   };
-  if (opts.iconColor) setOrdered(rec, 'iconColor', checkColor(opts.iconColor), FOLDER_KEYS);
   siblings.push(rec);
   return id;
 }
@@ -282,7 +226,7 @@ export function updateFolder(root: LibraryRecord, id: string, patch: FolderPatch
   let changed = false;
   const set = (key: string, value: unknown) => {
     if (JSON.stringify((f as Bag)[key]) === JSON.stringify(value) && key in f) return;
-    setOrdered(f, key, value, FOLDER_KEYS);
+    (f as Bag)[key] = value;
     changed = true;
   };
   if (patch.name !== undefined) set('name', sanitizeFolderName(patch.name));
@@ -408,7 +352,7 @@ export function updateSmartFolder(
   let changed = false;
   const set = (key: string, value: unknown) => {
     if (key in f && JSON.stringify((f as Bag)[key]) === JSON.stringify(value)) return false;
-    setOrdered(f, key, value, SMART_KEYS);
+    (f as Bag)[key] = value;
     changed = true;
     return true;
   };
@@ -517,13 +461,12 @@ export function upsertTagGroup(root: LibraryRecord, input: TagGroupInput, index?
     name: '',
     tags: [],
   };
-  setOrdered(g, 'name', cleanLabel(input.name), GROUP_KEYS);
-  setOrdered(g, 'tags', cleanGroupTags(input.tags), GROUP_KEYS);
+  g.name = cleanLabel(input.name);
+  g.tags = cleanGroupTags(input.tags);
   if (input.color === null) deleteKey(g, 'color');
-  else if (input.color !== undefined) setOrdered(g, 'color', input.color, GROUP_KEYS);
+  else if (input.color !== undefined) g.color = input.color;
   if (input.description === null) deleteKey(g, 'description');
-  else if (input.description !== undefined)
-    setOrdered(g, 'description', input.description, GROUP_KEYS);
+  else if (input.description !== undefined) g.description = input.description;
   if (!existing) groups.push(g);
   if (index !== undefined) {
     groups.splice(groups.indexOf(g), 1);

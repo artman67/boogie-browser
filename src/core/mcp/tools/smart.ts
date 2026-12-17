@@ -3,7 +3,7 @@
 // read them.
 import { z } from 'zod';
 import type { FolderColor, LibraryState, SmartFolderNode } from '../../../shared/types';
-import { checkConditions } from '../../http/smartRules';
+import { checkConditions } from './smartRules';
 import { type Change } from '../changes';
 import { UserError } from '../errors';
 import { type Tool, TWO_STEP, writableLibrary } from '../kit';

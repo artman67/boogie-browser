@@ -114,7 +114,7 @@
     align-items: baseline;
     gap: 10px;
     padding: 3px 0;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .t {
     flex: 1;

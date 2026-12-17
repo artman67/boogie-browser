@@ -1,7 +1,7 @@
-// Eagle-compatible HTTP API (port 41595) and browser-extension server (port 41593), so the Eagle
-// extensions, the Obsidian Eagle plugin and scripts written for Eagle's API work with Boogie.
-// Everything goes through CoreHost: extension saves as "Browser extension", other writes as
-// "API client", so the History tab says where a change came from.
+// Eagle-compatible HTTP API (port 41595) and browser-extension server (port 41593): only what
+// Eagle's browser extension uses, plus the item routes a few tools (such as an Obsidian plugin)
+// use to add, list and read items. Everything goes through CoreHost: extension saves as "Browser
+// extension", other writes as "API client", so the History tab says where a change came from.
 import { join } from 'node:path';
 import type { CoreHost } from '../service';
 import type { Ctx, OpenTarget } from './context';
@@ -11,7 +11,6 @@ import { extensionRoutes } from './extension';
 import type { Opened } from './server';
 import { MAX_BODY_BYTES, closeServer, createListener, openPort } from './server';
 import { v1Routes } from './v1';
-import { v2Routes } from './v2';
 
 export interface CompatServerOptions {
   /** Default 41595. Tests pass 0 for a free port. */
@@ -71,7 +70,7 @@ export async function startEagleCompatServer(
   const api = await openPort(
     apiWant,
     hosts,
-    createListener({ ...v1Routes(ctx), ...v2Routes(ctx) }, ctx, { kind: 'api', maxBodyBytes }),
+    createListener(v1Routes(ctx), ctx, { kind: 'api', maxBodyBytes }),
     opts.timeoutMs,
   );
   const ext = await openPort(

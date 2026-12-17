@@ -36,7 +36,7 @@
     gap: 10px;
     min-height: 34px;
     padding: 5px 10px 5px 14px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     border-bottom: 1px solid color-mix(in srgb, var(--warn) 32%, transparent);
     background: color-mix(in srgb, var(--warn) 11%, transparent);
     color: var(--tx);

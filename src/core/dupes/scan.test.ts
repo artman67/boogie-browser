@@ -156,28 +156,18 @@ describe('exact scan', () => {
     expect(await scanDuplicates({ mode: 'exact' }, cur, [cur], fakeMedia())).toHaveLength(1);
   });
 
-  it('limits the current library by scope (folder, with or without subfolders)', async () => {
+  it('limits the current library to the given ids (the service resolves folders and tags)', async () => {
     const lib = makeSource(dir, 'scoped');
     const x = bytes(1500, 8);
-    lib.add({ id: 'P1', name: 'p1', bytes: x, folders: ['F'] });
-    lib.add({ id: 'P2', name: 'p2', bytes: x, folders: ['F'] });
-    lib.add({ id: 'P3', name: 'p3', bytes: x, folders: ['G'] }); // a child folder of F
-    lib.add({ id: 'P4', name: 'p4', bytes: x }); // unfiled
-    lib.db.prepare('INSERT INTO folder_closure VALUES (?,?)').run('F', 'F');
-    lib.db.prepare('INSERT INTO folder_closure VALUES (?,?)').run('F', 'G');
-    lib.db.prepare('INSERT INTO folder_closure VALUES (?,?)').run('G', 'G');
+    for (const id of ['P1', 'P2', 'P3']) lib.add({ id, name: id, bytes: x });
 
     const scan = (scope: object) =>
       scanDuplicates({ mode: 'exact', scope: scope as never }, lib, [], fakeMedia());
-    expect(
-      ids((await scan({ kind: 'folder', id: 'F', includeSubfolders: false }))[0]).sort(),
-    ).toEqual(['P1', 'P2']);
-    expect(
-      ids((await scan({ kind: 'folder', id: 'F', includeSubfolders: true }))[0]).sort(),
-    ).toEqual(['P1', 'P2', 'P3']);
-    expect(await scan({ kind: 'uncategorized' })).toEqual([]); // P4 alone: nothing to pair with
-    expect(await scan({ kind: 'trash' })).toEqual([]);
-    await expect(scan({ kind: 'smartFolder', id: 'S' })).rejects.toThrow(/smart folder/i);
+    expect(ids((await scan({ kind: 'ids', ids: ['P1', 'P2'] }))[0]).sort()).toEqual(['P1', 'P2']);
+    expect(await scan({ kind: 'ids', ids: ['P3'] })).toEqual([]); // alone: nothing to pair with
+    await expect(scan({ kind: 'folder', id: 'F', includeSubfolders: true })).rejects.toThrow(
+      /can't be limited/,
+    );
   });
 });
 

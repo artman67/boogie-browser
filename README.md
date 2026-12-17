@@ -30,8 +30,8 @@ This is an independent project. It is not made by or affiliated with the makers 
 - Every change goes into a history kept outside the library for 90 days, and most changes can be
   undone from there.
 - Optional sharing for a library that other people edit too (see below).
-- A local web API on ports 41595 and 41593, so Eagle's browser extension, and other tools written
-  for its API, can save to the library.
+- A local web API on ports 41595 and 41593, so Eagle's browser extension can save to the library,
+  and other tools written for its API can add, list and read items.
 - An MCP server for AI agents (port 41597, bearer token). Renames, moves, deletes and other
   changes to what is already there, and anything touching many items, come back as a dry run
   first and are applied with a second call.

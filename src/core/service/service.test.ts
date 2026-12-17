@@ -12,7 +12,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { JobProgress, LibraryState } from '../../shared/types';
+import type { JobProgress, LibraryState, Scope } from '../../shared/types';
 import { openSandbox, type Sandbox } from './testSandbox';
 
 let sb: Sandbox | null = null;
@@ -544,10 +544,13 @@ describe('imports and duplicates', () => {
     expect((await s.host.api.listHistory()).filter((h) => h.kind === 'import')).toHaveLength(1);
   });
 
-  it('finds exact duplicates, also inside a smart folder only', async () => {
+  it('finds exact duplicates, also inside a smart folder or a folder, never in a locked one', async () => {
     const s = await open();
     const files = pngs(s.dir, 3, 'twin');
-    await s.job((await s.host.api.importPaths(files, { onDuplicate: 'keep-both' })).jobId);
+    const imported = await s.job(
+      (await s.host.api.importPaths(files, { onDuplicate: 'keep-both' })).jobId,
+    );
+    const twins = (imported.result as { added: string[] }).added;
     const smart = await s.host.api.createSmartFolder('Twins', [
       {
         rules: [
@@ -557,12 +560,27 @@ describe('imports and duplicates', () => {
         match: 'OR',
       },
     ]);
-    const scan = async (scope?: { kind: 'smartFolder'; id: string }) => {
+    const scan = async (scope?: Scope) => {
       const job = await s.job((await s.host.api.findDuplicates({ mode: 'exact', scope })).jobId);
       expect(job.state).toBe('done');
       return (job.result as { members: unknown[] }[]).map((g) => g.members.length);
     };
     expect(await scan()).toEqual([3]);
     expect(await scan({ kind: 'smartFolder', id: smart.id })).toEqual([2]);
+
+    // One twin is also in a password-locked folder: a folder scan skips it, as the grid does.
+    const pairs = await s.host.api.createFolder('Pairs', null);
+    const locked = await s.host.api.createFolder('Private', null);
+    await s.host.api.updateItems(twins, { addFolders: [pairs.id] });
+    await s.host.api.updateItems([twins[0]], { addFolders: [locked.id] });
+    const folder = { kind: 'folder', id: pairs.id, includeSubfolders: true } as const;
+    expect(await scan(folder)).toEqual([3]);
+    const rootPath = join(s.libPath, 'metadata.json');
+    const root = JSON.parse(readFileSync(rootPath, 'utf8'));
+    root.folders.find((f: { id: string }) => f.id === locked.id).password = 'x';
+    root.modificationTime += 1;
+    writeFileSync(rootPath, JSON.stringify(root));
+    await s.host.api.refresh({ full: true });
+    expect(await scan(folder)).toEqual([2]);
   });
 });

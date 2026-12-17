@@ -18,7 +18,7 @@
 <style>
   .hd {
     padding: 14px 18px 8px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-weight: 600;
     color: var(--mu);
   }

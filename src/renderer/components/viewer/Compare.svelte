@@ -245,7 +245,7 @@
   .cmp {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: var(--z-viewer);
     display: flex;
     flex-direction: column;
     background: var(--bg);
@@ -292,7 +292,7 @@
     padding: 0 10px;
     border-radius: 5px;
     color: var(--mu);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .seg button.on {
     background: var(--chip);
@@ -310,7 +310,7 @@
     padding: 0 10px;
     border-radius: var(--radius);
     color: var(--mu);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .txt:hover {
     background: var(--hov);
@@ -324,7 +324,7 @@
     padding: 0 6px;
     border-radius: var(--radius);
     color: var(--mu);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     white-space: nowrap;
   }
   .sync:hover {
@@ -400,7 +400,7 @@
     padding: 0 12px;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     white-space: nowrap;
     overflow: hidden;
   }
@@ -415,7 +415,7 @@
     margin-left: auto;
     align-self: center;
     color: var(--fa);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     font-variant-numeric: tabular-nums;
   }
   .stage {
@@ -458,7 +458,7 @@
     position: relative;
     width: 12px;
     height: 36px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--tx);
     box-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
   }
@@ -474,10 +474,10 @@
     align-items: baseline;
     gap: 6px;
     padding: 4px 9px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: rgba(20, 21, 24, 0.78);
     color: var(--tx);
-    font-size: 12px;
+    font-size: var(--fs-body);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

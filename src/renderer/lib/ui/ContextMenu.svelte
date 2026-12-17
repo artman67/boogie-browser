@@ -223,11 +223,11 @@
   .scrim {
     position: fixed;
     inset: 0;
-    z-index: 90;
+    z-index: var(--z-menu);
   }
   .menu {
     position: fixed;
-    z-index: 91;
+    z-index: calc(var(--z-menu) + 1);
     min-width: 200px;
     padding: 5px;
     border-radius: 9px;
@@ -255,8 +255,8 @@
     width: 100%;
     height: 28px;
     padding: 0 10px 0 6px;
-    border-radius: 6px;
-    font-size: 12.5px;
+    border-radius: var(--radius);
+    font-size: var(--fs-body-lg);
     text-align: left;
     position: relative;
   }
@@ -294,7 +294,7 @@
     /* Room between a long label and its key hint ("Shape and aspect ratio   Alt S"). */
     padding-left: 16px;
     color: var(--fa);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
   }
   .sep {
     height: 1px;

@@ -314,7 +314,7 @@
     gap: 12px;
     padding: 7px 0;
     border-top: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .newf,
   .on {
@@ -324,7 +324,7 @@
   }
   .arrow {
     color: var(--fa);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     white-space: nowrap;
   }
   .old {
@@ -352,7 +352,7 @@
     gap: 12px;
     padding: 6px 0;
     border-top: 1px solid var(--line);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .fn {
     flex: 0 1 45%;

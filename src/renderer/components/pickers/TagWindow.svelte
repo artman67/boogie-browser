@@ -298,7 +298,7 @@
   }
   .n {
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .inrow {
     display: flex;
@@ -336,7 +336,7 @@
   }
   h6 {
     margin: 10px 8px 4px;
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -387,14 +387,14 @@
   }
   .d {
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-variant-numeric: tabular-nums;
   }
   .empty,
   .note,
   .ro {
     margin: 10px 16px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--fa);
   }
   .ro {
@@ -410,17 +410,17 @@
     gap: 16px;
     padding: 8px 12px 8px 18px;
     border-top: 1px solid var(--line);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .done {
     margin-left: auto;
     height: 26px;
     padding: 0 12px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--chip);
     color: var(--tx);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .done:hover {
     background: var(--chip-line);

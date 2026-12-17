@@ -223,11 +223,11 @@
     gap: 8px;
     height: 30px;
     padding: 0 6px 0 9px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--fld);
     border: 1px solid var(--line);
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .tagin.on {
     border-color: var(--bl);
@@ -271,7 +271,7 @@
     height: 28px;
     padding: 0 8px;
     border-radius: 5px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     text-align: left;
     cursor: pointer;
   }

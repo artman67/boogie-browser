@@ -8,7 +8,7 @@
   import { items } from '../../lib/stores/items.svelte';
   import { library } from '../../lib/stores/library.svelte';
   import Modal from '../dialogs/Modal.svelte';
-  import { normalizeStart, regexError, renamePreview, type RenameSource } from './renameTemplate';
+  import { expandRenameTemplate, regexError, type RenameSource } from '../../../shared/rename';
 
   let { ids, onclose }: { ids: string[]; onclose: () => void } = $props();
 
@@ -57,13 +57,12 @@
   });
 
   const badRegex = $derived(regex && find ? regexError(find) : null);
+  // An empty template keeps the names; a bad pattern is left out until it is fixed.
   const preview = $derived(
-    renamePreview(sources, template, {
-      start: normalizeStart(start),
-      find,
-      replace,
-      regex,
+    expandRenameTemplate(template || '*', sources, {
+      start,
       total: ids.length,
+      ...(find && !badRegex ? { find, replace, regex } : {}),
     }),
   );
   const clean = $derived(name.trim());
@@ -89,7 +88,7 @@
     const res = await mutate(
       () =>
         api.renameItems(ids, template || '*', {
-          start: normalizeStart(start),
+          start,
           ...(find ? { find, replace, regex } : {}),
         }),
       `Renamed ${plural(ids.length, 'item')}`,
@@ -285,7 +284,7 @@
   .f {
     display: block;
     margin: 12px 0 5px;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     font-weight: 600;
     color: var(--fa);
   }
@@ -304,10 +303,10 @@
     gap: 7px;
     height: 26px;
     padding: 0 10px 0 6px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--chip);
     border: 1px solid var(--chip-line);
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
   }
   .tok:hover {
@@ -315,7 +314,7 @@
     border-color: var(--mu);
   }
   .tok code {
-    font: 600 11.5px var(--mono);
+    font: 600 var(--fs-small) var(--mono);
     color: var(--link);
     min-width: 18px;
     text-align: center;
@@ -330,12 +329,12 @@
     align-items: center;
     gap: 8px;
     margin-top: 10px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
   }
   .err {
     margin: 6px 0 0;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--err);
   }
   .pv {
@@ -354,7 +353,7 @@
     gap: 6px;
     height: 28px;
     padding: 0 12px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .tr .o {
     color: var(--fa);
@@ -373,12 +372,12 @@
   }
   .hint {
     margin: 4px 12px;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .ro {
     margin: 6px 18px 0;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--warn);
   }
   .foot {
@@ -392,7 +391,7 @@
   }
   .k {
     margin-right: auto;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .btn {
@@ -400,7 +399,7 @@
     padding: 0 14px;
     border-radius: 7px;
     background: var(--chip);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .btn:hover:not(:disabled) {
     background: var(--chip-line);

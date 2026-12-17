@@ -42,7 +42,7 @@
   .ql {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: var(--z-viewer);
     display: grid;
     place-items: center;
     animation: fade 120ms ease-out;
@@ -83,7 +83,7 @@
     padding: 8px 16px 10px;
     border-top: 1px solid var(--line);
     background: var(--bg);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .n {
     max-width: 60%;

@@ -10,6 +10,7 @@
   import { errorText } from '../../lib/edit';
   import { LAYOUTS, toggleSubfolders } from '../../lib/prefs';
   import Modal from './Modal.svelte';
+  import PictureSearchSection from './PictureSearchSection.svelte';
   import { clampInt, extensionStatus, mcpCommand, mcpStatus } from './settings';
 
   const s = $derived(library.settings);
@@ -209,6 +210,8 @@
       </div>
     {/if}
   </section>
+
+  <PictureSearchSection />
 
   <section class="dg-section">
     <h3>Safety limits</h3>

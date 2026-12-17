@@ -105,7 +105,7 @@
     height: 26px;
     padding: 0 8px;
     border-radius: 5px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     text-align: left;
     cursor: pointer;
   }
@@ -149,6 +149,6 @@
   .none {
     padding: 8px;
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
 </style>

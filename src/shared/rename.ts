@@ -1,9 +1,10 @@
-// Batch rename templates (Eagle's tokens). Pure: no I/O.
+// Batch rename templates (Eagle's tokens). Pure: no I/O. The service writes these names and the
+// rename picker previews them with the same function.
 //   *     the original name
 //   %N    running number from `start`, zero-padded to the width of the last number
 //   %D    date added as YYYYMMDD        %DD   YYYY-MM-DD        %DDD  YYYY-MM-DD HH.mm.ss
 //   %T    the item's tags joined by ", "
-// find/replace (plain text, or a regular expression) runs after the template.
+// find/replace (plain text, or a regular expression) runs after the template. Dates use local time.
 
 export interface RenameSource {
   name: string;
@@ -17,9 +18,26 @@ export interface RenameOptions {
   find?: string;
   replace?: string;
   regex?: boolean;
+  /** How many items the whole batch has, when `sources` is only the first few (for %N padding). */
+  total?: number;
 }
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');
+
+/** Only whole numbers from 0 up; anything else means 1. */
+function normalizeStart(n: unknown): number {
+  return Number.isInteger(n) && (n as number) >= 0 ? (n as number) : 1;
+}
+
+/** Null when the pattern is fine, else the engine's message. */
+export function regexError(pattern: string): string | null {
+  try {
+    new RegExp(pattern, 'g');
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : 'Not a valid pattern';
+  }
+}
 
 function formatDate(ms: number, token: 'D' | 'DD' | 'DDD'): string {
   const d = new Date(ms);
@@ -29,14 +47,14 @@ function formatDate(ms: number, token: 'D' | 'DD' | 'DDD'): string {
   return `${day} ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}`;
 }
 
+/** New names for `sources`, in order (also the numbering order). Throws on a bad regex. */
 export function expandRenameTemplate(
   template: string,
   sources: readonly RenameSource[],
   opts: RenameOptions = {},
 ): string[] {
-  const start =
-    Number.isInteger(opts.start) && (opts.start as number) >= 0 ? (opts.start as number) : 1;
-  const width = String(start + Math.max(0, sources.length - 1)).length;
+  const start = normalizeStart(opts.start);
+  const width = String(start + Math.max(0, (opts.total ?? sources.length) - 1)).length;
   let find: RegExp | null = null;
   if (opts.find) {
     try {

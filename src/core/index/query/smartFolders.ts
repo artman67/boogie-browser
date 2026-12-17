@@ -1,8 +1,10 @@
-// Smart folders: Eagle's rule language.
+// Smart folders: the rule language stored in the library.
+//
+// A smart folder's rules live in the library file, so the same folder must show the same items
+// here and in Eagle. That is why the odd cases below follow Eagle (see the notes at each rule).
 //
 // Two implementations of the same rules:
-//  - `evaluateSmartFolder` runs the rules on one parsed item record. It is the reference, and
-//    copies Eagle's quirks on purpose so counts match Eagle's (see the notes at each rule).
+//  - `evaluateSmartFolder` runs the rules on one parsed item record. It is the reference.
 //  - `compileSmartFolder` turns the easy rule families into SQL over the index columns so a folder
 //    over 85k items does not need 85k JSON parses. Anything it can't express exactly (regex, comments,
 //    camera metadata, color, folderName, folders, ...) is left to the reference evaluator, which the

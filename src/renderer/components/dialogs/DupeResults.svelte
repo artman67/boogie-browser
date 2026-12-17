@@ -214,7 +214,7 @@
     padding: 8px 0;
     margin-bottom: 6px;
     background: var(--panel);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .sum {
     font-weight: 600;

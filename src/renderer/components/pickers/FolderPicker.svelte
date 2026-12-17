@@ -312,7 +312,7 @@
     color: var(--fa);
   }
   .ctx {
-    font-size: 12px;
+    font-size: var(--fs-body);
     white-space: nowrap;
   }
   .list {
@@ -323,7 +323,7 @@
   }
   h6 {
     margin: 10px 10px 4px;
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -356,7 +356,7 @@
     flex: 1 1 0;
     min-width: 0;
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -368,12 +368,12 @@
   }
   .d {
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     font-variant-numeric: tabular-nums;
   }
   .empty {
     margin: 12px 18px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     color: var(--fa);
   }
   .ro {
@@ -384,7 +384,7 @@
     gap: 16px;
     padding: 10px 18px;
     border-top: 1px solid var(--line);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
     flex: none;
   }

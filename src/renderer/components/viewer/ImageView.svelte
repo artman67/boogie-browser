@@ -211,11 +211,11 @@
     transform: translateX(-50%);
     margin: 0;
     padding: 4px 12px;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     background: var(--panel);
     border: 1px solid var(--panel-line);
     color: var(--mu);
-    font-size: 12px;
+    font-size: var(--fs-body);
     pointer-events: none;
   }
   .err {

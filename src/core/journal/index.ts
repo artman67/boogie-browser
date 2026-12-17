@@ -50,8 +50,6 @@ export interface ChangeContext {
 interface JournalOptions {
   /** Journal root, e.g. ~/.local/share/boogie-browser/journal. One folder per library inside. */
   dir: string;
-  /** How long history is kept. Default 90. */
-  retentionDays?: number;
   /** Clock, for tests. */
   now?: () => number;
 }
@@ -66,6 +64,8 @@ interface StoredItem {
 
 const MAX_ITEM_IDS = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long history is kept. */
+const RETENTION_MS = 90 * DAY_MS;
 /** A "seen" pending row is dropped this long after it was marked. */
 const SEEN_KEEP_MS = DAY_MS;
 
@@ -214,12 +214,10 @@ export class Journal implements JournalSink {
   /** markUndone can arrive before the undo group commits; the link waits for the commit. */
   private pendingUndoOf = new Map<string, string>();
   private readonly now: () => number;
-  private readonly retentionMs: number;
 
   constructor(private readonly opts: JournalOptions) {
     // Looked up on every call, so a test's faked Date.now is seen.
     this.now = opts.now ?? (() => Date.now());
-    this.retentionMs = (opts.retentionDays ?? 90) * DAY_MS;
   }
 
   // ───────────────────────── JournalSink (what the Eagle adapter calls) ─────────────────────────
@@ -652,7 +650,7 @@ export class Journal implements JournalSink {
    * never pruned automatically.
    */
   private prune(db: Database.Database): void {
-    const cutoff = this.now() - this.retentionMs;
+    const cutoff = this.now() - RETENTION_MS;
     const old = 'at < ? AND NOT EXISTS (SELECT 1 FROM moved_out m WHERE m.group_id = groups.id)';
     db.transaction(() => {
       db.prepare('DELETE FROM partner_pending WHERE seen = 1 AND at < ?').run(

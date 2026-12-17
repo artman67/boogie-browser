@@ -12,7 +12,6 @@ import type {
 import { findSmartFolder } from '../eagle';
 import { editItems, ensureWritable, runGroup, sharedWarning, toResult, writeRoot } from './group';
 import { itemsText, quoted } from './labels';
-import { itemIdsInFolders } from './sql';
 import type { Session } from './types';
 import * as edits from '../eagle/edits';
 import * as tree from '../eagle/root';
@@ -150,7 +149,7 @@ export async function deleteFolder(
   if (!folder) throw new Error('That folder does not exist.');
   const gone = tree.descendantIds(s.root, id, true);
   const goneSet = new Set(gone);
-  const affected = itemIdsInFolders(s.index, gone);
+  const affected = s.index.idsInFolders(gone);
 
   const { entry, t } = await runGroup(
     s,

@@ -62,7 +62,7 @@
     align-items: center;
     min-height: 30px;
     padding: 3px 6px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--fld);
     border: 1px solid var(--line);
   }
@@ -75,10 +75,10 @@
     gap: 4px;
     height: 22px;
     padding: 0 7px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     border: 1px dashed var(--chip-line);
     color: var(--mu);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     cursor: pointer;
   }
   .add:hover {

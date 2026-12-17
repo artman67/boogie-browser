@@ -58,9 +58,12 @@ async function openSource(s: Session, path: string, h: JobHandle): Promise<OpenS
   return { ref, lib, index, urls: makeUrls(s.env, ref.id, index) };
 }
 
-/** The dupe finder works on plain scopes; a smart folder is its rules, which only the query engine knows. */
+/**
+ * The dupe finder takes all items or a list of ids. Any narrower scope is turned into ids by the
+ * query engine, so a scan sees exactly what the grid shows (items in locked folders left out).
+ */
 function resolveScope(s: Session, scope: Scope | undefined): Scope | undefined {
-  if (scope?.kind !== 'smartFolder') return scope;
+  if (!scope || scope.kind === 'all' || scope.kind === 'random') return undefined;
   return { kind: 'ids', ids: s.query.query({ scope, filter: {}, sort: null }).ids };
 }
 

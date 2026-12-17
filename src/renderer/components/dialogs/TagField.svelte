@@ -132,7 +132,7 @@
     align-items: center;
     min-height: 32px;
     padding: 4px 6px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--fld);
     border: 1px solid var(--line);
     cursor: text;
@@ -154,7 +154,7 @@
     background: none;
     border: 0;
     outline: none;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     color: var(--tx);
   }
   input::placeholder {
@@ -185,7 +185,7 @@
     height: 26px;
     padding: 0 8px;
     border-radius: 5px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     cursor: pointer;
   }
   .sug button:hover,

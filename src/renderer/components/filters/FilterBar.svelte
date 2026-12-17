@@ -294,7 +294,7 @@
     max-width: 100%;
     height: 24px;
     padding: 0 10px 0 6px;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     background: var(--chip);
     color: var(--tx);
     white-space: nowrap;
@@ -315,7 +315,7 @@
     flex: none;
     padding: 6px 14px;
     border-bottom: 1px solid var(--line);
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
     min-width: 0;
     container-type: inline-size;

@@ -1,7 +1,5 @@
 // Our data in Eagle's JSON shapes (field names as Eagle's API uses them), so clients written
 // for Eagle read replies without changes.
-import { basename, dirname } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type {
   FolderNode,
   Item,
@@ -39,21 +37,10 @@ export function appInfo(showCollectModal = false) {
   };
 }
 
-export function appInfoV2() {
-  return {
-    version: APP_VERSION,
-    prereleaseVersion: null,
-    buildVersion: BUILD_VERSION,
-    platform: 'linux',
-    boogie: true,
-  };
-}
-
 // ───────────────────────── items ─────────────────────────
 
-/** An item as Eagle's API shows it. v2 (the plugin API's Item) also carries importedAt,
- * modifiedAt and file paths; v1 shows the record fields only. */
-export function eagleItem(it: Item, v2 = false): Record<string, unknown> {
+/** An item as Eagle's v1 API shows it: the record fields only. */
+export function eagleItem(it: Item): Record<string, unknown> {
   const o: Record<string, unknown> = {
     id: it.id,
     name: it.name,
@@ -74,30 +61,13 @@ export function eagleItem(it: Item, v2 = false): Record<string, unknown> {
   if (it.star > 0) o.star = it.star;
   if (it.noThumbnail) o.noThumbnail = true;
   if (it.noPreview) o.noPreview = true;
-  // Eagle leaves palettes out until they are computed; the plugin API always has an array.
-  if (v2 || it.palettes.length) o.palettes = it.palettes;
+  // Eagle leaves palettes out until they are computed.
+  if (it.palettes.length) o.palettes = it.palettes;
   if (it.deletedTime != null) o.deletedTime = it.deletedTime;
   if (it.duration != null) o.duration = it.duration;
   if (it.comments.length) o.comments = it.comments;
   if (Object.keys(it.order).length) o.order = it.order;
-  if (v2) {
-    o.importedAt = it.importedAt;
-    o.modifiedAt = it.modifiedAt;
-    // filePath is built from the record's name and ext, which a library can craft to point
-    // anywhere: only one inside the item's own folder is handed out.
-    if (basename(dirname(it.filePath)) === `${it.id}.info`) {
-      o.filePath = it.filePath;
-      o.fileURL = pathToFileURL(it.filePath).href;
-    }
-  }
   return o;
-}
-
-export function project(o: Record<string, unknown>, fields: string[]): Record<string, unknown> {
-  if (!fields.length) return o;
-  const out: Record<string, unknown> = {};
-  for (const f of fields) if (f in o) out[f] = o[f];
-  return out;
 }
 
 // ───────────────────────── folders ─────────────────────────
@@ -105,9 +75,6 @@ export function project(o: Record<string, unknown>, fields: string[]): Record<st
 export interface FolderShapeOpts {
   /** `/api/folder/list` style: adds extendTags. */
   api?: boolean;
-  /** v2 folders also say who their parent is and when they were created. */
-  v2?: boolean;
-  parent?: string | null;
   inherited?: string[];
 }
 
@@ -122,7 +89,7 @@ export function eagleFolder(n: FolderNode, o: FolderShapeOpts = {}): Record<stri
     description: n.description,
     children: n.hasPassword
       ? []
-      : n.children.map((c) => eagleFolder(c, { ...o, parent: n.id, inherited: extend })),
+      : n.children.map((c) => eagleFolder(c, { ...o, inherited: extend })),
     modificationTime: n.modificationTime,
     tags: n.tags,
   };
@@ -136,14 +103,10 @@ export function eagleFolder(n: FolderNode, o: FolderShapeOpts = {}): Record<stri
     rec.orderBy = n.orderBy;
     rec.sortIncrease = n.sortIncrease ?? true;
   }
-  if (o.v2) {
-    rec.parent = o.parent ?? null;
-    rec.createdAt = n.modificationTime;
-  }
   return rec;
 }
 
-export function eagleSmartFolder(n: SmartFolderNode): Record<string, unknown> {
+function eagleSmartFolder(n: SmartFolderNode): Record<string, unknown> {
   const rec: Record<string, unknown> = { id: n.id };
   if (n.icon) rec.icon = n.icon;
   if (n.iconColor) rec.iconColor = n.iconColor;
@@ -183,11 +146,11 @@ export function eagleTagGroup(g: TagGroup): Record<string, unknown> {
   return rec;
 }
 
-/** What `GET /api/library/info` returns: the root record's shape plus `library`. v2 also
- * puts path and name at the top level. `boogie` tells our own Eagle monitor that this answer
- * is Boogie's, not Eagle's (it asks this route which library Eagle has open). */
-export function libraryInfo(st: LibraryState, v2 = false): Record<string, unknown> {
-  const info: Record<string, unknown> = {
+/** What `GET /api/library/info` returns: the root record's shape plus `library`. `boogie` tells
+ * our own Eagle monitor that this answer is Boogie's, not Eagle's (it asks this route which
+ * library Eagle has open). */
+export function libraryInfo(st: LibraryState): Record<string, unknown> {
+  return {
     folders: st.folders.map((f) => eagleFolder(f)),
     smartFolders: st.smartFolders.map(eagleSmartFolder),
     quickAccess: st.quickAccess,
@@ -197,11 +160,6 @@ export function libraryInfo(st: LibraryState, v2 = false): Record<string, unknow
     library: { path: st.ref.path, name: st.ref.name },
     boogie: true,
   };
-  if (v2) {
-    info.path = st.ref.path;
-    info.name = st.ref.name;
-  }
-  return info;
 }
 
 /** Eagle's tag object: name, how many items carry it, its groups, and the group's color. */

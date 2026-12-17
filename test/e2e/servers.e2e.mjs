@@ -39,6 +39,16 @@ describe('Eagle HTTP API and MCP server', () => {
     });
     return res.json();
   };
+  /** A save the way the browser extension sends it to port 41593. */
+  const extSave = (fields) =>
+    fetch(`http://127.0.0.1:${extPort}/`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: 'chrome-extension://abcdefghijklmnop',
+      },
+      body: new URLSearchParams(fields).toString(),
+    });
 
   before(async () => {
     makeFixtures();
@@ -81,24 +91,15 @@ describe('Eagle HTTP API and MCP server', () => {
     assert.equal(item.data.name, '0051');
   });
 
-  it('Eagle v1 API: update an item and add one from a path (like the browser extension)', async () => {
-    const before = itemMeta(lib, ITEM);
-    const up = await eagle('/api/item/update', {
-      id: ITEM,
-      tags: ['Atelier Sam', 'via api'],
-      star: 2,
-    });
-    assert.equal(up.status, 'success', JSON.stringify(up));
-    await until(() => itemMeta(lib, ITEM).tags.includes('via api'), 'API edit on disk');
-    await assertEagleWrite(lib, ITEM, before);
-    assert.equal(itemMeta(lib, ITEM).star, 2);
+  it('Eagle v1 API: add an item from a path', async () => {
     const add = await eagle('/api/item/addFromPath', {
       path: makeFixtures()('red.png'),
-      name: 'from the extension',
+      name: 'from a path',
       tags: ['web'],
     });
     assert.equal(add.status, 'success', JSON.stringify(add));
-    await until(() => scanItems(lib).some((m) => m.name === 'from the extension'), 'added item');
+    const added = await until(() => scanItems(lib).find((m) => m.name === 'from a path'), 'added');
+    assert.equal(added.id, add.data);
     await waitCount(ctx.win, 4);
     // The busy-port path (your own Eagle on 41595) is covered in the next test when it applies.
   });
@@ -114,18 +115,11 @@ describe('Eagle HTTP API and MCP server', () => {
     await new Promise((r) => web.listen(0, '127.0.0.1', r));
     try {
       const src = `http://127.0.0.1:${web.address().port}/pic.png`;
-      const res = await fetch(`http://127.0.0.1:${extPort}/`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/x-www-form-urlencoded',
-          origin: 'chrome-extension://abcdefghijklmnop',
-        },
-        body: new URLSearchParams({
-          type: 'image',
-          src,
-          url: 'https://example.com/gallery',
-          title: 'From the gallery',
-        }).toString(),
+      const res = await extSave({
+        type: 'image',
+        src,
+        url: 'https://example.com/gallery',
+        title: 'From the gallery',
       });
       assert.equal(res.status, 200, await res.text());
       const saved = await until(
@@ -137,11 +131,12 @@ describe('Eagle HTTP API and MCP server', () => {
     } finally {
       web.close();
     }
-    const bm = await eagle('/api/item/addBookmark', {
+    const bm = await extSave({
+      type: 'save-url',
       url: 'https://example.com/article',
-      name: 'An article',
+      title: 'An article',
     });
-    assert.equal(bm.status, 'success', JSON.stringify(bm));
+    assert.equal(bm.status, 200, await bm.text());
     const item = await until(() => scanItems(lib).find((m) => m.name === 'An article'), 'bookmark');
     assert.equal(item.url, 'https://example.com/article');
   });

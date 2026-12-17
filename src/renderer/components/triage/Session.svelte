@@ -215,7 +215,7 @@
   .tri {
     position: fixed;
     inset: 0;
-    z-index: 65;
+    z-index: var(--z-session);
     display: grid;
     grid-template-columns: 264px minmax(0, 1fr) 320px;
     grid-template-rows: 54px minmax(0, 1fr) auto;
@@ -268,7 +268,7 @@
     background: var(--fld);
     border: 1px solid var(--line);
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: var(--fs-body);
     white-space: nowrap;
   }
   .tok {
@@ -298,7 +298,7 @@
   }
   .stat small {
     color: var(--mu);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .exit {
     display: flex;
@@ -341,7 +341,7 @@
     gap: 12px;
     height: 40px;
     padding: 0 12px 0 16px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
     white-space: nowrap;
   }
@@ -376,7 +376,7 @@
     border-radius: 4px;
     border: 1px solid var(--line);
     color: var(--mu);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     font-variant-numeric: tabular-nums;
   }
   .pill.on {

@@ -324,7 +324,7 @@
   }
   .ib.txt {
     padding: 0 8px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-variant-numeric: tabular-nums;
   }
   .ib:focus-visible {
@@ -334,7 +334,7 @@
   .time {
     flex: none;
     min-width: 92px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;

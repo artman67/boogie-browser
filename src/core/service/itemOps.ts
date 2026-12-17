@@ -6,9 +6,8 @@ import type { Actor, ItemRecord, ItemPatch, MutationResult, Scope } from '../../
 import { applyWrites, editItems, ensureWritable, runGroup, toResult, writeRoot } from './group';
 import { isItemId } from '../eagle/ids';
 import { itemsText, patchLabel, quoted } from './labels';
-import { expandRenameTemplate, type RenameOptions } from './rename';
+import { expandRenameTemplate, type RenameOptions } from '../../shared/rename';
 import { cleanIds, notFound, skip, skipUntouched, unchanged } from './skips';
-import { allTrashedIds, existingIds, trashedAmong } from './sql';
 import type { Session } from './types';
 import { mapLimit } from '../pool';
 import { chunks, unique } from './util';
@@ -62,7 +61,7 @@ export async function updateItems(
   const hasFieldEdits = Object.values(fieldPatch).some((v) => v !== undefined);
 
   const folderName = (id: string) => tree.findFolder(s.root, id)?.name;
-  const existing = existingIds(s.index, ids);
+  const existing = s.index.existingIds(ids);
   const { entry, t } = await runGroup(
     s,
     actor,
@@ -95,7 +94,7 @@ async function simpleEdit(
 ): Promise<MutationResult> {
   ensureWritable(s);
   const { ids, bad } = cleanIds(rawIds);
-  const existing = existingIds(s.index, ids);
+  const existing = s.index.existingIds(ids);
   const { entry, t } = await runGroup(s, actor, label(ids.length), kind, async (ctx, t) => {
     t.skipped.push(...bad);
     await editItems(
@@ -148,7 +147,7 @@ export async function deletePermanently(
 ): Promise<MutationResult> {
   ensureWritable(s);
   const { ids, bad } = cleanIds(rawIds);
-  const trashed = trashedAmong(s.index, ids);
+  const trashed = s.index.trashedIds(ids);
   const makeLabel = label ?? ((n: number) => `Deleted ${itemsText(n)} for good`);
   const { entry, t } = await runGroup(
     s,
@@ -190,7 +189,7 @@ export function emptyTrash(s: Session, actor: Actor): Promise<MutationResult> {
   return deletePermanently(
     s,
     actor,
-    allTrashedIds(s.index),
+    [...s.index.trashedIds()],
     (n) => `Emptied the trash (${itemsText(n)})`,
   );
 }

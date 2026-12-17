@@ -81,7 +81,7 @@
     border-radius: 99px;
     background: var(--bl);
     color: white;
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-weight: 500;
     white-space: nowrap;
   }

@@ -248,7 +248,7 @@
   }
   h3 {
     margin: 0;
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -286,7 +286,7 @@
     min-width: 0;
     text-align: left;
     font-weight: 600;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -295,7 +295,7 @@
   }
   .ct {
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-variant-numeric: tabular-nums;
     flex: none;
   }
@@ -311,7 +311,7 @@
     display: block;
     margin: 4px 0 0 22px;
     text-align: left;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
     cursor: text;
   }
@@ -339,6 +339,6 @@
     padding: 22px 8px;
     text-align: center;
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
 </style>

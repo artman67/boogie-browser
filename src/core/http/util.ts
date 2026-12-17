@@ -1,7 +1,5 @@
 // Small helpers shared by the Eagle-compatible HTTP routes: errors, reply types, and the
 // forgiving argument readers (GET values are strings, form posts flatten arrays to `tags[0]`).
-import { FOLDER_COLORS, type FolderColor } from '../../shared/types';
-
 export class HttpError extends Error {
   constructor(
     readonly status: number,
@@ -52,15 +50,9 @@ export function num(v: unknown): number | undefined {
   return undefined;
 }
 
-export function bool(v: unknown): boolean | undefined {
-  if (v === true || v === 'true' || v === '1') return true;
-  if (v === false || v === 'false' || v === '0') return false;
-  return undefined;
-}
-
-/** A list from a JSON array, a repeated/indexed form field, a JSON-array string or a comma list.
- * Repeats are dropped unless `unique` is false (addFromPaths answers one id per path given). */
-export function list(v: unknown, unique = true): string[] {
+/** A list from a JSON array, a repeated/indexed form field, a JSON-array string or a comma list,
+ * without repeats. */
+export function list(v: unknown): string[] {
   let raw: unknown[] = [];
   if (Array.isArray(v)) raw = v;
   else if (typeof v === 'string') {
@@ -78,7 +70,7 @@ export function list(v: unknown, unique = true): string[] {
   const seen = new Set<string>();
   for (const x of raw) {
     const s = str(x);
-    if (s === undefined || (unique && seen.has(s))) continue;
+    if (s === undefined || seen.has(s)) continue;
     seen.add(s);
     out.push(s);
   }
@@ -94,17 +86,6 @@ export function tagList(v: unknown): string[] {
     if (s !== undefined) out.add(s);
   }
   return [...out];
-}
-
-/**
- * A color from the request (folders, smart folders and tag groups share Eagle's eight names):
- * '' or null clears it, a known name sets it, and anything else (or no key) is left alone.
- */
-export function colorArg(a: Args, key: string): FolderColor | null | undefined {
-  if (!(key in a)) return undefined;
-  if (a[key] === null || a[key] === '') return null;
-  const c = str(a[key]);
-  return c !== undefined && Object.hasOwn(FOLDER_COLORS, c) ? (c as FolderColor) : undefined;
 }
 
 /** 1-5 stars; anything else means "no rating given". */
@@ -160,19 +141,4 @@ export function cleanName(v: unknown): string | undefined {
   if (s === undefined) return undefined;
   const t = s.slice(0, 128).replace(/%/g, '').replace(/&lt;/g, '').replace(/&gt;/g, '').trim();
   return t === '' ? undefined : t;
-}
-
-/** Offset/limit paging of the v2 API: default 50, max 1000. */
-export function pageArgs(a: Args): { offset: number; limit: number } {
-  const offset = Math.max(0, Math.trunc(num(a.offset) ?? 0));
-  const raw = Math.trunc(num(a.limit) ?? 0);
-  return { offset, limit: Math.min(1000, raw > 0 ? raw : 50) };
-}
-
-export function paged<T>(
-  all: T[],
-  a: Args,
-): { data: T[]; total: number; offset: number; limit: number } {
-  const { offset, limit } = pageArgs(a);
-  return { data: all.slice(offset, offset + limit), total: all.length, offset, limit };
 }

@@ -508,6 +508,6 @@
     background: var(--panel);
     border: 1px solid var(--err);
     color: var(--tx);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
 </style>

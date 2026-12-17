@@ -219,7 +219,7 @@
     align-items: center;
     gap: 8px;
     padding-bottom: 4px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     color: var(--mu);
     border-bottom: 1px solid var(--line);
   }

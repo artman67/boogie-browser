@@ -5,6 +5,7 @@ import { appPaths, type AppPaths } from '../paths';
 import { createKnownStore } from '../libraries/known';
 import { createSettingsStore } from '../libraries/settings';
 import type { DiscoveryOptions } from '../libraries/discovery';
+import type { ShrinkOptions } from '../media';
 import {
   createDropboxStatus,
   createEagleMonitor,
@@ -34,6 +35,8 @@ export interface CoreHost {
   ): Promise<{ path: string; mime: string } | null>;
   /** Absolute path of an item's original (drag-out, reveal, open-with). */
   originalPath(itemId: string): Promise<string | null>;
+  /** A picture shrunk to PNG or JPEG bytes (clipboard, drag icon, agent thumbnails). */
+  shrinkImage(path: string, o: ShrinkOptions): Promise<Buffer<ArrayBuffer>>;
   /** The app layer reports which servers it started (shown in AppStatus.ports). */
   setPorts(ports: Partial<AppStatus['ports']>): void;
   /** MCP reports long-running agent work (shown in the status strip, pausable). */
@@ -84,6 +87,7 @@ export async function createCoreHost(opts: CreateCoreHostOptions = {}): Promise<
     on: (event, fn) => service.on(event, fn),
     resolveFile: (kind, libraryId, itemId) => service.resolveFile(kind, libraryId, itemId),
     originalPath: (itemId) => service.originalPath(itemId),
+    shrinkImage: (path, o) => service.media().shrink(path, o),
     setPorts: (ports) => service.setPorts(ports),
     setAgentActivity: (list) => service.setAgentActivity(list),
     isAgentPaused: (name) => service.agentPauses.isPaused(name),

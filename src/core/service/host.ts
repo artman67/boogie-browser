@@ -5,7 +5,7 @@
 // twice (one index, one journal), so the window and agents share a session when they meet.
 // The CoreApi the UI/HTTP/MCP call is built on top of this (api.ts).
 import { join } from 'node:path';
-import type { BoogieEventName, BoogieEvents } from '../../shared/api';
+import type { BoogieEventName, BoogieEvents, PictureSearchState } from '../../shared/api';
 import type {
   AgentActivity,
   AppSettings,
@@ -397,8 +397,8 @@ export class CoreService {
   private async recheckOne(s: Session): Promise<void> {
     const now = await decideReadOnly(this.env, s.ref, s.versionReason);
     if (now.reason === s.readOnlyReason) return;
-    if (now.reason === null && s.adapterReadOnly) {
-      // Nothing blocks it any more, but the adapter was opened read-only: open it again. A
+    if (now.reason === null && s.lib.readOnly) {
+      // Nothing blocks it any more, but the library was opened read-only: open it again. A
       // background one is just closed; the next agent call opens it editable.
       await this.busy.run(async () => {
         if (s.closed) return;
@@ -478,9 +478,17 @@ export class CoreService {
   private keepUpLooks(): void {
     const s = this.session;
     if (!s || s.closed || s.indexing || s.syncPromise) return;
-    // Test runs turn it off: each test's own app folder would download the model again.
-    if (process.env.BOOGIE_PICTURE_SEARCH === 'off') return;
     this.looks.keepUp({ libraryId: s.ref.id, index: s.index, lib: s.lib, closed: s.abort.signal });
+  }
+
+  pictureSearch(): Promise<PictureSearchState> {
+    const s = this.session && !this.session.closed ? this.session : null;
+    return this.looks.state(s && { libraryId: s.ref.id, index: s.index });
+  }
+
+  /** Reading the window's library starts as soon as the model is in place. */
+  downloadPictureSearch(): { jobId: string } {
+    return this.looks.download(() => this.keepUpLooks());
   }
 
   setPorts(ports: Partial<AppStatus['ports']>): void {

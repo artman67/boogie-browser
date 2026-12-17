@@ -44,7 +44,7 @@ async function save(ctx: Ctx, r: Req): Promise<undefined> {
   if (type === 'image') {
     const src = str(a.src);
     if (!src) throw new HttpError(400, 'src is required.');
-    await startAdd(ctx, r, [await urlEntry(ctx, r, src, readSpec(common), folders)]);
+    await startAdd(ctx, r, [urlEntry(src, readSpec(common), folders)]);
   } else if (type === 'screen capture') {
     const data = str(a.base64);
     if (!data) throw new HttpError(400, 'base64 is required.');
@@ -62,11 +62,9 @@ async function save(ctx: Ctx, r: Req): Promise<undefined> {
     await startAdd(ctx, r, [bookmarkEntry(url, title, spec, folders, thumb)]);
   } else if (type === 'import-images') {
     // "Save all images on this page": every source is checked first, then ONE job saves them all.
-    const entries = [];
-    for (const img of readImages(a.images)) {
-      const spec = readSpec({ ...common, name: img.title ?? a.title });
-      entries.push(await urlEntry(ctx, r, img.src, spec, folders));
-    }
+    const entries = readImages(a.images).map((img) =>
+      urlEntry(img.src, readSpec({ ...common, name: img.title ?? a.title }), folders),
+    );
     await startAdd(ctx, r, entries);
   } else {
     throw new HttpError(400, `Unknown type: ${type ?? '(none)'}`);

@@ -1,5 +1,6 @@
 // A query that also asks for pictures that look like its words (QueryRequest.looksLike): the
 // keyword results as usual, then a 'looks' section of the scope's other pictures, best first.
+// Without the model it is a plain keyword search.
 import {
   LOOKS_PER_FOLDER,
   type QueryRequest,
@@ -21,7 +22,7 @@ export async function queryWithLooks(
   const text = positiveTerms(parseKeywords(req.looksLike ?? ''))
     .map((t) => t.text)
     .join(' ');
-  if (!text) return s.query.query(req);
+  if (!text || !(await looks.installed())) return s.query.query(req);
   const t0 = performance.now();
   const { keywords, ...others } = req.filter;
   const base = keywords?.trim() ? s.query.query(req) : null;
@@ -65,14 +66,9 @@ export async function queryWithLooks(
 
 /** A folder for each picture that is in one (the first by id when in several), but `inside`. */
 function folderOf(s: Session, ids: string[], inside: string | null): Map<string, string> {
-  const rows = s.index.db
-    .prepare(
-      `SELECT i.id, MIN(f.folder_id) FROM items i JOIN item_folders f ON f.item_rowid = i.rowid
-       WHERE i.id IN (SELECT value FROM json_each(?)) GROUP BY i.id`,
-    )
-    .raw()
-    .all(JSON.stringify(ids)) as [string, string][];
-  return new Map(rows.filter(([, f]) => f !== inside));
+  const first = s.index.firstFolderOf(ids);
+  for (const [id, f] of first) if (f === inside) first.delete(id);
+  return first;
 }
 
 /**

@@ -166,7 +166,7 @@
   .pk-scrim {
     position: fixed;
     inset: 0;
-    z-index: 80;
+    z-index: var(--z-picker);
     background: var(--scrim);
     animation: pk-fade 100ms ease-out;
   }

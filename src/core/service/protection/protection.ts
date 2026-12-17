@@ -123,8 +123,10 @@ export class EagleProtection {
   }
 
   status(): NonNullable<AppStatus['protection']> {
-    const oldCopies =
-      this.s.journal.countStale?.(this.s.ref.id, Date.now() - PROTECTION_TIMING.noticeMs) ?? 0;
+    const oldCopies = this.s.journal.countStale(
+      this.s.ref.id,
+      Date.now() - PROTECTION_TIMING.noticeMs,
+    );
     return {
       active: this.isActive(),
       lastSeen: this.lastSeen,
@@ -171,11 +173,7 @@ export class EagleProtection {
    * is NOW (a flush of ours since may already have put it back); whether their Eagle re-read an
    * item depends on what THEIR MEMORY held, the rewrite as the watcher read it (`values`).
    */
-  onForeignMtime(info: {
-    at: number;
-    raisedByUs: string[];
-    values?: Record<string, number>;
-  }): void {
+  onForeignMtime(info: { at: number; raisedByUs: string[]; values: Record<string, number> }): void {
     if (this.stopped || this.s.closed) return;
     void this.answerRewrite(info).catch((e: unknown) => {
       if (!this.s.closed) console.error('[boogie] answering their Eagle failed', e);
@@ -185,16 +183,16 @@ export class EagleProtection {
   private async answerRewrite(info: {
     at: number;
     raisedByUs: string[];
-    values?: Record<string, number>;
+    values: Record<string, number>;
   }): Promise<void> {
     const file = await this.s.lib.readMtimeIndex().catch(() => ({}) as Record<string, number>);
     if (this.stopped) return;
     for (const id of info.raisedByUs) {
-      const ours = this.s.lib.raiseInfo?.(id);
+      const ours = this.s.lib.raiseInfo(id);
       const fate = ours ? raiseFate(ours, file[id]) : 'kept';
       if (fate === 'reraise' || fate === 'bump') this.urgent.set(id, fate);
     }
-    const memory = info.values ?? {};
+    const memory = info.values;
     const rewriteAt = this.ours(info.at);
     const offset = this.clock.offset();
     const seen = [...this.sent]
@@ -212,7 +210,7 @@ export class EagleProtection {
   /** One of our actions committed as `groupId`, writing `changed` (existing items). */
   afterGroup(groupId: string, changed: Iterable<string>): void {
     if (this.stopped) return;
-    this.s.journal.markPartnerPending?.(groupId);
+    this.s.journal.markPartnerPending(groupId);
     const now = Date.now();
     const ids = [...changed];
     for (const id of ids) {
@@ -276,7 +274,7 @@ export class EagleProtection {
   /** Their Eagle saved these items, so it holds some version of them now. */
   private clearPending(ids: string[]): void {
     if (!ids.length) return;
-    this.s.journal.clearPartnerPending?.(this.s.ref.id, ids);
+    this.s.journal.clearPartnerPending(this.s.ref.id, ids);
     this.forget(ids);
     this.countPending();
   }
@@ -284,7 +282,7 @@ export class EagleProtection {
   /** Their running Eagle most likely re-read our version of these (see the top of the file). */
   private markSeen(ids: string[]): void {
     if (!ids.length) return;
-    this.s.journal.markPartnerSeen?.(this.s.ref.id, ids);
+    this.s.journal.markPartnerSeen(this.s.ref.id, ids);
     this.forget(ids);
     this.countPending();
   }
@@ -300,7 +298,7 @@ export class EagleProtection {
 
   private countPending(): void {
     const before = this.pending;
-    this.pending = this.s.journal.partnerPendingCount?.(this.s.ref.id) ?? 0;
+    this.pending = this.s.journal.partnerPendingCount(this.s.ref.id);
     if (this.pending !== before) this.s.env.statusChanged();
   }
 
@@ -313,8 +311,7 @@ export class EagleProtection {
     const started = this.runningSince ?? now;
     if (now - this.lastSweep < 30_000 && this.lastSweep >= started) return;
     this.lastSweep = now;
-    for (const id of this.s.journal.partnerPendingIds?.(this.s.ref.id, { unseenOnly: true }) ??
-      []) {
+    for (const id of this.s.journal.partnerPendingIds(this.s.ref.id, { unseenOnly: true })) {
       const sent = this.sent.get(id)?.at;
       if (sent === undefined || sent < started || now - sent >= PROTECTION_TIMING.resendAfterMs)
         this.queue.add(id);
@@ -357,7 +354,7 @@ export class EagleProtection {
         this.wait = null;
         resolve();
       }, ms);
-      timer.unref?.();
+      timer.unref();
       this.wait = { timer, wake: resolve };
     });
   }
@@ -393,7 +390,7 @@ export class EagleProtection {
     try {
       await mapLimit(batch, 8, async ({ id, urgent }) => {
         // Still waiting? An outside save just read (above) may have settled it.
-        const pending = s.journal.partnerPendingState?.(s.ref.id, id);
+        const pending = s.journal.partnerPendingState(s.ref.id, id);
         if (!urgent && (!pending || pending.seen)) return;
         const doc = await s.lib.readItem(id);
         if (!doc) {
@@ -405,7 +402,7 @@ export class EagleProtection {
           (t) => now - t < PROTECTION_TIMING.touchWindowMs,
         );
         const lm = typeof doc.value.lastModified === 'number' ? doc.value.lastModified : 0;
-        const ourRaise = s.lib.raisedValue?.(id);
+        const ourRaise = s.lib.raisedValue(id);
         const choice = touchChoice({
           urgent: !!urgent,
           pending,
@@ -425,10 +422,10 @@ export class EagleProtection {
           // Their memory holds an older value (or none) and the file is still what we raised:
           // writing that value to mtime.json again is enough. Otherwise a real touch.
           if (urgent === 'reraise' && lm === ourRaise) {
-            if ((await s.lib.reannounce?.(id)) == null) return;
+            if ((await s.lib.reannounce(id)) == null) return;
             this.sent.set(id, { at: Date.now(), value: lm });
           } else {
-            const w = await s.lib.touchItem?.(id, { ifText: doc.text });
+            const w = await s.lib.touchItem(id, { ifText: doc.text });
             if (!w?.after) return;
             records.push(JSON.parse(w.after) as ItemRecord);
             this.sent.set(id, { at: Date.now(), value: w.lastModified });
@@ -484,6 +481,6 @@ export class EagleProtection {
       },
       Math.max(0, first - Date.now()),
     );
-    r.timer.unref?.();
+    r.timer.unref();
   }
 }

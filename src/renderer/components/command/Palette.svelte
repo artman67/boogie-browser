@@ -406,16 +406,16 @@
     white-space: nowrap;
     padding: 2px 9px;
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: none;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
   }
   .scope:hover {
     color: var(--tx);
   }
   .ctx {
-    font-size: 12px;
+    font-size: var(--fs-body);
     white-space: nowrap;
   }
   .pg {
@@ -487,7 +487,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     font-weight: 400;
   }
   .in {
@@ -498,7 +498,7 @@
     border: 0;
     border-radius: 5px;
     background: none;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
     white-space: nowrap;
   }
@@ -516,7 +516,7 @@
   }
   .d {
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     white-space: nowrap;
   }
   .po kbd {
@@ -556,7 +556,7 @@
     gap: 16px;
     padding: 10px 18px;
     border-top: 1px solid var(--line);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
     flex: none;
   }

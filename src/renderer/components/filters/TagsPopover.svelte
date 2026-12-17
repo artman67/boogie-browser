@@ -182,8 +182,8 @@
     gap: 8px;
     height: 28px;
     padding: 0 6px;
-    border-radius: 6px;
-    font-size: 12.5px;
+    border-radius: var(--radius);
+    font-size: var(--fs-body-lg);
     cursor: default;
   }
   .row.hi {
@@ -215,11 +215,11 @@
   .nm i {
     margin-left: 8px;
     font-style: normal;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .ct {
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
     font-variant-numeric: tabular-nums;
   }
@@ -242,6 +242,6 @@
   .none {
     margin: 12px 6px;
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
 </style>

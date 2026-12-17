@@ -6,6 +6,7 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ConflictFile } from '../../shared/types';
 import { conflictedCopyBase } from '../eagle';
+import { mapLimit } from '../pool';
 
 function rootKind(base: string): ConflictFile['kind'] {
   if (base === 'metadata.json') return 'root';
@@ -49,7 +50,8 @@ export async function rootConflicts(root: string): Promise<ConflictFile[]> {
 /**
  * Conflicted copies inside the given items' folders. Meant to be called lazily by the service
  * (a few ids after a change, or all ids during a full scan). Reads at most `concurrency`
- * folders at once so a spinning disk isn't asked for thousands of seeks in parallel.
+ * folders at once so a spinning disk isn't asked for thousands of seeks in parallel. Throws the
+ * abort reason when `signal` stops it.
  */
 export async function scanItemConflicts(
   root: string,
@@ -58,21 +60,15 @@ export async function scanItemConflicts(
 ): Promise<ConflictFile[]> {
   const detectedAt = Date.now();
   const out: ConflictFile[] = [];
-  let next = 0;
-  const worker = async () => {
-    while (next < ids.length && !opts.signal?.aborted) {
-      const id = ids[next++]!;
-      if (!id || /[\\/]/.test(id)) continue; // ids come from the caller; never let one point outside images/
-      const rel = `images/${id}.info`;
-      for (const name of await listNames(join(root, 'images', `${id}.info`))) {
-        const base = conflictedCopyBase(name);
-        if (base !== null)
-          out.push({ path: `${rel}/${name}`, kind: itemKind(base), itemId: id, detectedAt });
-      }
+  const scan = async (id: string) => {
+    if (!id || /[\\/]/.test(id)) return; // ids come from the caller; never let one point outside images/
+    const rel = `images/${id}.info`;
+    for (const name of await listNames(join(root, 'images', `${id}.info`))) {
+      const base = conflictedCopyBase(name);
+      if (base !== null)
+        out.push({ path: `${rel}/${name}`, kind: itemKind(base), itemId: id, detectedAt });
     }
   };
-  await Promise.all(
-    Array.from({ length: Math.max(1, Math.min(opts.concurrency ?? 8, ids.length)) }, worker),
-  );
+  await mapLimit(ids, opts.concurrency ?? 8, scan, opts.signal);
   return sortByPath(out);
 }

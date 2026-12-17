@@ -6,7 +6,6 @@ import type { TagsFile } from '../eagle';
 import type { ChangeContext } from '../journal';
 import { editItems, ensureWritable, runGroup, sharedWarning, toResult, writeRoot } from './group';
 import { quoted } from './labels';
-import { itemIdsWithTag } from './sql';
 import { buildLibraryState } from './state';
 import { removeFromList, renameInList, writeTagsFile } from './tagsFile';
 import type { Session, Touch } from './types';
@@ -97,7 +96,7 @@ export async function renameTag(
   const next = to.trim();
   if (!next) throw new Error('A tag needs a name.');
   if (from === next) return NOTHING;
-  const ids = itemIdsWithTag(s.index, from);
+  const ids = s.index.idsWithTag(from);
   const merging = s.index.tags().some((x) => x.name === next && x.count > 0);
   const label = merging
     ? `Merged tag ${quoted(from)} into ${quoted(next)}`
@@ -137,7 +136,7 @@ export async function renameTag(
 /** Delete from every item, folder auto-tags, tag groups and the starred list (Eagle's delete). */
 export async function deleteTag(s: Session, actor: Actor, name: string): Promise<MutationResult> {
   ensureWritable(s);
-  const ids = itemIdsWithTag(s.index, name);
+  const ids = s.index.idsWithTag(name);
 
   let listsChanged = false;
   const { entry, t } = await runGroup(

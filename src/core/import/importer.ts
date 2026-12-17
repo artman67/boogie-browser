@@ -9,6 +9,7 @@ import { autoTagsFor, findFolder, normalizeTags, type Library } from '../eagle';
 import type { LibraryIndex, ScanProgress } from '../index';
 import type { ChangeContext } from '../journal';
 import type { MediaService, ProbeResult } from '../media';
+import { mapLimit } from '../pool';
 import { dropFileExt, downloadUrl, filenameFromUrl, saveDataUrl, WebPageLink } from './download';
 import { ensureFolders, FOLDER_GONE } from './folders';
 import { Pipeline, type Job, type Outcome } from './ingest';
@@ -76,40 +77,37 @@ export class Importer {
     // An explicit name only makes sense for a single file.
     const named = total === 1 ? opts.name?.trim() : undefined;
     const first = this.stamps(opts, total);
+    // Kept by index outside the pool: a cancel makes mapLimit throw, and what finished still counts.
     const outcomes: (Outcome | undefined)[] = new Array(total);
-    let next = 0;
     let done = 0;
 
-    const worker = async () => {
-      while (!signal?.aborted) {
-        const i = next++;
-        if (i >= total) return;
-        const { src, dir } = plan.files[i];
-        const here: Target = dir ? { folders: [dir.folderId!], autoTags: dir.autoTags! } : base;
-        outcomes[i] = await this.pipeline.ingest(
-          {
-            src,
-            moveSource: false, // never move a file the user gave us
-            name: named || nameWithoutExt(src),
-            stripNameExt: !!named,
-            ...this.filing(opts, here, extra),
-            modificationTime: first + i,
-            ...details(opts),
-            thumb: 'auto',
-            signal,
-          },
-          opts,
-          ctx,
-        );
-        done++;
-        try {
-          onProgress?.({ done, total });
-        } catch {
-          /* a broken progress listener must not stop the import */
-        }
+    const one = async ({ src, dir }: Plan['files'][number], i: number) => {
+      const here: Target = dir ? { folders: [dir.folderId!], autoTags: dir.autoTags! } : base;
+      outcomes[i] = await this.pipeline.ingest(
+        {
+          src,
+          moveSource: false, // never move a file the user gave us
+          name: named || nameWithoutExt(src),
+          stripNameExt: !!named,
+          ...this.filing(opts, here, extra),
+          modificationTime: first + i,
+          ...details(opts),
+          thumb: 'auto',
+          signal,
+        },
+        opts,
+        ctx,
+      );
+      done++;
+      try {
+        onProgress?.({ done, total });
+      } catch {
+        /* a broken progress listener must not stop the import */
       }
     };
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, worker));
+    await mapLimit(plan.files, CONCURRENCY, one, signal).catch((e: unknown) => {
+      if (e !== signal?.reason) throw e; // cancelled: the files not done are reported as skipped
+    });
 
     const skipped: string[] = [];
     plan.files.forEach((f, i) => {

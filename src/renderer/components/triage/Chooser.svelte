@@ -114,7 +114,7 @@
   }
   .hd {
     padding: 12px 16px 6px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-weight: 600;
     color: var(--mu);
   }
@@ -163,7 +163,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--fa);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .none {
     margin: 10px;
@@ -175,11 +175,11 @@
     align-items: center;
     padding: 8px 14px;
     border-top: 1px solid var(--line);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .clear {
     color: var(--err);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
   }
 </style>

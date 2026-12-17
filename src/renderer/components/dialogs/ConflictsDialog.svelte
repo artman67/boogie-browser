@@ -266,7 +266,7 @@
 <style>
   .why {
     margin: 4px 0 14px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     line-height: 1.55;
     color: var(--mu);
   }
@@ -293,7 +293,7 @@
   }
   .item {
     min-width: 0;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -302,11 +302,11 @@
   .when {
     margin-left: auto;
     flex: none;
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     color: var(--fa);
   }
   .path {
-    font: 11.5px/1.45 var(--mono);
+    font: var(--fs-small)/1.45 var(--mono);
     color: var(--mu);
     overflow-wrap: anywhere;
   }
@@ -346,7 +346,7 @@
     padding-top: 6px;
     padding-bottom: 6px;
     background: var(--fld);
-    font-size: 10.5px;
+    font-size: var(--fs-label);
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -357,7 +357,7 @@
   }
   .ql {
     align-self: center;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--tx);
     overflow-wrap: anywhere;
     display: -webkit-box;
@@ -372,9 +372,9 @@
     gap: 8px;
     padding: 6px 9px;
     min-width: 0;
-    border-radius: 6px;
+    border-radius: var(--radius);
     border: 1px solid transparent;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     line-height: 1.4;
     cursor: pointer;
     transition:
@@ -426,7 +426,7 @@
     border-top: 1px solid var(--line);
     background: transparent;
     color: var(--tx);
-    font-size: 12px;
+    font-size: var(--fs-body);
     text-align: left;
     cursor: pointer;
   }

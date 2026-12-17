@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import type { ItemRecord, LibraryRef } from '../../shared/types';
 import type { ScanSource } from './scan';
 import type { Library } from '../eagle';
-import type { LibraryIndex } from '../index';
+import { LibraryIndex } from '../index';
 import type { MediaService } from '../media';
 
 const SCHEMA = readFileSync(resolve('src/core/index/schema.sql'), 'utf8');
@@ -56,6 +56,10 @@ export function makeSource(dir: string, name: string, root?: string): FakeSource
   const index = {
     db,
     libraryId: ref.id,
+    // The real query, run on this fake's db.
+    liveSizes(o?: Parameters<LibraryIndex['liveSizes']>[0]) {
+      return LibraryIndex.prototype.liveSizes.call(this as unknown as LibraryIndex, o);
+    },
     getRecord: (id: string) => {
       const row = db.prepare('SELECT record_json FROM items WHERE id = ?').get(id) as
         { record_json: string } | undefined;

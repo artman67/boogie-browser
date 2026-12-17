@@ -7,6 +7,7 @@ import { open, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ItemRecord, LibraryRecord } from '../../shared/types';
 import type { Library } from '../eagle';
+import { mapLimit } from '../pool';
 import type { Statements } from './statements';
 
 /** The part of a library the index reads (tests hand in a read-only stand-in). */
@@ -92,6 +93,8 @@ const RACY_MS = 3000;
 const LIST_AT_LEAST_EVERY_MS = 24 * 3600_000;
 
 const MAX_UNREADABLE = 2000;
+/** Thrown by a reader when the index closes or the load is aborted: stops the pool, not an error. */
+const STOPPED = new Error('stopped');
 
 /**
  * While scanning, one SQLite transaction (commit included) should take about this long before the
@@ -408,7 +411,6 @@ export class IndexLoader {
       aborted: false,
     };
     const total = ids.length;
-    let next = 0;
     let done = 0;
     let lastEmit = 0;
     let fatal: unknown;
@@ -442,61 +444,53 @@ export class IndexLoader {
       }
     };
     let writing: Promise<void> | null = null;
-    // Never rejects: a write error stops the readers and is thrown at the end.
+    // Never rejects: a write error is kept, the next read throws it, and it is thrown at the end.
     const flush = (min: number) =>
       (writing ??= drain(min)
         .catch((e) => {
           fatal ??= e;
-          next = total;
         })
         .finally(() => (writing = null)));
 
-    const worker = async () => {
-      try {
-        for (;;) {
-          if (this.host.closed() || o.signal?.aborted) {
-            res.aborted = true;
-            return;
-          }
-          const i = next++;
-          if (i >= total) return;
-          const id = ids[i];
-          const dir = lib.itemDir(id);
-          const mt = await this.fs.metaMtime(dir);
-          if (o.guard?.[id] && o.guard[id] === mt) {
-            res.failed.set(id, mt);
-          } else {
-            let doc: Awaited<ReturnType<LibraryReader['readItem']>> = null;
-            try {
-              doc = await lib.readItem(id);
-            } catch {
-              /* treated like an unreadable file */
-            }
-            if (doc?.value && doc.value.id === id) {
-              queue.push({ rec: doc.value, text: doc.text, mt });
-              if (queue.length >= o.batchSize) {
-                const w = flush(o.batchSize);
-                if (queue.length >= o.batchSize * 4) await w; // don't hold the whole library in memory
-              }
-            } else {
-              res.failed.set(id, mt);
-              if (o.checkGone && !(await this.fs.dirExists(dir))) res.gone.push(id);
-            }
-          }
-          done++;
-          const now = Date.now();
-          if (o.onProgress && (done === total || now - lastEmit >= 100)) {
-            lastEmit = now;
-            o.onProgress({ done, total });
-          }
+    const read = async (id: string) => {
+      if (fatal) throw fatal;
+      if (this.host.closed() || o.signal?.aborted) throw STOPPED;
+      const dir = lib.itemDir(id);
+      const mt = await this.fs.metaMtime(dir);
+      if (o.guard?.[id] && o.guard[id] === mt) {
+        res.failed.set(id, mt);
+      } else {
+        let doc: Awaited<ReturnType<LibraryReader['readItem']>> = null;
+        try {
+          doc = await lib.readItem(id);
+        } catch {
+          /* treated like an unreadable file */
         }
-      } catch (e) {
-        fatal ??= e;
-        next = total;
+        if (doc?.value && doc.value.id === id) {
+          queue.push({ rec: doc.value, text: doc.text, mt });
+          if (queue.length >= o.batchSize) {
+            const w = flush(o.batchSize);
+            if (queue.length >= o.batchSize * 4) await w; // don't hold the whole library in memory
+          }
+        } else {
+          res.failed.set(id, mt);
+          if (o.checkGone && !(await this.fs.dirExists(dir))) res.gone.push(id);
+        }
+      }
+      done++;
+      const now = Date.now();
+      if (o.onProgress && (done === total || now - lastEmit >= 100)) {
+        lastEmit = now;
+        o.onProgress({ done, total });
       }
     };
 
-    await Promise.all(Array.from({ length: Math.min(o.concurrency, total) }, worker));
+    try {
+      await mapLimit(ids, o.concurrency, read);
+    } catch (e) {
+      if (e === STOPPED) res.aborted = true;
+      else fatal ??= e;
+    }
     if (writing) await writing;
     if (!this.host.closed()) await flush(1);
     if (fatal) throw fatal;

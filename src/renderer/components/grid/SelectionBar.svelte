@@ -64,12 +64,12 @@
     width: max-content;
     max-width: calc(100% - 24px);
     padding: 6px 6px 6px 14px;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     background: color-mix(in srgb, var(--panel) 94%, transparent);
     border: 1px solid var(--panel-line);
-    box-shadow: 0 12px 30px color-mix(in srgb, black 45%, transparent);
+    box-shadow: var(--shadow-float);
     backdrop-filter: blur(10px);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
   }
   .n {
     color: var(--tx);

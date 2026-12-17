@@ -243,7 +243,7 @@
 <style>
   .detail {
     position: fixed;
-    z-index: 60;
+    z-index: var(--z-viewer);
     top: var(--tabs-h, 0px);
     left: 0;
     bottom: var(--strip-h);
@@ -304,7 +304,7 @@
   .idx {
     flex: none;
     color: var(--fa);
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     font-variant-numeric: tabular-nums;
   }
   .sp {
@@ -324,7 +324,7 @@
   .zoom {
     padding: 0 10px;
     margin-right: 4px;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }

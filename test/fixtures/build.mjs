@@ -79,7 +79,6 @@ const PICTURES = [
   'orange-brown',
 ];
 
-process.env.BOOGIE_PICTURE_SEARCH = 'off';
 mkdirSync(join(ROOT, '.tmp'), { recursive: true });
 const work = mkdtempSync(join(ROOT, '.tmp', 'fixtures-'));
 const pics = join(work, 'pics');

@@ -302,7 +302,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--mu);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
   .steps {
     flex: none;
@@ -320,13 +320,13 @@
     background: var(--panel);
     border: 1px solid var(--panel-line);
     color: var(--warn);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     pointer-events: none;
   }
   .pos {
     min-width: 44px;
     color: var(--mu);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
@@ -351,7 +351,7 @@
     width: 34px;
     margin-right: 6px;
     color: var(--mu);
-    font-size: 11.5px;
+    font-size: var(--fs-small);
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
@@ -361,7 +361,7 @@
     padding: 0 6px;
     border-radius: var(--radius);
     color: var(--mu);
-    font-size: 12px;
+    font-size: var(--fs-body);
     font-variant-numeric: tabular-nums;
   }
   .zoom:hover {

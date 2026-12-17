@@ -75,3 +75,29 @@ export function vipsThumbnailArgs(
     'srgb',
   ];
 }
+
+export interface ShrinkOptions {
+  maxEdge: number;
+  format: 'png' | 'jpg';
+  /** JPEG quality (default 80). */
+  quality?: number;
+}
+
+/** An 8192 px PNG of a noisy 100 MP scan takes about 10 s on an idle machine. */
+const SHRINK_TIMEOUT_MS = 60_000;
+
+/**
+ * The picture shrunk (never enlarged) to fit `maxEdge`, as PNG or JPEG bytes. For the clipboard,
+ * the drag icon and agents; never written into a library. Rejects when vips can't read it.
+ */
+export async function shrinkImage(
+  ctx: MediaContext,
+  src: string,
+  o: ShrinkOptions,
+): Promise<Buffer<ArrayBuffer>> {
+  const out = o.format === 'png' ? '.png' : `.jpg[Q=${o.quality ?? 80}]`;
+  const args = vipsThumbnailArgs(src, out, o.maxEdge, o.maxEdge, 'down');
+  const timeoutMs = Math.max(ctx.imageTimeoutMs, SHRINK_TIMEOUT_MS);
+  // Buffer.concat always allocates a plain ArrayBuffer; the clipboard's Blob needs that type.
+  return (await ctx.runner.run('vips', args, { timeoutMs })).stdout as Buffer<ArrayBuffer>;
+}

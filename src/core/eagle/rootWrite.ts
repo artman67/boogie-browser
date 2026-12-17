@@ -1,21 +1,18 @@
-// Writing the library-level JSON files: the root metadata.json (with Eagle-style backups), and
-// the small tags.json / saved-filters.json. Same rules for all: fresh read, never write over a
+// Writing the library-level JSON files: the root metadata.json and the small tags.json /
+// saved-filters.json. Same rules for all: fresh read, never write over a
 // file we couldn't parse, journal before/after, atomic write with the folder fsynced.
-import { mkdir, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { FolderRecord, LibraryRecord } from '../../shared/types';
+import type { LibraryRecord } from '../../shared/types';
 import type { ChangeContext } from '../journal';
 import { assertWritable } from '../safety/writeGuard';
-import { unlinkGuarded, writeFileAtomic } from './atomic';
+import { writeFileAtomic } from './atomic';
 import { LibraryUnreadableError, UnsupportedVersionError } from './errors';
 import { isPlainObject, serialize } from './json';
-import { BACKUP_DIR, ROOT_METADATA, SAVED_FILTERS_FILE, TAGS_FILE } from './paths';
+import { ROOT_METADATA, SAVED_FILTERS_FILE, TAGS_FILE } from './paths';
 import { readRootDoc, readSmallJson } from './read';
 import { rootStamp } from './stamp';
 import { SUPPORTED_APP_VERSION, isSupportedVersion } from './version';
 import type { JournalSink } from './library';
-
-const BACKUPS_KEPT = 100;
 
 /**
  * `<library>/tags.json`. `historyTags` = recently used, newest first, at most 120 (Eagle adds a
@@ -45,7 +42,6 @@ export interface RootWriteDeps {
   retryDelayMs: number;
   /** Runs `fn` with `rels` noted as our own writes (the watcher's echo suppression). */
   marked<T>(rels: string[], fn: () => Promise<T>): Promise<T>;
-  onError?: (err: unknown) => void;
 }
 
 /** `mutate` runs on a record we already read; an async one would be silently ignored. */
@@ -57,7 +53,10 @@ export function checkedMutation(result: unknown): boolean {
 
 // ───────────────────────── root metadata.json ─────────────────────────
 
-/** Fresh read → version guard → mutate → modificationTime bump → journal → atomic write → backup. */
+/**
+ * Fresh read → version guard → mutate → modificationTime bump → journal → atomic write. The journal
+ * keeps the text before and after, so undo history doubles as the backup.
+ */
 export async function writeRoot(
   d: RootWriteDeps,
   mutate: (root: LibraryRecord) => boolean | void,
@@ -75,7 +74,6 @@ export async function writeRoot(
     );
 
   const baseline = JSON.stringify(rec);
-  const folderBefore = folderOwnSnapshot(rec.folders);
   const prevModified =
     typeof rec.modificationTime === 'number' && Number.isFinite(rec.modificationTime)
       ? rec.modificationTime
@@ -85,7 +83,6 @@ export async function writeRoot(
   if (rec.applicationVersion !== version)
     throw new Error('A root change must never touch applicationVersion.');
 
-  stripRuntimeFolderKeys(rec.folders, folderBefore);
   // Backdated like item values, so items written after it stay newer (stamp.ts).
   rec.modificationTime = rootStamp(Date.now(), prevModified);
   const after = serialize(rec);
@@ -96,27 +93,7 @@ export async function writeRoot(
     itemId: null,
   });
   await d.marked([ROOT_METADATA], () => writeFileAtomic(path, after, { syncDir: true }));
-  // The change is on disk; a failed safety copy must not make the caller think it wasn't.
-  await backupRoot(d, after).catch((err) => d.onError?.(err));
   return { before: cur.text, after };
-}
-
-/** Eagle-style backup: a copy of the new root file, only if its size differs from the newest one, newest 100 kept. */
-async function backupRoot(d: RootWriteDeps, text: string): Promise<void> {
-  const dir = join(d.root, BACKUP_DIR);
-  assertWritable(dir);
-  await mkdir(dir, { recursive: true });
-  const list = async () => (await readdir(dir)).filter((n) => /^backup-.*\.json$/.test(n)).sort();
-  const names = await list();
-  const newest = names[names.length - 1];
-  if (newest && (await stat(join(dir, newest))).size === Buffer.byteLength(text)) return;
-  const name = `backup-${backupStamp(new Date())}.json`;
-  if (names.includes(name)) return;
-  await d.marked([`${BACKUP_DIR}/${name}`], () => writeFileAtomic(join(dir, name), text));
-  // Only backup-*.json, oldest by name first, and never the one we just made (clocks differ between machines).
-  const others = (await list()).filter((n) => n !== name);
-  for (const old of others.slice(0, Math.max(0, others.length + 1 - BACKUPS_KEPT)))
-    await unlinkGuarded(join(dir, old)).catch(() => {});
 }
 
 // ───────────────────────── tags.json, saved-filters.json ─────────────────────────
@@ -178,44 +155,4 @@ export async function writeSmall<T>(
   d.journal.recordFile(ctx.group, { relPath: kind.file, before, after, itemId: null });
   await d.marked([kind.file], () => writeFileAtomic(path, after, { syncDir: true }));
   return { before, after };
-}
-
-// ───────────────────────── pure helpers ─────────────────────────
-
-const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-
-/** The local-time stamp in Eagle's backup file names: `YYYY-MM-DD HH.mm.ss.SSS`. */
-function backupStamp(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
-}
-
-/** Folder fields without the subtree, to tell which folder records a mutation really changed. */
-const ownJson = (f: FolderRecord) =>
-  JSON.stringify(f, (k, v) => (k === 'children' ? undefined : v));
-
-function folderOwnSnapshot(
-  folders: unknown,
-  into = new Map<string, string>(),
-): Map<string, string> {
-  if (!Array.isArray(folders)) return into;
-  for (const f of folders as FolderRecord[]) {
-    if (!isPlainObject(f)) continue;
-    into.set(String(f.id), ownJson(f));
-    folderOwnSnapshot(f.children, into);
-  }
-  return into;
-}
-
-/** Eagle never writes these three; drop them from the records we changed (and only those). */
-function stripRuntimeFolderKeys(folders: unknown, before: Map<string, string>): void {
-  if (!Array.isArray(folders)) return;
-  for (const f of folders as FolderRecord[]) {
-    if (!isPlainObject(f)) continue;
-    if (before.get(String(f.id)) !== ownJson(f)) {
-      delete f.extendTags;
-      delete f.pinyin;
-      delete f.isExpand;
-    }
-    stripRuntimeFolderKeys(f.children, before);
-  }
 }

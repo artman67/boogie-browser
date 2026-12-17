@@ -12,14 +12,14 @@ import {
   type WebContents,
 } from 'electron';
 import { existsSync, statSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { CoreHost } from '../core/service';
 import type { AppMethods } from './dispatch';
 import type { ExportJobs } from './exporter';
-import { pngBytesForFile, pngBytesFromBytes, vipsToPng } from './imageTools';
+import { pngBytesForFile, pngBytesFromBytes } from './imageTools';
 import { isWebUrl, referenceList, urlsFromClipboardText } from './links';
 import type { Windows } from './windows';
 
@@ -97,14 +97,8 @@ export function createAppMethods(d: AppApiDeps): AppMethods<AppCtx> {
         // and WebP-in-a-.png (Eagle's usual thumbnail) go through vips instead.
         if ((await stat(thumb.path)).size < 2_000_000) img = nativeImage.createFromPath(thumb.path);
         if (img.isEmpty()) {
-          await mkdir(tmpDir, { recursive: true });
-          const dir = await mkdtemp(join(tmpDir, 'icon-'));
-          try {
-            await vipsToPng(thumb.path, join(dir, 'icon.png'), DRAG_ICON_PX);
-            img = nativeImage.createFromPath(join(dir, 'icon.png'));
-          } finally {
-            await rm(dir, { recursive: true, force: true });
-          }
+          const png = await host.shrinkImage(thumb.path, { maxEdge: DRAG_ICON_PX, format: 'png' });
+          img = nativeImage.createFromBuffer(png);
         }
         if (!img.isEmpty()) {
           const { width, height } = img.getSize();
@@ -187,7 +181,7 @@ export function createAppMethods(d: AppApiDeps): AppMethods<AppCtx> {
         [GNOME_FILES]: new Blob([['copy', ...urls].join('\n')]),
       };
       const ext = (await host.api.getItem(found[0].id))?.ext ?? '';
-      const png = await pngBytesForFile(found[0].path, ext, tmpDir);
+      const png = await pngBytesForFile(host.shrinkImage, found[0].path, ext);
       if (png) entry['image/png'] = new Blob([png], { type: 'image/png' });
       await clipboard.write([new ClipboardItem(entry)]);
     },
@@ -218,7 +212,7 @@ export function createAppMethods(d: AppApiDeps): AppMethods<AppCtx> {
           if (!type) continue;
           const bytes = new Uint8Array(await ((await item.getType(type)) as Blob).arrayBuffer());
           if (type === 'image/png') return { paths: [], image: bytes };
-          const png = await pngBytesFromBytes(bytes, tmpDir);
+          const png = await pngBytesFromBytes(host.shrinkImage, bytes, tmpDir);
           if (png) return { paths: [], image: png };
         }
         // Copied links ("Copy link" in a browser, a list of addresses from a text editor)

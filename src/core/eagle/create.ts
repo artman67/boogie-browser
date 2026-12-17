@@ -6,15 +6,14 @@ import { mkdirGuarded, writeFileAtomic } from './atomic';
 import { LibraryUnreadableError } from './errors';
 import { serialize } from './json';
 import { sanitizeFolderName } from './names';
-import { BACKUP_DIR, IMAGES_DIR, MTIME_FILE, ROOT_METADATA } from './paths';
+import { IMAGES_DIR, MTIME_FILE, ROOT_METADATA } from './paths';
 import { readRootDoc } from './read';
 import { SUPPORTED_APP_VERSION, isSupportedVersion } from './version';
 
 /**
- * Write `<parentDir>/<name>.library` with the same files Eagle makes for a new library: `images/`, then the root
- * metadata.json (applicationVersion FIRST), mtime.json `{}`, tags.json, saved-filters.json,
- * actions.json and `backup/`. No Desktop.ini (Eagle on Windows adds it). Fails if it already exists.
- * Returns the absolute path of the new `.library` folder.
+ * Write `<parentDir>/<name>.library`: `images/`, the root metadata.json, mtime.json `{}`,
+ * tags.json and saved-filters.json. Eagle adds anything else it wants (`backup/`, Desktop.ini)
+ * itself. Fails if it already exists. Returns the absolute path of the new `.library` folder.
  */
 export async function createLibrary(parentDir: string, name: string): Promise<string> {
   const base = sanitizeFolderName(String(name ?? '').replace(/\.library$/i, ''), { maxBytes: 200 });
@@ -50,9 +49,6 @@ export async function createLibrary(parentDir: string, name: string): Promise<st
     await put(MTIME_FILE, '{}');
     await put('tags.json', serialize({ historyTags: [], starredTags: [] }));
     await put('saved-filters.json', '[]');
-    await put('actions.json', '[]');
-    await mkdirGuarded(join(lib, BACKUP_DIR));
-    dirs.push(join(lib, BACKUP_DIR));
   } catch (err) {
     // Clean up only what this call made, so a retry doesn't hit "already exists".
     for (const f of files.reverse()) await unlink(f).catch(() => {});

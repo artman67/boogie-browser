@@ -50,7 +50,6 @@ import {
 import { isItemId } from '../eagle/ids';
 import { quoted } from './labels';
 import { skip, unchanged } from './skips';
-import { itemIdsInFolders } from './sql';
 import { writeTagsFile } from './tagsFile';
 import type { Session, Touch } from './types';
 import { plural } from './util';
@@ -407,7 +406,7 @@ async function load(s: Session, relPath: string, auto: boolean): Promise<Loading
     // index: its items are looked up.)
     let counts: Record<string, { deep: number }> | undefined;
     const itemCount = (fid: string) =>
-      (counts ??= s.index.counts().folders)[fid]?.deep ?? itemIdsInFolders(s.index, [fid]).length;
+      (counts ??= s.index.counts().folders)[fid]?.deep ?? s.index.idsInFolders([fid]).length;
     const compute = (root: LibraryRecord) => mergeRoot(root, copyRoot, bases, { auto, itemCount });
     return {
       subject: 'the folder list',
@@ -429,7 +428,7 @@ async function load(s: Session, relPath: string, auto: boolean): Promise<Loading
         );
         if (gone.length) {
           const goneSet = new Set(gone);
-          await editItems(s, ctx, t, itemIdsInFolders(s.index, gone), (rec) => {
+          await editItems(s, ctx, t, s.index.idsInFolders(gone), (rec) => {
             if (!(rec.folders ?? []).some((f) => goneSet.has(f))) return false;
             edits.removeFolders(rec, gone);
           });

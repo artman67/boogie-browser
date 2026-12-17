@@ -441,6 +441,6 @@
     gap: 5px;
     margin-bottom: 2px;
     color: var(--link);
-    font-size: 12px;
+    font-size: var(--fs-body);
   }
 </style>

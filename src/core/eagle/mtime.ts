@@ -5,19 +5,17 @@
 // rename and move-in queues a raise here, and a flush writes the whole file ~1 s after the last one.
 //
 // mtime.json is not journaled: undo re-raises it anyway, and it can be megabytes.
-import { readdir, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeFileAtomic } from './atomic';
 import { LibraryUnreadableError } from './errors';
-import { isItemId } from './ids';
 import { serialize } from './json';
-import { MTIME_FILE, imagesDir } from './paths';
+import { MTIME_FILE } from './paths';
 import { readMtimeDoc } from './read';
 
-/** Up to this many item folders we recount `all` for real (stat each metadata.json); bigger libraries trust the file's own `all` plus our changes. */
-const REAL_COUNT_MAX_DIRS = 30_000;
-const REAL_COUNT_EVERY_MS = 60_000;
 const RETRY_AFTER_ERROR_MS = 5_000;
+/** Never wait longer than this after the first queued raise, even during a long import. */
+const MAX_WAIT_MS = 10_000;
 /** A background flush that keeps failing this long is reported. Shorter failures are usually a sync in progress. */
 const REPORT_AFTER_MS = 60_000;
 /** How long written raises are remembered for `recent()` (a running Eagle's rewrite lands within seconds). */
@@ -27,8 +25,6 @@ interface MtimeOptions {
   root: string;
   /** Quiet time after the last raise before writing (default 1000). */
   delayMs?: number;
-  /** Never wait longer than this after the first queued raise, even during a long import (default 10000). */
-  maxWaitMs?: number;
   /** Called with the path of every file this batcher writes (for the watcher's echo suppression). */
   onWrite?: (relPath: string) => void;
   onError?: (err: unknown) => void;
@@ -61,7 +57,6 @@ export class MtimeBatcher {
   private timer: NodeJS.Timeout | null = null;
   private firstQueuedAt = 0;
   private chain: Promise<void> = Promise.resolve();
-  private lastRealCountAt = 0;
   private failingSince = 0;
   private reported: unknown = null; // the error we reported, until a write works again
   private closed = false;
@@ -71,12 +66,10 @@ export class MtimeBatcher {
   private cache: { sig: string; map: Record<string, number> } | null = null;
   private cacheLoad: Promise<{ sig: string; map: Record<string, number> }> | null = null;
   private readonly delayMs: number;
-  private readonly maxWaitMs: number;
   private readonly reportAfterMs: number;
 
   constructor(private readonly opts: MtimeOptions) {
     this.delayMs = opts.delayMs ?? 1000;
-    this.maxWaitMs = opts.maxWaitMs ?? 10_000;
     this.reportAfterMs = opts.reportAfterMs ?? REPORT_AFTER_MS;
   }
 
@@ -125,7 +118,7 @@ export class MtimeBatcher {
   private arm(delay: number): void {
     if (this.closed) return;
     if (this.timer) clearTimeout(this.timer);
-    const wait = Math.max(0, Math.min(delay, this.firstQueuedAt + this.maxWaitMs - Date.now()));
+    const wait = Math.max(0, Math.min(delay, this.firstQueuedAt + MAX_WAIT_MS - Date.now()));
     this.timer = setTimeout(() => {
       this.timer = null;
       this.flush().catch((err) => {
@@ -225,10 +218,9 @@ export class MtimeBatcher {
     const next: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(existing)) if (k !== 'all') next[k] = v;
     for (const [id, v] of snap.raises) next[id] = Math.max(num(existing[id]), v);
-    next.all = await this.countAll(
-      typeof existing.all === 'number' ? existing.all : null,
-      snap.delta,
-    );
+    // `all` is the item count. Eagle rewrites it with its own count every time it writes this
+    // file, and a wrong one only makes it rescan images/ once, so ours is the file's plus our changes.
+    next.all = Math.max(0, num(existing.all) + snap.delta);
 
     const afterText = serialize(next);
     if (cur.status === 'ok' && afterText === cur.text) return;
@@ -259,42 +251,6 @@ export class MtimeBatcher {
     } catch {
       this.cache = null; // entryFor reads it again
     }
-  }
-
-  /**
-   * `all` = item folders that have a metadata.json (trashed ones included). Small libraries get a
-   * real recount at most once a minute. Big ones (85k items, a slow disk) would need 85k stats, so
-   * they trust the `all` already in the file (Eagle keeps it right) plus what we added or removed.
-   */
-  private async countAll(fileAll: number | null, delta: number): Promise<number> {
-    const stale = Date.now() - this.lastRealCountAt > REAL_COUNT_EVERY_MS;
-    if (fileAll !== null && (!stale || fileAll > REAL_COUNT_MAX_DIRS))
-      return Math.max(0, fileAll + delta);
-    let names: string[];
-    try {
-      names = await readdir(imagesDir(this.opts.root));
-    } catch {
-      return Math.max(0, (fileAll ?? 0) + delta);
-    }
-    const dirs = names.filter((n) => n.endsWith('.info') && isItemId(n.slice(0, -5)));
-    this.lastRealCountAt = Date.now();
-    if (dirs.length > REAL_COUNT_MAX_DIRS)
-      return Math.max(0, fileAll !== null ? fileAll + delta : dirs.length);
-    let count = 0;
-    let i = 0;
-    const worker = async () => {
-      while (i < dirs.length) {
-        const d = dirs[i++];
-        try {
-          await stat(join(imagesDir(this.opts.root), d, 'metadata.json'));
-          count++;
-        } catch {
-          /* no metadata.json: not an item (yet) */
-        }
-      }
-    };
-    await Promise.all(Array.from({ length: 32 }, worker));
-    return count;
   }
 }
 

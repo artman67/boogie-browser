@@ -125,7 +125,7 @@
     border-radius: 9px;
     border: 1px solid var(--line);
     cursor: pointer;
-    font-size: 12.5px;
+    font-size: var(--fs-body-lg);
     transition: background 100ms ease-out;
   }
   .card:hover {

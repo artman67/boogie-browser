@@ -212,7 +212,7 @@
     gap: 14px;
     height: 100%;
     padding: 0 14px;
-    font-size: 12px;
+    font-size: var(--fs-body);
     color: var(--mu);
     white-space: nowrap;
   }
@@ -426,7 +426,7 @@
     border: 1px solid var(--panel-line);
     box-shadow: var(--shadow-pop);
     color: var(--tx);
-    font-size: 12px;
+    font-size: var(--fs-body);
     z-index: 50;
   }
   .tipwrap:hover .tip,
