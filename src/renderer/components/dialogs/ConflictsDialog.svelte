@@ -36,6 +36,7 @@
     item: 'An item’s details',
     mtime: 'Change times',
     tags: 'Starred tags',
+    versions: 'Version groups',
     thumbnail: 'A thumbnail',
     other: 'Another file',
   };

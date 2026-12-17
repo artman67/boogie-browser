@@ -23,6 +23,7 @@ import type { DropboxStatus, EagleMonitor, LibraryWatcher } from '../sync';
 import type { JobManager } from './jobs';
 import type { EagleProtection } from './protection';
 import type { Mutex } from './util';
+import type { VersionsFile } from '../versions/model';
 
 export interface Env {
   /** Seams: tests hand in fakes (the machine running them may have a real Eagle or Dropbox). */
@@ -102,6 +103,8 @@ export interface Session {
   tagsFile?: { starred: string[]; recent: string[] } | null;
   /** saved-filters.json entries as last read or written (same). Converted for the UI on each state build. */
   savedFilterEntries?: SavedFilterEntry[] | null;
+  /** boogie-versions.json as last read or written (undefined until the first read). */
+  versions?: VersionsFile;
 }
 
 /** What one mutation touched. Filled in by the operation, read by runGroup. */
@@ -113,6 +116,8 @@ export interface Touch {
   root: boolean;
   skipped: MutationResult['skipped'];
   warning?: string;
+  /** Items the change is about whose own files it didn't write (a version link): History lists them. */
+  about?: string[];
   /** Final history label, when it depends on what actually happened. */
   label?: string;
   /** Overrides the default `changed` count of the MutationResult. */

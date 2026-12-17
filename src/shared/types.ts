@@ -285,6 +285,8 @@ export interface ItemBrief {
   /** No thumbnail in the library (Eagle can't draw this type), but thumbUrl serves Boogie's own cached preview. */
   localThumb?: boolean;
   animated?: boolean; // GIF/WebP/APNG with more than one frame, when known
+  /** Linked versions of this artwork not in the trash, itself included (only when 2 or more). */
+  versions?: number;
 }
 
 export interface Item {
@@ -316,6 +318,9 @@ export interface Item {
   previewUrl: string; // large browser-viewable rendition (== fileUrl for web formats)
   filePath: string; // absolute path of the original on disk
   version: number;
+  /** Its version group, when it is in one: the group's id, whether it is the best version, and
+   *  how many versions are not in the trash (itself included). */
+  versionGroup?: { id: string; isBest: boolean; count: number } | null;
 }
 
 // ───────────────────────── Query ─────────────────────────
@@ -398,6 +403,8 @@ export interface QueryRequest {
   looksByFolder?: boolean;
   /** With looksByFolder: folders whose pictures are all shown, together, where their stack was. */
   looksOpen?: string[];
+  /** One item per version group: its best version, or the first of its versions that matched. */
+  oneVersion?: boolean;
 }
 
 /** Picture search pictures shown per folder before the rest of the folder becomes one stack. */
@@ -513,7 +520,7 @@ export interface UndoResult {
 
 export interface JobProgress {
   jobId: string;
-  kind: 'import' | 'dupes' | 'thumbnails' | 'export' | 'looks';
+  kind: 'import' | 'dupes' | 'thumbnails' | 'export' | 'looks' | 'versions';
   label: string;
   done: number;
   total: number;
@@ -612,6 +619,80 @@ export interface DupeScanStats {
   skippedClusters: number; // similar mode: clusters over MAX_CLUSTER members, left out
 }
 
+// ───────────────────────── Version groups ─────────────────────────
+
+/** Versions of one artwork (other sizes, crops, photos), each item still in its own folders. */
+export interface VersionGroupInfo {
+  id: string;
+  /** The best version: the one chosen, or while that one is in the trash, the first other. */
+  bestId: string;
+  /** Not in the trash, in the group's order. */
+  itemIds: string[];
+  /** Still linked; restoring one brings it back. */
+  trashedIds: string[];
+}
+
+/** Why two items look like versions: the same picture (fingerprint), or a look-alike (picture). */
+export type VersionReason = 'fingerprint' | 'picture';
+
+export interface VersionLink {
+  a: string;
+  b: string;
+  reason: VersionReason;
+  /** fingerprint: bits that differ of 64 (0 = the same picture). picture: similarity 0 to 1. */
+  score: number;
+}
+
+export interface VersionCandidate {
+  id: string;
+  reason: VersionReason;
+  score: number;
+  /** Its own version group, if it has one. */
+  groupId: string | null;
+}
+
+/** One item's versions: its group, and items that may be versions of it, closest first. */
+export interface VersionMatches {
+  group: VersionGroupInfo | null;
+  candidates: VersionCandidate[];
+  /** Pictures in the library without a fingerprint yet (a version scan makes them). */
+  notFingerprinted: number;
+  /** Picture search is on (else only fingerprints were compared). */
+  pictureSearch: boolean;
+  /** Pictures picture search hasn't read yet, so they couldn't be compared by looks. */
+  picturesNotRead: number;
+}
+
+/** A group of items that may be versions of one artwork. */
+export interface VersionSuggestion {
+  key: string;
+  itemIds: string[];
+  /** 'high': the same picture (fingerprints). 'check': tied by a look-alike, someone should look. */
+  confidence: 'high' | 'check';
+  links: VersionLink[];
+  /** Version groups some of these items are in already: linking makes them one. */
+  joins: string[];
+  /** Near-certain and joining at most one existing group: fine to link with the others like it. */
+  sure: boolean;
+}
+
+export interface VersionScanOptions {
+  /** Find versions of these items (in the whole library). Default: every item. */
+  scope?: Scope;
+}
+
+/**
+ * A version scan's job result. It only suggests: linking is always a separate, explicit step
+ * (linkVersions), and `sure` says which suggestions are safe to link all at once.
+ */
+export interface VersionScanResult {
+  suggestions: VersionSuggestion[];
+  pictureSearch: boolean;
+  picturesNotRead: number;
+  /** Look-alike crowds too big to be versions of one artwork, left out. */
+  crowded: number;
+}
+
 export interface MergeOptions {
   keeperId: string;
   otherIds: string[]; // same library only; cross-library members are reported, not merged
@@ -665,7 +746,7 @@ export interface AppStatus {
 
 export interface ConflictFile {
   path: string; // relative to the library root
-  kind: 'root' | 'item' | 'mtime' | 'tags' | 'thumbnail' | 'other';
+  kind: 'root' | 'item' | 'mtime' | 'tags' | 'versions' | 'thumbnail' | 'other';
   itemId: string | null;
   detectedAt: number;
   /** What differs from the library and couldn't be merged with certainty.

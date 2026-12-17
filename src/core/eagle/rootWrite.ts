@@ -9,11 +9,16 @@ import { assertWritable } from '../safety/writeGuard';
 import { unlinkGuarded, writeFileAtomic } from './atomic';
 import { LibraryUnreadableError, UnsupportedVersionError } from './errors';
 import { isPlainObject, serialize } from './json';
-import { BACKUP_DIR, ROOT_METADATA, SAVED_FILTERS_FILE, TAGS_FILE } from './paths';
+import { BACKUP_DIR, ROOT_METADATA, SAVED_FILTERS_FILE, TAGS_FILE, VERSIONS_FILE } from './paths';
 import { readRootDoc, readSmallJson } from './read';
 import { rootStamp } from './stamp';
 import { SUPPORTED_APP_VERSION, isSupportedVersion } from './version';
 import type { JournalSink } from './library';
+import {
+  emptyVersions,
+  normalize as normalizeVersions,
+  type VersionsFile,
+} from '../versions/model';
 
 const BACKUPS_KEPT = 100;
 
@@ -153,6 +158,13 @@ export const SAVED_FILTERS_KIND: SmallJsonKind<SavedFilterEntry[]> = {
   file: SAVED_FILTERS_FILE,
   shape: Array.isArray,
   empty: () => [],
+};
+
+export const VERSIONS_KIND: SmallJsonKind<VersionsFile> = {
+  file: VERSIONS_FILE,
+  shape: isPlainObject,
+  empty: emptyVersions,
+  normalize: normalizeVersions,
 };
 
 /** null when the file is missing. Blank reads as Eagle's empty value; unparseable throws. */

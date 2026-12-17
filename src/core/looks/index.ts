@@ -216,6 +216,56 @@ export class Looks {
     return lookalikes(pool, this.store(libraryId).scores(query, pool), exclude);
   }
 
+  /**
+   * The library's stored picture vectors (the pictures read so far), for the version finder. Null
+   * when picture search is off or won't load.
+   */
+  async table(libraryId: string): Promise<ReturnType<LooksStore['table']> | null> {
+    if (!(await this.installed()) || this.broken) return null;
+    return this.store(libraryId).table();
+  }
+
+  /**
+   * Read these pictures now if they haven't been read yet or changed since (the version finder
+   * needs them; the background pass only reads the window's library). Returns false when picture
+   * search is off.
+   */
+  async readNow(
+    s: Omit<LooksSource, 'closed'>,
+    ids: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    if (!(await this.installed()) || this.broken) return false;
+    const want = new Set(ids);
+    const store = this.store(s.libraryId);
+    const have = store.stamps();
+    const todo = s.index
+      .liveFileStamps()
+      .filter(([id, size, mtime]) => want.has(id) && have.get(id) !== `${size}:${mtime}`)
+      .map(([id, size, mtime]) => ({ id, stamp: `${size}:${mtime}` }));
+    for (let i = 0; i < todo.length; i += BATCH) {
+      signal?.throwIfAborted();
+      const batch = todo.slice(i, i + BATCH);
+      const pics = await Promise.all(batch.map((r) => this.pixels(s, r.id)));
+      const ok = pics.flatMap((p, k) => (p ? [k] : []));
+      const pixels = new Uint8Array(ok.length * SIDE * SIDE * 3);
+      ok.forEach((k, j) => pixels.set(pics[k]!, j * SIDE * SIDE * 3));
+      const vectors = ok.length ? await this.ask(() => this.model.images(pixels, ok.length)) : null;
+      const at = new Map(ok.map((k, j) => [k, j]));
+      store.put(
+        batch.map((r, k) => {
+          const j = at.get(k);
+          return {
+            id: r.id,
+            stamp: r.stamp,
+            vector: j === undefined ? null : vectors!.subarray(j * DIM, (j + 1) * DIM),
+          };
+        }),
+      );
+    }
+    return true;
+  }
+
   /** On quit: stop reading, keep what a download had fetched, close the model and stores. */
   async close(): Promise<void> {
     this.closing = true;
@@ -371,7 +421,7 @@ export class Looks {
   }
 
   /** The item's picture as SIDE x SIDE RGB (Eagle's thumbnail when it has one), or null. */
-  private async pixels(s: LooksSource, id: string): Promise<Uint8Array | null> {
+  private async pixels(s: Omit<LooksSource, 'closed'>, id: string): Promise<Uint8Array | null> {
     try {
       const rec = s.index.getRecord(id);
       if (!rec) return null;

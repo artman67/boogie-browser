@@ -63,6 +63,8 @@ class ViewStore {
   grayscale = $state(false);
   /** A checkerboard behind thumbnails, to see transparency. Kept on this computer. */
   checker = $state(readJSON<boolean>('gridChecker', false) === true);
+  /** Each version group once: its best version. Kept on this computer. */
+  oneVersion = $state(readJSON<boolean>('oneVersion', false) === true);
 
   /**
    * Picture search for the search in `key`: every picture (`all`), or each folder's best few and
@@ -275,6 +277,7 @@ class ViewStore {
         looksLike: this.filter.keywords,
         looksByFolder: !this.looks.all,
         looksOpen: this.looks.open,
+        oneVersion: this.oneVersion,
       });
       if (seq !== this.seq) return;
       this.result = res;

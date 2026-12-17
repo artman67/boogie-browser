@@ -32,6 +32,8 @@ export function jobText(j: JobProgress): string {
       return known ? `Making thumbnails ${of}` : 'Making thumbnails…';
     case 'export':
       return known ? `Exporting ${of}` : 'Exporting…';
+    case 'versions':
+      return known ? `${j.label}, ${of}` : `${j.label}…`;
     case 'looks':
       // Picture search: downloading its model (in MB), then reading each picture once.
       if (/^Downloading/.test(j.label)) return known ? `${j.label}, ${of} MB` : `${j.label}…`;
@@ -107,7 +109,10 @@ class JobsStore {
       return;
     }
     if (j.state !== 'done') return;
-    const watching = ui.dialog?.kind === 'import' || ui.dialog?.kind === 'duplicates';
+    const watching =
+      ui.dialog?.kind === 'import' ||
+      ui.dialog?.kind === 'duplicates' ||
+      ui.dialog?.kind === 'versionSuggestions';
     if (j.kind === 'import') {
       const r = importResult(j);
       if (!r || watching) return;
@@ -154,6 +159,14 @@ class JobsStore {
         ms: 10_000,
         action: dir ? { label: 'Show folder', run: () => void showFolder(dir) } : undefined,
       });
+    } else if (j.kind === 'versions' && !watching) {
+      const n = (j.result as { suggestions?: unknown[] } | undefined)?.suggestions?.length ?? 0;
+      ui.toast(n ? `Found ${plural(n, 'possible version group')}` : 'No versions found', {
+        kind: n ? 'info' : 'ok',
+        action: n
+          ? { label: 'Review', run: () => ui.openDialog('versionSuggestions', { jobId: j.jobId }) }
+          : undefined,
+      });
     } else if (j.kind === 'dupes' && !watching) {
       const groups = Array.isArray(j.result) ? j.result.length : 0;
       ui.toast(groups ? `Found ${plural(groups, 'group')} of duplicates` : 'No duplicates found', {
@@ -173,6 +186,7 @@ function jobName(j: JobProgress): string {
     thumbnails: 'Thumbnails',
     export: 'Export',
     looks: 'Picture search',
+    versions: 'The version search',
   }[j.kind];
 }
 

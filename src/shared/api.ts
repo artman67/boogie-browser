@@ -30,6 +30,9 @@ import type {
   TagInfo,
   UndoResult,
   FolderColor,
+  VersionGroupInfo,
+  VersionMatches,
+  VersionScanOptions,
 } from './types';
 import type { RenameOptions } from './rename';
 
@@ -166,6 +169,28 @@ export interface CoreApi {
   findDuplicates(opts: DupeScanOptions): Promise<{ jobId: string }>; // result: DuplicateGroup[] in JobProgress.result
   /** An array merges many groups as ONE history entry ("Merge all exact groups"). */
   mergeDuplicates(opts: MergeOptions | MergeOptions[]): Promise<MutationResult>;
+
+  // ── Version groups (boogie-versions.json; nothing is ever trashed or deleted by these) ──
+  /** The item's version group, or null. */
+  getVersionGroup(id: string): Promise<VersionGroupInfo | null>;
+  /** Every group with an item not in the trash. */
+  listVersionGroups(): Promise<VersionGroupInfo[]>;
+  /** The item's group and items that may be versions of it (fingerprint and picture matches). */
+  findVersions(
+    id: string,
+    opts?: { maxDistance?: number; minSimilarity?: number; limit?: number },
+  ): Promise<VersionMatches>;
+  /** A job suggesting version groups (result: VersionScanResult). It never links anything. */
+  suggestVersions(opts?: VersionScanOptions): Promise<{ jobId: string }>;
+  /** Link each set as versions (groups they are in become one), all as ONE history entry. */
+  linkVersions(sets: string[][], opts?: { bestId?: string }): Promise<MutationResult>;
+  /** Take items out of their version groups (a group left with one item ends). */
+  unlinkVersions(ids: string[]): Promise<MutationResult>;
+  setBestVersion(id: string): Promise<MutationResult>;
+  /** End a version group; its items stay where they are. */
+  dissolveVersionGroup(groupId: string): Promise<MutationResult>;
+  /** These items are not versions of each other: suggestions leave every pair of them out. */
+  rejectVersions(ids: string[]): Promise<MutationResult>;
 
   // ── History ──
   /** `before` is inclusive (at <= before) so groups sharing a millisecond aren't skipped; callers dedupe by groupId. */

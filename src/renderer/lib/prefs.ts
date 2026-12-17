@@ -69,6 +69,12 @@ export function toggleSubfolders(): Promise<boolean> {
   return saved;
 }
 
+export function toggleOneVersion(): void {
+  view.oneVersion = !view.oneVersion;
+  writeJSON('oneVersion', view.oneVersion);
+  view.run(0);
+}
+
 export function toggleChecker(): void {
   view.checker = !view.checker;
   writeJSON('gridChecker', view.checker);

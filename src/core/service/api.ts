@@ -16,6 +16,7 @@ import * as tags from './tagOps';
 import { buildLibraryState } from './state';
 import { setTagStarred } from './tagsFile';
 import * as undoOps from './undo';
+import * as versions from './versionOps';
 
 /** The actor for everything the UI does. */
 export const USER: Actor = { kind: 'user', name: 'You' };
@@ -59,10 +60,14 @@ export function makeApi(svc: CoreService, actor: Actor, libraryId?: string): Cor
     closeLibrary: () => svc.closeLibrary(),
 
     // ── Query ──
-    query: async (req) => queryWithLooks(S(), svc.looks, req),
-    getBriefs: async (ids) => S().query.briefs(ids),
-    getItem: async (id) => S().query.item(id),
-    getItems: async (ids) => S().query.items(ids),
+    query: async (req) => {
+      const s = S();
+      const r = await queryWithLooks(s, svc.looks, req);
+      return req.oneVersion ? versions.oneVersionEach(s, r) : r;
+    },
+    getBriefs: async (ids) => versions.withVersionCounts(S(), S().query.briefs(ids)),
+    getItem: async (id) => versions.withVersionInfo(S(), S().query.items([id]))[0] ?? null,
+    getItems: async (ids) => versions.withVersionInfo(S(), S().query.items(ids)),
     getCounts: async () => currentCounts(S()),
     listTags: async () => S().index.tags(),
     suggest: async (text, kinds, limit = 8) => S().query.suggest(text, kinds, limit),
@@ -111,6 +116,17 @@ export function makeApi(svc: CoreService, actor: Actor, libraryId?: string): Cor
     // ── Duplicates ──
     findDuplicates: async (opts) => dupes.findDuplicates(S(), opts),
     mergeDuplicates: async (opts) => dupes.mergeDuplicates(S(), actor, opts),
+
+    // ── Version groups ──
+    getVersionGroup: async (id) => versions.getVersionGroup(S(), id),
+    listVersionGroups: async () => versions.listVersionGroups(S()),
+    findVersions: async (id, opts) => versions.findVersions(S(), svc.looks, id, opts),
+    suggestVersions: async (opts) => versions.suggestVersions(S(), svc.looks, opts),
+    linkVersions: async (sets, opts) => versions.linkVersions(S(), actor, sets, opts),
+    unlinkVersions: async (ids) => versions.unlinkVersions(S(), actor, ids),
+    setBestVersion: async (id) => versions.setBestVersion(S(), actor, id),
+    dissolveVersionGroup: async (groupId) => versions.dissolveVersionGroup(S(), actor, groupId),
+    rejectVersions: async (ids) => versions.rejectVersions(S(), actor, ids),
 
     // ── History ──
     listHistory: async (opts) => {

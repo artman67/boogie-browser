@@ -234,11 +234,13 @@ export function startSession(s: Session): void {
       void runConflictPass(s); // (waits for the first index scan to finish: see ready() there)
     },
     rootFiles: (which) =>
-      void loadLibraryFiles(s, which).catch(report('reading tags.json or saved-filters.json')),
+      void loadLibraryFiles(s, which).catch(report(`reading the library's ${which} file`)),
     // Their Eagle is running ("They use Eagle" only): its rewrite may have undone our raises.
     foreignMtime: (info) => s.protection?.onForeignMtime(info),
   });
-  void loadLibraryFiles(s).catch(report('reading tags.json or saved-filters.json'));
+  void loadLibraryFiles(s).catch(
+    report('reading tags.json, saved-filters.json or boogie-versions.json'),
+  );
   void startSync(s).then(() => {
     if (s.closed) return;
     void startVerify(s);

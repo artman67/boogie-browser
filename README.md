@@ -25,6 +25,9 @@ This is an independent project. It is not made by or affiliated with the makers 
   download). It runs on your computer.
 - Folders, tags, tag groups, starred tags, trash, and import from files and the clipboard.
 - A duplicate finder (exact and visually similar), and a triage mode for sorting new items quickly.
+- Version groups: copies of one artwork (other sizes, crops, other photos) linked across folders,
+  with the one you prefer marked best. Boogie finds likely versions for you to confirm; nothing is
+  trashed. They are kept in `boogie-versions.json` inside the library, a file Eagle ignores.
 - Every change goes into a history kept outside the library for 90 days, and most changes can be
   undone from there.
 - Optional sharing for a library that other people edit too (see below).

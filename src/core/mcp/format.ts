@@ -35,6 +35,15 @@ export function itemOut(item: Item, folders: FolderIndex, noteChars = NOTE_PREVI
     note,
     ...(item.isDeleted ? { in_trash: true } : {}),
     imported_at: iso(item.importedAt),
+    ...(item.versionGroup
+      ? {
+          version_group: {
+            id: item.versionGroup.id,
+            is_best: item.versionGroup.isBest,
+            versions: item.versionGroup.count,
+          },
+        }
+      : {}),
   };
 }
 

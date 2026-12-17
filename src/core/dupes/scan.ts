@@ -33,7 +33,7 @@ const SLOW_CONCURRENCY = 2;
 const SIMILAR_CONCURRENCY = 64;
 
 /** Extensions worth a perceptual hash (Eagle makes thumbnails for the odd ones, e.g. psd, raw). */
-const IMAGE_EXTS = [
+export const IMAGE_EXTS = [
   'jpg',
   'jpeg',
   'jfif',
@@ -207,6 +207,41 @@ async function scanSimilar(opts: DupeScanOptions, ctx: Ctx): Promise<DuplicateGr
     if (g) groups.push(g);
   }
   return groups.sort((a, b) => b.members.length - a.members.length || (a.key < b.key ? -1 : 1));
+}
+
+/**
+ * dHashes of the library's live pictures (or only `ids`), from the index's cache when the file
+ * hasn't changed, else read and cached: what the version finder compares. Pictures that can't be
+ * read are left out.
+ */
+export async function pictureHashes(
+  source: ScanSource,
+  media: MediaService,
+  opts: {
+    ids?: readonly string[];
+    onProgress?: (p: ScanProgress) => void;
+    signal?: AbortSignal;
+  } = {},
+): Promise<Map<string, string>> {
+  const src = toSrc(source, true);
+  const stats: DupeScanStats = {
+    candidates: 0,
+    hashed: 0,
+    cached: 0,
+    failed: 0,
+    skippedClusters: 0,
+  };
+  const ctx: Ctx = {
+    sources: [src],
+    ids: opts.ids,
+    media,
+    onProgress: opts.onProgress,
+    signal: opts.signal,
+    stats,
+  };
+  const cands: Cand[] = liveRows(src, ctx, true).map((r) => ({ src, id: r.id, size: r.size }));
+  await fingerprint(cands, 'dhash', ctx);
+  return new Map(cands.flatMap((c) => (isDhash(c.hash) ? [[c.id, c.hash] as const] : [])));
 }
 
 // ───────────────────────── gathering ─────────────────────────

@@ -3,6 +3,7 @@
   // transform; everything here is cheap because only the tiles near the viewport exist.
   import File from '@lucide/svelte/icons/file';
   import FileText from '@lucide/svelte/icons/file-text';
+  import Layers from '@lucide/svelte/icons/layers';
   import FileArchive from '@lucide/svelte/icons/file-archive';
   import Film from '@lucide/svelte/icons/film';
   import Music from '@lucide/svelte/icons/music';
@@ -154,6 +155,9 @@
       {#if b.duration && (fk === 'video' || fk === 'audio')}<span class="dur"
           >{duration(b.duration)}</span
         >{/if}
+      {#if b.versions}<span class="ver" title="{b.versions} versions of this artwork"
+          ><Layers size={10} />{b.versions}</span
+        >{/if}
       {#if b.star > 0}<span class="stars" title="{b.star} of 5 stars"
           ><Star size={10} fill="currentColor" strokeWidth={0} />{b.star}</span
         >{/if}
@@ -253,6 +257,7 @@
   }
   .ext,
   .dur,
+  .ver,
   .stars {
     font-size: 10px;
     font-weight: 600;
@@ -271,6 +276,15 @@
     position: absolute;
     left: 7px;
     bottom: 7px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ver {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
     font-variant-numeric: tabular-nums;
   }
   .stars {

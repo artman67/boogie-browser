@@ -12,6 +12,7 @@ function rootKind(base: string): ConflictFile['kind'] {
   if (base === 'metadata.json') return 'root';
   if (base === 'mtime.json') return 'mtime';
   if (base === 'tags.json') return 'tags';
+  if (base === 'boogie-versions.json') return 'versions';
   return 'other';
 }
 

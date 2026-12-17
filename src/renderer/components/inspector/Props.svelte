@@ -5,6 +5,7 @@
   import { fileKind } from '../../lib/fileKinds';
   import { dateTime, duration, fileSize } from '../../lib/format';
   import { rate as rateItems } from '../../lib/itemActions';
+  import { showVersions } from '../../lib/versions';
   import { history } from './history.svelte';
   import { selected } from './model.svelte';
   import { commonValue, dateOnly, lastActor } from './logic';
@@ -64,6 +65,14 @@
       <dt>Size</dt>
       <dd>{fileSize(one.size)} &middot; {one.ext.toUpperCase()}</dd>
     </div>
+    {#if one.versionGroup}<div>
+        <dt>Versions</dt>
+        <dd>
+          <button type="button" class="vers" onclick={() => showVersions(one.id)}
+            >{one.versionGroup.count}{one.versionGroup.isBest ? ', this is the best' : ''}</button
+          >
+        </dd>
+      </div>{/if}
     {#if hasDuration}<div>
         <dt>Duration</dt>
         <dd>{duration(one.duration ?? 0)}</dd>
@@ -134,5 +143,12 @@
   }
   .star:disabled {
     cursor: default;
+  }
+  .vers {
+    color: var(--link);
+    cursor: pointer;
+  }
+  .vers:hover {
+    text-decoration: underline;
   }
 </style>

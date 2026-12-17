@@ -94,7 +94,8 @@ export async function runGroup(
     if (t.label) group.label = t.label;
     let entry: HistoryEntry | null = null;
     try {
-      entry = s.journal.commit(group, { itemIds: [...t.changed, ...t.added, ...t.removed] });
+      const itemIds = new Set([...t.changed, ...t.added, ...t.removed, ...(t.about ?? [])]);
+      entry = s.journal.commit(group, { itemIds: [...itemIds] });
     } catch (e) {
       if (!failed) {
         failed = true;
