@@ -1,11 +1,19 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { NO_PRIVATE_LIBRARY, privateLibrary } from '../../../test/libraries';
+import { needs } from '../../../test/tools';
 import type { ProbeResult } from './probe';
 import { createMediaService } from './index';
-import { CACHE_DIR, bytesDims, fixture, makeImage, makeJpegWithOrientation } from './testFixtures';
+import {
+  CACHE_DIR,
+  bytesDims,
+  fileDims,
+  fixture,
+  makeImage,
+  makeJpegWithOrientation,
+} from './testFixtures';
 import { decideNoThumbnail, thumbnailDims } from './thumbnail';
 
 const probe = (over: Partial<ProbeResult>): ProbeResult => ({
@@ -25,15 +33,6 @@ const isWebp = (b: Uint8Array | null) =>
   !!b &&
   Buffer.from(b.subarray(0, 4)).toString() === 'RIFF' &&
   Buffer.from(b.subarray(8, 12)).toString() === 'WEBP';
-const dims = (path: string) =>
-  execFileSync('vipsheader', ['-f', 'width', '-f', 'height', path], {
-    env: { ...process.env, VIPS_WARNING: '0' },
-    stdio: ['ignore', 'pipe', 'ignore'],
-  })
-    .toString()
-    .trim()
-    .split('\n')
-    .map(Number);
 
 describe('when Eagle writes no thumbnail', () => {
   it('follows the decision table', () => {
@@ -76,6 +75,8 @@ describe('thumbnail size', () => {
 });
 
 describe('makeThumbnail', () => {
+  beforeEach(({ skip }) => needs(skip, 'magick', 'vips'));
+
   it("skips types Windows Eagle can't draw, and `force` always draws", async () => {
     const small = makeImage('t-force.png', 300, 150);
     const p = await media.probe(small);
@@ -164,6 +165,7 @@ const LIBS = [privateLibrary('sample'), privateLibrary('art-archive')]
 describe('against thumbnails Eagle 4 made', () => {
   it('agrees on noThumbnail, dimensions and thumbnail size for real items', async ({ skip }) => {
     if (LIBS.length === 0) return skip(NO_PRIVATE_LIBRARY);
+    needs(skip, 'vips');
     let checked = 0;
     const perExt: Record<string, number> = {};
     for (const images of LIBS) {
@@ -195,7 +197,7 @@ describe('against thumbnails Eagle 4 made', () => {
         expect([p.ext, p.width, p.height], dir).toEqual([rec.ext, rec.width, rec.height]);
         const t = await media.makeThumbnail(original, p);
         expect(t.noThumbnail, dir).toBe(!!rec.noThumbnail);
-        if (!rec.noThumbnail) expect([t.width, t.height], dir).toEqual(dims(thumb));
+        if (!rec.noThumbnail) expect([t.width, t.height], dir).toEqual(fileDims(thumb));
       }
     }
     expect(checked).toBeGreaterThan(5);

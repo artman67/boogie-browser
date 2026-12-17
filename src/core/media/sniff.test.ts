@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { NO_PRIVATE_LIBRARY, privateLibrary } from '../../../test/libraries';
+import { needs } from '../../../test/tools';
 import { sniffFile, sniffHeader } from './sniff';
 import { FIXTURE_DIR, makeImage, writeZip } from './testFixtures';
 
@@ -62,7 +63,10 @@ describe('sniffExt (files)', () => {
   const dir = join(FIXTURE_DIR, 'sniff');
   mkdirSync(dir, { recursive: true });
 
-  it('only the seven image types Eagle sniffs override the name; the rest keep their ext', async () => {
+  it('only the seven image types Eagle sniffs override the name; the rest keep their ext', async ({
+    skip,
+  }) => {
+    needs(skip, 'magick');
     const png = makeImage('sniff-real.png', 40, 30);
     const jpg = makeImage('sniff-real.jpg', 40, 30);
     const copy = (from: string, name: string) => {

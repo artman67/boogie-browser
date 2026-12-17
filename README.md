@@ -127,8 +127,12 @@ npm run e2e     # end-to-end: builds the app and drives it on a private Xvfb dis
 
 The tests use the small libraries in `test/fixtures/libraries` (rebuilt by
 `node test/fixtures/build.mjs`). The end-to-end suite also needs `Xvfb` and `xclip`; see
-`test/e2e/README.md`. A few tests need a large private sample library that is not in the repo, and
-skip with a note saying so.
+`test/e2e/README.md`. Tests that need a system tool you don't have (see Requirements), or a large
+private sample library that is not in the repo, skip with a note saying so.
+
+The typecheck and unit tests also run on GitHub for every pull request
+(`.github/workflows/ci.yml`). Its Ubuntu machine has no ImageMagick 7, so the tests that need
+`magick` skip there.
 
 ## Code layout
 

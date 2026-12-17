@@ -7,6 +7,7 @@
 import { copyFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { needs } from '../../../test/tools';
 import type { ItemRecord, HistoryEntry } from '../../shared/types';
 import { CLOCK_RULES, PROTECTION_TIMING } from './protection';
 import { openSandbox, type Sandbox } from './testSandbox';
@@ -486,7 +487,10 @@ describe('resolving, and undo', () => {
     expect((await s.host.api.getLibraryState())?.starredTags ?? []).not.toContain('cat');
   });
 
-  it('thumbnails: undo and redo of a custom one, and undo of a refresh over it', async () => {
+  it('thumbnails: undo and redo of a custom one, and undo of a refresh over it', async ({
+    skip,
+  }) => {
+    needs(skip, 'vips');
     const s = await shared();
     const a = 'MKG8VYYQTA5SW'; // sample items (real copy and generated fixture alike)
     const thumbOf = (id: string) => {

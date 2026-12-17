@@ -11,6 +11,7 @@ import {
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { NO_PRIVATE_LIBRARY } from '../../../test/libraries';
+import { installed, needs } from '../../../test/tools';
 import { Runner } from './exec';
 import { dhashFromGray } from './hash';
 import { createMediaService } from './index';
@@ -36,7 +37,10 @@ const isWebp = (b: Uint8Array) =>
   Buffer.from(b.subarray(8, 12)).toString() === 'WEBP';
 
 describe('probe', () => {
-  it('reports duration and the upright size of a phone video with a rotation tag', async () => {
+  it('reports duration and the upright size of a phone video with a rotation tag', async ({
+    skip,
+  }) => {
+    needs(skip, 'ffmpeg');
     const p = await media.probe(
       makeVideo('rot90.mp4', { width: 320, height: 180, seconds: 2, rotate: 90 }),
     );
@@ -50,13 +54,17 @@ describe('probe', () => {
     expect(p.duration).toBeCloseTo(2, 0);
   });
 
-  it("an audio file has a duration and Eagle's fixed 280x140 waveform size", async () => {
+  it("an audio file has a duration and Eagle's fixed 280x140 waveform size", async ({ skip }) => {
+    needs(skip, 'ffmpeg');
     const p = await media.probe(makeAudio('tone.mp3'));
     expect(p).toMatchObject({ ext: 'mp3', kind: 'audio', width: 280, height: 140 });
     expect(p.duration).toBeCloseTo(1, 0);
   });
 
-  it('a video renamed .mp3 keeps its ext but is a video; a video with no picture is audio', async () => {
+  it('a video renamed .mp3 keeps its ext but is a video; a video with no picture is audio', async ({
+    skip,
+  }) => {
+    needs(skip, 'ffmpeg');
     const clip = makeVideo('plain.mp4');
     const wrong = join(FIXTURE_DIR, 'really-a-video.mp3');
     copyFileSync(clip, wrong);
@@ -79,7 +87,8 @@ describe('probe', () => {
     expect((await media.probe(soundOnly)).kind).toBe('audio');
   });
 
-  it('detects an animated gif and a still one', async () => {
+  it('detects an animated gif and a still one', async ({ skip }) => {
+    needs(skip, 'magick', 'vips');
     const anim = fixture('anim.gif', (out) =>
       execFileSync('magick', [
         '-size',
@@ -109,6 +118,7 @@ describe('probe', () => {
     const psd = privateMedia('test-psd.psd');
     const pdf = privateMedia('test-pdf.pdf');
     if (!psd || !pdf) return skip(NO_PRIVATE_LIBRARY);
+    needs(skip, 'vips');
     expect(await media.probe(psd)).toMatchObject({ ext: 'psd', width: 599, height: 600 });
     expect(await media.probe(pdf)).toMatchObject({
       ext: 'pdf',
@@ -127,7 +137,10 @@ describe('probe', () => {
 });
 
 describe('makeThumbnail for video and audio', () => {
-  it('a 720p clip becomes 568x320 (Eagle scales the short edge up to 320 exactly as for images)', async () => {
+  it('a 720p clip becomes 568x320 (Eagle scales the short edge up to 320 exactly as for images)', async ({
+    skip,
+  }) => {
+    needs(skip, 'ffmpeg', 'vips');
     const clip = makeVideo('hd.mp4', { width: 1280, height: 720, seconds: 1 });
     const t = await media.makeThumbnail(clip, await media.probe(clip));
     expect(isWebp(t.bytes!)).toBe(true);
@@ -135,7 +148,10 @@ describe('makeThumbnail for video and audio', () => {
     expect([t.width, t.height]).toEqual([568, 320]);
   });
 
-  it('a small phone video comes out upright, and audio gets a waveform picture', async () => {
+  it('a small phone video comes out upright, and audio gets a waveform picture', async ({
+    skip,
+  }) => {
+    needs(skip, 'ffmpeg', 'vips');
     const clip = makeVideo('rot90.mp4', { width: 320, height: 180, seconds: 2, rotate: 90 });
     const t = await media.makeThumbnail(clip, await media.probe(clip));
     // Eagle draws every frame on a 480 px wide canvas first, so a small phone clip is scaled up.
@@ -152,7 +168,10 @@ describe('preview', () => {
       execFileSync('magick', ['-size', '3000x2000', 'gradient:red-blue', out]),
     );
 
-  it('renders formats Chromium cannot show to a capped WebP once, then serves the cache', async () => {
+  it('renders formats Chromium cannot show to a capped WebP once, then serves the cache', async ({
+    skip,
+  }) => {
+    needs(skip, 'magick', 'vips');
     mkdirSync(CACHE_DIR, { recursive: true });
     const key = `test-${Date.now()}`;
     const out = await media.preview(tif(), key, 1000);
@@ -163,14 +182,17 @@ describe('preview', () => {
     expect(statSync(out).mtimeMs).toBe(stamp); // not rendered again
   });
 
-  it('draws the types Eagle leaves icon-only (EPS, a woff2 specimen) and rejects what it cannot', async () => {
+  it('draws the types Eagle leaves icon-only (EPS, a woff2 specimen) and rejects what it cannot', async ({
+    skip,
+  }) => {
+    needs(skip, 'magick', 'vips');
     const eps = fixture('art.eps', (out) =>
       execFileSync('magick', ['-size', '300x200', 'gradient:red-blue', out]),
     );
     const epsOut = await media.preview(eps, `eps-${Date.now()}`, 480);
     expect(bytesDims(readFileSync(epsOut))[0]).toBe(480); // vector: drawn at the size asked
     const serif = '/usr/share/fonts/TTF/DejaVuSerif.ttf';
-    if (existsSync(serif)) {
+    if (existsSync(serif) && installed('woff2_compress')) {
       // woff2_compress writes beside its input, so work on a copy in the fixture folder.
       const ttf = fixture('serif.ttf', (out) => execFileSync('cp', [serif, out]));
       const woff2 = fixture('serif.woff2', () => execFileSync('woff2_compress', [ttf]));
@@ -186,13 +208,17 @@ describe('preview', () => {
   it('a PDF previews as page 1 at the long-edge cap', async ({ skip }) => {
     const pdf = privateMedia('test-pdf.pdf');
     if (!pdf) return skip(NO_PRIVATE_LIBRARY);
+    needs(skip, 'vips');
     const out = await media.preview(pdf, `pdf-${Date.now()}`, 1200);
     expect(bytesDims(readFileSync(out))[1]).toBe(1200);
   });
 });
 
 describe('palette edge cases', () => {
-  it('gray images give gray colors; audio, transparent and very tall images give none', async () => {
+  it('gray images give gray colors; audio, transparent and very tall images give none', async ({
+    skip,
+  }) => {
+    needs(skip, 'magick', 'ffmpeg', 'vips');
     const gray = fixture('gray.png', (out) =>
       execFileSync('magick', [
         '-size',
@@ -235,7 +261,10 @@ describe('hashes', () => {
     await expect(reading).rejects.toThrow('cancelled');
   });
 
-  it('dhash: known patterns, and a resized copy stays close while a different picture does not', async () => {
+  it('dhash: known patterns, and a resized copy stays close while a different picture does not', async ({
+    skip,
+  }) => {
+    needs(skip, 'magick', 'vips');
     expect(dhashFromGray(Array.from({ length: 72 }, (_, i) => 200 - (i % 9)))).toBe(
       'ffffffffffffffff',
     ); // every pixel brighter than its right neighbour
@@ -301,7 +330,10 @@ describe('subprocess pool', () => {
     expect(() => process.kill(child, 0)).toThrow(); // the sleep is gone too
   });
 
-  it('a tiny timeout on a big image fails softly and leaves no process behind', async () => {
+  it('a tiny timeout on a big image fails softly and leaves no process behind', async ({
+    skip,
+  }) => {
+    needs(skip, 'magick', 'vips');
     const big = makeImage('big-noise.jpg', 6000, 4000, { noise: true });
     const impatient = createMediaService({ cacheDir: CACHE_DIR, imageTimeoutMs: 5 });
     const p = {

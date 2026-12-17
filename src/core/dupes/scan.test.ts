@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { needs } from '../../../test/tools';
 import type { DupeScanStats, DuplicateGroup } from '../../shared/types';
 import { MAX_CLUSTER, planMerge, scanDuplicates } from './index';
 import { fakeMedia, makeSource } from './testkit';
@@ -19,14 +20,6 @@ function vips(...args: string[]) {
 beforeAll(() => {
   mkdirSync(scratch, { recursive: true });
   dir = mkdtempSync(join(scratch, 'scan-'));
-  big = join(dir, 'big.png');
-  small = join(dir, 'small.jpg');
-  other = join(dir, 'other.png');
-  vips('perlin', big, '800', '600', '--cell-size', '30', '--seed', '3', '--uchar');
-  vips('perlin', other, '800', '600', '--cell-size', '30', '--seed', '9', '--uchar');
-  execFileSync('vipsthumbnail', [big, '-s', '400x300', '-o', `${small}[Q=40]`], {
-    stdio: 'ignore',
-  });
 });
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -172,6 +165,20 @@ describe('exact scan', () => {
 });
 
 describe('similar scan', () => {
+  // The pictures are made here, after the tool check, so the exact scans run without vips.
+  beforeEach(({ skip }) => {
+    needs(skip, 'vips', 'magick');
+    if (big) return;
+    big = join(dir, 'big.png');
+    small = join(dir, 'small.jpg');
+    other = join(dir, 'other.png');
+    vips('perlin', big, '800', '600', '--cell-size', '30', '--seed', '3', '--uchar');
+    vips('perlin', other, '800', '600', '--cell-size', '30', '--seed', '9', '--uchar');
+    execFileSync('vipsthumbnail', [big, '-s', '400x300', '-o', `${small}[Q=40]`], {
+      stdio: 'ignore',
+    });
+  });
+
   it('finds the same picture re-encoded smaller, not an unrelated one, and caches the hashes', async () => {
     const lib = makeSource(dir, 'similar');
     lib.add({ id: 'BIG', name: 'big', ext: 'png', from: big, width: 800, height: 600, added: 2 });

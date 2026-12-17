@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { needs } from '../../../test/tools';
 import { ctx, makeImage, makeRealEnv } from './testkit';
 
 let env: Awaited<ReturnType<typeof makeRealEnv>>;
@@ -21,7 +22,8 @@ const size = (path: string) => {
   return `${header('width')}x${header('height')}`;
 };
 
-it('imports real images, a video and a bookmark the way Eagle would', async () => {
+it('imports real images, a video and a bookmark the way Eagle would', async ({ skip }) => {
+  needs(skip, 'magick', 'ffmpeg', 'vips');
   const small = join(env.src, 'small.jpg');
   const big = join(env.src, 'big.png');
   const fake = join(env.src, 'fake.jpg');
@@ -132,7 +134,10 @@ it('imports real images, a video and a bookmark the way Eagle would', async () =
   );
 });
 
-it('finds a duplicate saved under another spelling of its type (jfif/jpg, tif/tiff)', async () => {
+it('finds a duplicate saved under another spelling of its type (jfif/jpg, tif/tiff)', async ({
+  skip,
+}) => {
+  needs(skip, 'magick', 'vips');
   const jpg = join(env.src, 'photo.jpg');
   makeImage(jpg, '-size 120x90 gradient:red-blue');
   const jfif = join(env.src, 'same photo.jfif');

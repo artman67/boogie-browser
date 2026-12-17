@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FolderRecord } from '../../shared/types';
+import { needs } from '../../../test/tools';
 import { downloadUrl, isLocalUrl, isPrivateAddress } from './download';
 import { ctx, makeEnv, makeImage, type Env } from './testkit';
 
@@ -28,7 +29,8 @@ const tmpLeftovers = () => (existsSync(env.tmpDir) ? readdirSync(env.tmpDir) : [
 const itemFile = (id: string, name: string) => join(env.lib.itemDir(id), name);
 
 describe('importing files', () => {
-  it('imports a small jpg, a big png and a mislabeled png with auto-tags', async () => {
+  it('imports a small jpg, a big png and a mislabeled png with auto-tags', async ({ skip }) => {
+    needs(skip, 'magick');
     const small = jpg('small.jpg');
     makeImage(file('big.png'), '-size 1400x1000 gradient:red-blue -depth 8');
     const fake = png('fake.jpg'); // PNG bytes named .jpg
@@ -125,7 +127,8 @@ describe('importing files', () => {
     expect(other.processingPalette).toBeUndefined();
   });
 
-  it('reports bad files and keeps importing the good ones', async () => {
+  it('reports bad files and keeps importing the good ones', async ({ skip }) => {
+    needs(skip, 'magick');
     const good = jpg('good.jpg');
     writeFileSync(file('empty.jpg'), '');
     writeFileSync(file('broken.jpg'), 'x');
@@ -147,7 +150,10 @@ describe('importing files', () => {
     });
   });
 
-  it('never imports a file that lives inside the library, and refuses a read-only library', async () => {
+  it('never imports a file that lives inside the library, and refuses a read-only library', async ({
+    skip,
+  }) => {
+    needs(skip, 'magick');
     const before = (await env.lib.listItemIds()).length;
     const inside = join(env.lib.root, 'images/LT24XY3DPJFLK.info/0051.jpg');
     const res = await env.importer.importPaths([inside], {}, ctx);
@@ -166,7 +172,8 @@ describe('importing files', () => {
     );
   });
 
-  it('stops between items when aborted and returns what it finished', async () => {
+  it('stops between items when aborted and returns what it finished', async ({ skip }) => {
+    needs(skip, 'magick');
     const paths = Array.from({ length: 12 }, (_, i) => jpg(`p${i}.jpg`, 100 + i));
     const abort = new AbortController();
     const res = await env.importer.importPaths(
@@ -185,7 +192,8 @@ describe('importing files', () => {
     expect([...addedPaths, ...(res.skipped ?? [])].sort()).toEqual([...paths].sort());
   });
 
-  it("uses the caller's name (for one file), date added and extra folders", async () => {
+  it("uses the caller's name (for one file), date added and extra folders", async ({ skip }) => {
+    needs(skip, 'magick');
     const one = await env.importer.importPaths(
       [jpg('a.jpg')],
       {
@@ -234,7 +242,10 @@ describe('importing files', () => {
 });
 
 describe('duplicates', () => {
-  it('skips a file whose content is already in the library, whatever its name', async () => {
+  it('skips a file whose content is already in the library, whatever its name', async ({
+    skip,
+  }) => {
+    needs(skip, 'magick');
     const original = jpg('one.jpg');
     const first = await env.importer.importPaths([original], {}, ctx);
     expect(first.added).toHaveLength(1);
@@ -276,7 +287,8 @@ describe('duplicates', () => {
     expect(both.added[0]).not.toBe(first.added[0]);
   });
 
-  it('catches identical files inside one batch, and ignores trashed items', async () => {
+  it('catches identical files inside one batch, and ignores trashed items', async ({ skip }) => {
+    needs(skip, 'magick');
     const a = jpg('a.jpg');
     writeFileSync(file('a-copy.jpg'), readFileSync(a));
     writeFileSync(file('a-copy2.jpg'), readFileSync(a));
@@ -298,7 +310,10 @@ describe('duplicates', () => {
 });
 
 describe('folder structure', () => {
-  it('recreates nested folders in one root write and files each item in its folder', async () => {
+  it('recreates nested folders in one root write and files each item in its folder', async ({
+    skip,
+  }) => {
+    needs(skip, 'magick');
     const tree = join(env.src, 'tree');
     for (const d of ['Sub1/Deep', 'Sub2', 'Skip.library'])
       mkdirSync(join(tree, d), { recursive: true });
@@ -377,6 +392,12 @@ describe('folder structure', () => {
   });
 });
 
+// A plain 200x150 PNG, written out so these tests need no image tools.
+const SERVED_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAMgAAACWCAMAAACsAjcrAAAAA1BMVEVEqohnYke3AAAANElEQVR42u3BAQ0AAADCoPdPbQ8HFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAswF1xgABVLeRAQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 describe('URLs, bytes and bookmarks', () => {
   let server: Server;
   let base: string;
@@ -384,8 +405,7 @@ describe('URLs, bytes and bookmarks', () => {
   let bytes: Buffer;
 
   beforeEach(async () => {
-    png('served.png');
-    bytes = readFileSync(file('served.png'));
+    bytes = SERVED_PNG;
     seen = [];
     server = createServer((req, res) => {
       seen.push(req.headers);
@@ -606,7 +626,10 @@ describe('URLs, bytes and bookmarks', () => {
     expect(empty.failed[0].reason).toBe('empty file');
   });
 
-  it('writes a bookmark as a .url file with a real thumbnail when given a screenshot', async () => {
+  it('writes a bookmark as a .url file with a real thumbnail when given a screenshot', async ({
+    skip,
+  }) => {
+    needs(skip, 'magick');
     const shot = readFileSync(png('shot.png', 300, 'red-blue')); // small: would normally get no thumbnail
     const res = await env.importer.importBookmark(
       'https://example.com/page',

@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { needs } from '../../../test/tools';
 import type { LibraryRecord, ImportResult } from '../../shared/types';
 import { writeZip } from '../media/testFixtures';
 import { openSandbox, type Sandbox } from './testSandbox';
@@ -318,7 +319,10 @@ describe('adding items to another library', () => {
 });
 
 describe('thumbnails', () => {
-  it("a custom thumbnail is always a real picture: a Krita file's image, never a non-picture", async () => {
+  it("a custom thumbnail is always a real picture: a Krita file's image, never a non-picture", async ({
+    skip,
+  }) => {
+    needs(skip, 'vips');
     const s = await open();
     const [a] = s.itemIds;
     const r = await s.host.api.setCustomThumbnail(a, kra(s.dir));
@@ -332,7 +336,10 @@ describe('thumbnails', () => {
     await expect(s.host.api.setCustomThumbnail(a, text)).rejects.toThrow(/no picture/);
   });
 
-  it('a video frame grabbed in the viewer (PNG bytes) becomes the custom thumbnail', async () => {
+  it('a video frame grabbed in the viewer (PNG bytes) becomes the custom thumbnail', async ({
+    skip,
+  }) => {
+    needs(skip, 'magick', 'vips');
     const s = await open();
     const [a] = s.itemIds;
     const png = execFileSync('magick', ['-size', '64x48', 'xc:#c04030', 'png:-']);
@@ -343,7 +350,10 @@ describe('thumbnails', () => {
     expect(thumb.subarray(8, 12).toString()).toBe('WEBP');
   });
 
-  it('an icon-only item (Eagle draws no Krita thumbnail) gets our own cached one, outside the library', async () => {
+  it('an icon-only item (Eagle draws no Krita thumbnail) gets our own cached one, outside the library', async ({
+    skip,
+  }) => {
+    needs(skip, 'vips');
     const s = await open();
     const lib = (await state(s)).ref.id;
     const job = await s.job((await s.host.api.importPaths([kra(s.dir)])).jobId);
@@ -378,7 +388,8 @@ describe('small things', () => {
     expect(host.isAgentPaused?.('Claude')).toBe(false);
   });
 
-  it('a big API batch keeps every id in entry order', async () => {
+  it('a big API batch keeps every id in entry order', async ({ skip }) => {
+    needs(skip, 'vips');
     const s = await open();
     const dir = join(s.dir, 'batch');
     mkdirSync(dir);
