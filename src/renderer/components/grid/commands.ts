@@ -1,6 +1,7 @@
 // The grid's keyboard shortcuts and palette entries. Registered by Grid.svelte on mount.
+import { free } from '../../lib/commandGuards';
+import { ratingCommands } from '../../lib/commandKits';
 import { registerCommands, type Command, type CommandContext } from '../../lib/commands.svelte';
-import { contextMenu } from '../../lib/contextMenu.svelte';
 import {
   copyItems,
   copyLink,
@@ -16,6 +17,7 @@ import { copyTags, pasteTags } from '../../lib/tags';
 import { ui } from '../../lib/stores/ui.svelte';
 import { view } from '../../lib/stores/view.svelte';
 import * as act from './actions';
+import * as edit from '../../lib/itemActions';
 
 export type Move = 'left' | 'right' | 'up' | 'down' | 'home' | 'end' | 'pageUp' | 'pageDown';
 
@@ -33,11 +35,7 @@ interface GridNav {
  * in an inspector field never get here, they are typing).
  */
 const active = (c: CommandContext) =>
-  (c.region === 'grid' || c.region === 'inspector') &&
-  !ui.viewer &&
-  !ui.dialog &&
-  !ui.picker &&
-  !contextMenu.open;
+  (c.region === 'grid' || c.region === 'inspector') && !ui.viewer && free(c);
 const hasSel = (c: CommandContext) => active(c) && selection.count > 0;
 const inTrash = () => view.scope.kind === 'trash';
 const ids = () => [...selection.ids];
@@ -79,33 +77,16 @@ export function registerGridCommands(nav: GridNav): () => void {
     ];
   });
 
-  const ratings: Command[] = [];
-  for (let n = 0; n <= 5; n++) {
-    const title = n === 0 ? 'Clear rating' : `Rate ${n} ${n === 1 ? 'star' : 'stars'}`;
-    ratings.push({
-      id: `grid.rate.${n}`,
-      title,
-      keys: [String(n)],
-      group: 'Rating',
-      when: hasSel,
-      run: () => void act.rate(ids(), n),
-    });
-    if (n > 0) {
-      ratings.push({
-        id: `grid.rateNext.${n}`,
-        title: `${title} and go to next`,
-        keys: [`Shift+${n}`],
-        group: 'Rating',
-        hidden: true,
-        when: hasSel,
-        run: () => {
-          const picked = ids();
-          void act.rate(picked, n);
-          nav.move('right', false);
-        },
-      });
-    }
-  }
+  const ratings = ratingCommands({
+    prefix: 'grid',
+    when: hasSel,
+    keys: (n) => [String(n)],
+    nextKeys: (n) => [`Shift+${n}`],
+    run: (n, next) => {
+      void edit.rate(ids(), n);
+      if (next) nav.move('right', false);
+    },
+  });
 
   return registerCommands([
     ...movement,
@@ -157,7 +138,7 @@ export function registerGridCommands(nav: GridNav): () => void {
       keys: ['Ctrl+O'],
       group: 'Items',
       when: (c) => active(c) && !!selection.primary,
-      run: () => void openReference(selection.primary!),
+      run: () => void openReference(selection.primary!, view.result?.ids),
     },
     {
       id: 'grid.openSource',
@@ -221,7 +202,7 @@ export function registerGridCommands(nav: GridNav): () => void {
       keys: ['Delete'],
       group: 'Items',
       when: (c) => hasSel(c) && !inTrash(),
-      run: () => void act.trash(ids()),
+      run: () => void edit.trash(ids()),
     },
     {
       id: 'grid.deleteForever',
@@ -229,14 +210,14 @@ export function registerGridCommands(nav: GridNav): () => void {
       keys: ['Delete'],
       group: 'Items',
       when: (c) => hasSel(c) && inTrash(),
-      run: () => void act.deleteForever(ids()),
+      run: () => void edit.deleteForever(ids()),
     },
     {
       id: 'grid.restore',
       title: 'Restore from trash',
       group: 'Items',
       when: (c) => hasSel(c) && inTrash(),
-      run: () => void act.restore(ids()),
+      run: () => void edit.restore(ids()),
     },
     {
       id: 'grid.removeFromFolder',
@@ -244,7 +225,7 @@ export function registerGridCommands(nav: GridNav): () => void {
       keys: ['Ctrl+Delete'],
       group: 'Items',
       when: (c) => hasSel(c) && view.scope.kind === 'folder',
-      run: () => void act.removeFromFolder(ids()),
+      run: () => void edit.removeFromFolder(ids()),
     },
     {
       id: 'grid.compare',

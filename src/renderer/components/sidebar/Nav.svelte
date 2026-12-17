@@ -5,7 +5,6 @@
   import Shuffle from '@lucide/svelte/icons/shuffle';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { openContextMenu } from '../../lib/contextMenu.svelte';
-  import { readOnlyTip } from '../../lib/edit';
   import { library } from '../../lib/stores/library.svelte';
   import { view } from '../../lib/stores/view.svelte';
   import { emptyTrash } from '../../lib/appCommands';
@@ -27,13 +26,12 @@
   // The Trash row's right-click menu empties it.
   function menu(e: MouseEvent, kind: Kind) {
     if (kind !== 'trash') return;
-    const lock = readOnlyTip();
     openContextMenu(e, [
       {
         label: 'Empty trash…',
         danger: true,
-        disabled: !!lock || !library.counts?.trash,
-        title: lock,
+        edits: true,
+        disabled: !library.counts?.trash,
         run: emptyTrash,
       },
     ]);

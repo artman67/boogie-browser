@@ -6,8 +6,30 @@ import { createHash } from 'node:crypto';
 import { open, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ItemRecord, LibraryRecord } from '../../shared/types';
-import type { EagleLibrary, IndexDelta, ScanProgress } from '../contracts';
+import type { Library } from '../eagle';
 import type { Statements } from './statements';
+
+/** The part of a library the index reads (tests hand in a read-only stand-in). */
+export type LibraryReader = Pick<
+  Library,
+  'root' | 'readRoot' | 'listItemIds' | 'readItem' | 'readMtimeIndex' | 'itemDir'
+>;
+
+export interface ScanProgress {
+  done: number;
+  total: number;
+}
+
+export interface IndexDelta {
+  added: string[];
+  changed: string[];
+  removed: string[];
+  rootChanged: boolean;
+  /** Before/after record text for changed items, so the journal can log external edits. */
+  changedText: { id: string; before: string | null; after: string | null }[];
+  /** True while the first full scan is unfinished (including a resumed one): not outside changes. */
+  firstScan?: boolean;
+}
 
 /** The file-system questions the index asks; injectable so a synthetic in-memory library needs no disk. */
 export interface IndexFs {
@@ -131,7 +153,7 @@ export type Outcome =
   | { kind: 'changed'; before: string }
   | { kind: 'same'; before: string };
 
-/** What the loader needs from the index it fills (SqliteLibraryIndex's own row writes). */
+/** What the loader needs from the index it fills (LibraryIndex's own row writes). */
 interface LoadHost {
   closed(): boolean;
   meta(key: string): string | null;
@@ -160,7 +182,7 @@ export class IndexLoader {
   ) {}
 
   async sync(
-    lib: EagleLibrary,
+    lib: LibraryReader,
     onProgress?: (p: ScanProgress) => void,
     signal?: AbortSignal,
   ): Promise<SyncDelta> {
@@ -249,7 +271,7 @@ export class IndexLoader {
   }
 
   async refresh(
-    lib: EagleLibrary,
+    lib: LibraryReader,
     hint: { ids?: string[]; root?: boolean; listDir?: boolean },
   ): Promise<SyncDelta> {
     const delta = emptyDelta(this.firstScanPending());
@@ -304,7 +326,7 @@ export class IndexLoader {
    * Slow background pass: stat every metadata.json and re-read the ones whose mtime differs from what we
    * indexed. Catches edits that never raised mtime.json. Throttled, and stops quietly when aborted or closed.
    */
-  async verify(lib: EagleLibrary, opts: VerifyOptions = {}): Promise<SyncDelta> {
+  async verify(lib: LibraryReader, opts: VerifyOptions = {}): Promise<SyncDelta> {
     const { signal, onDelta, chunk = 200, pauseMs = 50 } = opts;
     const firstScan = this.firstScanPending();
     const total = emptyDelta(firstScan);
@@ -372,7 +394,7 @@ export class IndexLoader {
    * between. Readers wait for the writer only when it falls far behind.
    */
   private async loadAndApply(
-    lib: EagleLibrary,
+    lib: LibraryReader,
     ids: string[],
     o: LoadOptions,
   ): Promise<LoadResult> {
@@ -444,7 +466,7 @@ export class IndexLoader {
           if (o.guard?.[id] && o.guard[id] === mt) {
             res.failed.set(id, mt);
           } else {
-            let doc: Awaited<ReturnType<EagleLibrary['readItem']>> = null;
+            let doc: Awaited<ReturnType<LibraryReader['readItem']>> = null;
             try {
               doc = await lib.readItem(id);
             } catch {

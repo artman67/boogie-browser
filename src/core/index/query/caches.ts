@@ -1,17 +1,9 @@
 // What the query engine keeps between queries, and when it must forget it: a smart folder's
 // members and the color search's swatches. Both follow the index's change counters
 // (LibraryIndex.versions and changedRowidsSince).
-import type Database from 'better-sqlite3';
-import type { LibraryIndex } from '../../contracts';
+import type { LibraryIndex } from '../libraryIndex';
 import { PaletteMemory, type ColorQuery } from './color';
 import type { SmartFolderEntry } from './smartFolders';
-
-export type IndexChanges = Required<Pick<LibraryIndex, 'versions' | 'changedRowidsSince'>>;
-
-/** The index's change counters, or null for an index without them (then nothing is kept). */
-export function changesOf(index: LibraryIndex): IndexChanges | null {
-  return index.versions && index.changedRowidsSince ? (index as IndexChanges) : null;
-}
 
 /** A smart folder's member rowids, as of the index's `items` version, for one root and minute. */
 interface Members {
@@ -37,7 +29,7 @@ function usesClock(e: SmartFolderEntry): boolean {
 export class SmartMemberCache {
   private readonly members = new Map<string, Members>();
 
-  constructor(private readonly changes: IndexChanges | null) {}
+  constructor(private readonly index: LibraryIndex) {}
 
   /**
    * `entry`'s members. `evaluate(only)` answers from the index: for the rows in `only`, or for
@@ -48,12 +40,11 @@ export class SmartMemberCache {
     now: number,
     evaluate: (only: number[] | null) => Set<number>,
   ): Set<number> {
-    if (!this.changes) return evaluate(null);
-    const v = this.changes.versions();
+    const v = this.index.versions();
     const key = `${v.root}:${usesClock(entry) ? Math.floor(now / 60_000) : ''}`;
     const id = entry.node.id;
     const kept = this.members.get(id);
-    const changed = kept?.key === key ? this.changes.changedRowidsSince(kept.items) : null;
+    const changed = kept?.key === key ? this.index.changedRowidsSince(kept.items) : null;
     if (kept && changed) {
       if (changed.length) {
         const ids = [...new Set(changed)];
@@ -94,15 +85,11 @@ export class PaletteCache {
   private recent: { palette: number; changed: Set<number>; memory: PaletteMemory | null } | null =
     null;
 
-  constructor(
-    private readonly db: Database.Database,
-    private readonly changes: IndexChanges | null,
-  ) {}
+  constructor(private readonly index: LibraryIndex) {}
 
   /** Rowids of the items with a matching swatch (see PaletteMemory.match). */
   match(q: ColorQuery, only: ReadonlySet<number> | null): Set<number> {
-    if (!this.changes) return PaletteMemory.load(this.db).match(q, only);
-    const v = this.changes.versions();
+    const v = this.index.versions();
     if (!this.base || this.recent?.palette !== v.palette) this.update(v);
     const { changed, memory } = this.recent!;
     const hits = this.base!.memory.match(q, only, changed);
@@ -111,13 +98,13 @@ export class PaletteCache {
   }
 
   private update(v: { items: number; palette: number }): void {
-    const since = this.base ? this.changes!.changedRowidsSince(this.base.items) : null;
+    const since = this.base ? this.index.changedRowidsSince(this.base.items) : null;
     const changed = since ? new Set(since) : null;
     if (!changed || changed.size > PALETTE_RELOAD_AFTER) {
-      this.base = { items: v.items, memory: PaletteMemory.load(this.db) };
+      this.base = { items: v.items, memory: PaletteMemory.load(this.index.db) };
       this.recent = { palette: v.palette, changed: new Set(), memory: null };
     } else {
-      const memory = changed.size ? PaletteMemory.load(this.db, [...changed]) : null;
+      const memory = changed.size ? PaletteMemory.load(this.index.db, [...changed]) : null;
       this.recent = { palette: v.palette, changed, memory };
     }
   }

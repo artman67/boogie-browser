@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { MediaService, UrlBuilder } from '../contracts';
+import type { UrlBuilder } from '../index/query';
+import type { MediaService } from '../media';
 import { isBrowserViewable } from '../media/formats';
 import { isHugeImage, resolveItemFile, type FileSource } from './files';
 

@@ -9,9 +9,9 @@ import type {
   HistoryEntry,
   MutationResult,
 } from '../../shared/types';
-import type { ChangeContext, ItemWrite } from '../contracts';
+import type { ChangeContext } from '../journal';
 import { rootEditWarning } from '../../shared/sharing';
-import { PartialWriteError } from '../eagle';
+import { PartialWriteError, type ItemWrite } from '../eagle';
 import { notFound, skip } from './skips';
 import { buildLibraryState } from './state';
 import type { Session, Touch } from './types';
@@ -212,7 +212,7 @@ const gaveUp = new WeakMap<Session, number>();
  *   every further folder edit would stand still for the full 20 s.
  */
 export async function settleSharedFile(s: Session, relPath: string): Promise<void> {
-  const dropbox = s.env.deps.dropbox;
+  const dropbox = s.env.dropbox;
   if (!s.sharing || !dropbox.fileStatus) return;
   if (s.lib.recentSelfWrites().has(relPath)) return;
   if (Date.now() - (gaveUp.get(s) ?? -Infinity) < SETTLE.restMs) return;

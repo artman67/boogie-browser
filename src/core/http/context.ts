@@ -1,6 +1,6 @@
 // What every route handler shares: the host, who is calling, waiting for import jobs, and the
 // little bit of "recent folders/tags" memory that Eagle's pickers expect.
-import type { CoreHost } from '../contracts';
+import type { CoreHost } from '../service';
 import type { CoreApi } from '../../shared/api';
 import type { Actor, JobProgress, LibraryState } from '../../shared/types';
 import type { Args } from './util';

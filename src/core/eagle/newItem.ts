@@ -1,8 +1,32 @@
 // The record for a brand-new item, with keys in the order Eagle writes them.
 // Pure: no I/O.
-import type { ItemRecord } from '../../shared/types';
-import type { NewItemInit } from '../contracts';
+import type { ItemRecord, Palette } from '../../shared/types';
 import { normalizeTags } from './edits';
+
+/** What `Library.createItem` takes for a new item. */
+export interface NewItemInit {
+  sourcePath: string; // file to copy in (never moved unless moveSource)
+  moveSource?: boolean; // true for our own temp files (downloads, clipboard)
+  name: string; // desired base name; the library sanitizes + caps it
+  ext: string; // sniffed, lowercase, no dot
+  size: number;
+  btime: number; // ms, whole seconds
+  mtime: number; // ms, whole seconds; the copy's file mtime is set to this
+  width?: number;
+  height?: number;
+  duration?: number;
+  tags?: string[];
+  folders?: string[];
+  url?: string;
+  annotation?: string;
+  star?: number;
+  palettes?: Palette[];
+  noThumbnail?: boolean;
+  noPreview?: boolean;
+  thumbnailBytes?: Uint8Array; // WebP bytes (Eagle rules) when !noThumbnail
+  modificationTime?: number; // date added; default now (unique within a batch)
+  extra?: Record<string, unknown>; // type-specific keys (resolutionWidth, animated, ...), appended in order
+}
 
 const MAX_URL = 2000;
 

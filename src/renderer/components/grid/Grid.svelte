@@ -1,23 +1,25 @@
 <script lang="ts">
-  // The thumbnail grid: one scroll container, layout math in layout.ts, and only the tiles near
-  // the viewport in the DOM. Selection, keyboard, hover previews and the empty states live here;
-  // the rubber band and drag and drop in their own modules, what happens to items in actions.ts.
+  // The thumbnail grid: lays out the result (math in layout.ts, with search sections and picture
+  // search stacks) and puts only the tiles near the viewport in the DOM. Mouse clicks select;
+  // keyboard movement picks the next tile. The other parts live beside it: shortcuts in
+  // commands.ts, scroll keeping in scrollKeeper.svelte.ts, hover previews in
+  // hoverPreview.svelte.ts, Ctrl+wheel zoom in thumbZoom.ts, the rubber band and drag and drop in
+  // their own modules, what happens to items in actions.ts.
   import { onMount, untrack } from 'svelte';
   import { on } from '../../lib/api';
   import { focus } from '../../lib/commands.svelte';
-  import { canPlayVideo, fileKind } from '../../lib/fileKinds';
-  import { setThumbSize, shownLayout } from '../../lib/prefs';
+  import { shownLayout } from '../../lib/prefs';
   import { items } from '../../lib/stores/items.svelte';
   import { library } from '../../lib/stores/library.svelte';
   import { selection } from '../../lib/stores/selection.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
   import { view } from '../../lib/stores/view.svelte';
-  import type { ItemBrief } from '../../../shared/types';
   import * as act from './actions';
   import { registerGridCommands, type Move } from './commands';
   import EmptyState from './EmptyState.svelte';
   import FolderRows from './FolderRows.svelte';
   import { GridDrop } from './drop.svelte';
+  import { HoverPreview } from './hoverPreview.svelte';
   import {
     captionHeight,
     computeLayout,
@@ -25,18 +27,17 @@
     movePage,
     tallScroll,
     toContent,
-    toScrollTop,
     visibleRange,
-    type Layout,
-    type TallScroll,
   } from './layout';
   import ListHeader from './ListHeader.svelte';
   import ListRow from './ListRow.svelte';
   import { openTileMenu } from './menu';
   import { RubberBand } from './rubberBand.svelte';
+  import { keepScroll } from './scrollKeeper.svelte';
   import SectionHead, { DIVIDER_H, HEAD_H } from './SectionHead.svelte';
   import SelectionBar from './SelectionBar.svelte';
   import Subfolders from './Subfolders.svelte';
+  import { thumbZoom } from './thumbZoom';
   import Tile from './Tile.svelte';
 
   const LIST_HEAD = 30; // sticky column header height in the list layout
@@ -166,81 +167,25 @@
     return () => clearTimeout(fullTimer);
   });
 
-  // ── Keep the scroll position when the layout changes ──
-  // Zooming, resizing or a refreshed result should not throw you somewhere else: anchor on the
-  // primary selected item if it is on screen, else on the first visible tiles. A new scope,
-  // filter or sort starts at the top instead.
-  let prev: { layout: Layout; ids: string[]; origin: number; scale: TallScroll } | null = null;
-  let pendingScroll: number | null = null;
-  let lastSig = '';
-  let freshView = false;
-
-  $effect.pre(() => {
-    const sig = JSON.stringify([view.scope, view.filter, view.sort]);
-    untrack(() => {
-      if (sig !== lastSig) {
-        lastSig = sig;
-        freshView = true;
-      }
-    });
+  // Keep the scroll position when the layout changes (scrollKeeper.svelte.ts).
+  const keeper = keepScroll({
+    scroller: () => scroller,
+    layout: () => layout,
+    ids: () => ids,
+    origin: () => origin,
+    scale: () => scale,
+    viewH: () => viewH,
+    head: () => (isList ? LIST_HEAD : 0),
+    setScrollTop: (top) => (scrollTop = top),
   });
 
-  $effect.pre(() => {
-    const L = layout;
-    const idsNow = ids;
-    const originNow = origin;
-    const sc = scale;
-    untrack(() => {
-      const old = prev;
-      prev = { layout: L, ids: idsNow, origin: originNow, scale: sc };
-      if (!old || old.layout === L || !scroller) return;
-      pendingScroll = anchoredScroll(old, L, idsNow, originNow, sc);
-      if (pendingScroll !== null) scrollTop = pendingScroll;
-    });
-  });
-
-  // After the DOM has the new content height, apply the scroll.
-  $effect(() => {
-    void layout;
-    if (pendingScroll !== null && scroller) {
-      scroller.scrollTop = pendingScroll;
-      pendingScroll = null;
-    }
-  });
-
-  function anchoredScroll(
-    old: NonNullable<typeof prev>,
-    L: Layout,
-    idsNow: string[],
-    originNow: number,
-    sc: TallScroll,
-  ): number | null {
-    if (freshView && old.ids !== idsNow) {
-      freshView = false;
-      return 0;
-    }
-    const st = scroller!.scrollTop;
-    if (st === 0) return null;
-    const O = old.layout;
-    const top = toContent(old.scale, st) - old.origin;
-    const cands: number[] = [];
-    const p = selection.primary ? old.ids.indexOf(selection.primary) : -1;
-    if (p >= 0 && O.y[p] + O.h[p] + O.captionH > top && O.y[p] < top + viewH) cands.push(p);
-    const { lo: a, hi: b } = visibleRange(O, top, top + viewH);
-    for (let i = a; i < b && cands.length < 6; i++)
-      if (O.y[i] + O.h[i] + O.captionH > top) cands.push(i);
-    for (const i of cands) {
-      const ni = old.ids === idsNow ? i : idsNow.indexOf(old.ids[i]);
-      if (ni >= 0) return toScrollTop(sc, Math.max(0, originNow + L.y[ni] - (O.y[i] - top)));
-    }
-    // Nothing we were looking at is in the new list.
-    return cands.length ? 0 : null;
-  }
+  // Hover previews: one tile at a time (hoverPreview.svelte.ts).
+  const preview = new HoverPreview();
 
   function onScroll() {
     if (!scroller) return;
     scrollTop = scroller.scrollTop;
-    endHover();
+    preview.end();
   }
 
   // ── Selection by mouse ──
@@ -311,39 +256,17 @@
   function onDragStart(e: DragEvent) {
     const id = tileId(e.target);
     if (!id) return;
-    endHover();
+    preview.end();
     dnd.start(e, id);
   }
 
   // ── Keyboard movement (the shortcuts themselves are registered in commands.ts) ──
-  function firstVisibleIndex(): number {
-    const top = toContent(scale, scroller?.scrollTop ?? 0) - origin;
-    const { lo: a, hi: b } = visibleRange(layout, top, top + viewH);
-    for (let i = a; i < b; i++) if (layout.y[i] + layout.h[i] + layout.captionH > top) return i;
-    return Math.min(a, Math.max(0, ids.length - 1));
-  }
-
-  function reveal(i: number) {
-    const el = scroller;
-    if (!el) return;
-    const head = isList ? LIST_HEAD : 0;
-    const y = origin + layout.y[i];
-    const tileH = layout.h[i] + layout.captionH;
-    const bottomRoom = selection.count >= 2 ? 72 : 12; // keep clear of the selection bar
-    const top = toContent(scale, el.scrollTop);
-    // Rounded outwards: in a scaled layout one scrolled px is more than one layout px.
-    if (y - 12 < top + head)
-      el.scrollTop = Math.floor(toScrollTop(scale, Math.max(0, y - 12 - head)));
-    else if (y + tileH + bottomRoom > top + viewH)
-      el.scrollTop = Math.ceil(toScrollTop(scale, y + tileH + bottomRoom - viewH));
-  }
-
   function move(dir: Move, extend: boolean) {
     const n = ids.length;
     if (!n) return;
     const cur = selection.primary ? ids.indexOf(selection.primary) : -1;
     let next: number;
-    if (cur < 0) next = firstVisibleIndex();
+    if (cur < 0) next = keeper.firstVisibleIndex();
     else if (dir === 'left') next = Math.max(0, cur - 1);
     else if (dir === 'right') next = Math.min(n - 1, cur + 1);
     else if (dir === 'up') next = moveVertical(layout, cur, -1);
@@ -353,7 +276,7 @@
     else next = movePage(layout, cur, dir === 'pageUp' ? -1 : 1, viewH);
     if (extend && selection.anchor) selection.select(ids[next], 'range', ids);
     else selection.select(ids[next], 'replace');
-    reveal(next);
+    keeper.reveal(next);
   }
 
   // Something asked to show items: select them and scroll to the first once it's in the result.
@@ -365,7 +288,7 @@
     untrack(() => {
       ui.revealIds = null;
       selection.setMany(found, found[0]);
-      reveal(ids.indexOf(found[0]));
+      keeper.reveal(ids.indexOf(found[0]));
     });
   });
 
@@ -379,68 +302,6 @@
     view.run(0);
   }
 
-  // ── Thumbnail zoom with Ctrl+wheel (pinch on a trackpad sends the same) ──
-  // Small wheel steps add up in thumbFloat so a slow pinch still zooms.
-  let thumbFloat = 0;
-  function zoom(deltaY: number) {
-    if (Math.abs(thumbFloat - view.thumbSize) > 1) thumbFloat = view.thumbSize;
-    thumbFloat = Math.min(
-      400,
-      Math.max(80, thumbFloat - Math.max(-20, Math.min(20, deltaY * 0.15))),
-    );
-    setThumbSize(thumbFloat);
-  }
-
-  $effect(() => {
-    const el = scroller;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
-      e.preventDefault(); // otherwise the browser zooms the whole page
-      if (!isList) zoom(e.deltaY);
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  });
-
-  // ── Hover preview: videos scrub with the mouse, GIFs play. One at a time. ──
-  let hover = $state<{ id: string; kind: 'video' | 'gif' | 'audio'; src: string } | null>(null);
-  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
-  let hoverId: string | null = null;
-
-  function endHover() {
-    clearTimeout(hoverTimer);
-    hoverId = null;
-    if (hover) hover = null;
-  }
-
-  function onPointerOver(e: PointerEvent) {
-    const id = tileId(e.target);
-    if (id === hoverId) return;
-    endHover();
-    if (!id || band.active) return;
-    hoverId = id;
-    const b = items.brief(id);
-    if (!b) return;
-    const kind = hoverKind(b);
-    if (!kind) return;
-    hoverTimer = setTimeout(async () => {
-      const full = await items.loadFull(id).catch(() => null);
-      if (hoverId === id && full) hover = { id, kind, src: full.fileUrl };
-    }, 300);
-  }
-
-  /** GIFs and animated WebP/AVIF play, videos scrub with the mouse, audio plays. */
-  function hoverKind(b: ItemBrief): 'video' | 'gif' | 'audio' | null {
-    const ext = b.ext.toLowerCase();
-    if (ext === 'gif' || (b.animated && ['webp', 'avif', 'png', 'apng'].includes(ext)))
-      return 'gif';
-    const k = fileKind(ext);
-    if (k === 'video' && canPlayVideo(ext)) return 'video';
-    if (k === 'audio') return 'audio';
-    return null;
-  }
-
   onMount(() => {
     const offs = [
       registerGridCommands({ move, selectAll, reshuffle }),
@@ -450,7 +311,7 @@
     ];
     return () => {
       offs.forEach((off) => off());
-      clearTimeout(hoverTimer);
+      preview.destroy();
       band.stop();
     };
   });
@@ -492,10 +353,11 @@
     onpointermove={onPointerMove}
     onpointerup={(e) => band.up(e)}
     onpointercancel={(e) => band.up(e)}
-    onpointerover={onPointerOver}
-    onpointerleave={endHover}
+    onpointerover={(e) => preview.over(tileId(e.target), band.active)}
+    onpointerleave={preview.end}
     ondragstart={onDragStart}
     onfocusin={() => (focus.region = 'grid')}
+    {@attach thumbZoom(() => isList)}
   >
     {#if isList && (!empty || hasStrip)}<ListHeader />{/if}
     {#if hasStrip}
@@ -545,7 +407,7 @@
               showNames={view.showNames}
               showMeta={view.showMeta}
               isNew={newIds.has(ids[i])}
-              hover={hover?.id === ids[i] ? hover : null}
+              hover={preview.current?.id === ids[i] ? preview.current : null}
               stack={stacks.get(ids[i])}
             />
           {/if}

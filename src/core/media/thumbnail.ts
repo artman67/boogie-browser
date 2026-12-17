@@ -4,11 +4,21 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ThumbnailResult, ProbeResult } from '../contracts';
 import type { MediaContext } from './context';
+import type { ProbeResult } from './probe';
 import { AUDIO_SIZE, FONT_SIZE, eagleCanPreview, thumbnailSizeFor } from './formats';
 import { vipsThumbnailArgs } from './vips';
 import { extractZipEntry } from './zip';
+
+export interface ThumbnailResult {
+  noThumbnail: boolean; // Eagle's thresholds say "show the original"
+  bytes: Uint8Array | null; // WebP bytes for <name>_thumbnail.png
+  width: number | null;
+  height: number | null;
+  /** Eagle's svg flags: under 100 KB -> noThumbnail + removeThumbnail; larger -> forceThumbnail. */
+  removeThumbnail?: true;
+  forceThumbnail?: true;
+}
 
 const SMALL_SIDE = 960;
 const SMALL_FILE_BYTES = 15_000_000;

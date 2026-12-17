@@ -3,7 +3,7 @@
 // Everything goes through CoreHost: extension saves as "Browser extension", other writes as
 // "API client", so the History tab says where a change came from.
 import { join } from 'node:path';
-import type { CoreHost } from '../contracts';
+import type { CoreHost } from '../service';
 import type { Ctx, OpenTarget } from './context';
 import { JobTracker } from './context';
 import { CompatPrefs } from './prefs';

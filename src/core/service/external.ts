@@ -12,7 +12,7 @@ import type {
   LibraryRecord,
   HistoryEntry,
 } from '../../shared/types';
-import type { IndexDelta } from '../contracts';
+import type { IndexDelta } from '../index';
 import { same, type Rec } from '../journal/util';
 import { scanItemConflicts } from '../sync';
 import { runConflictPass } from './conflicts';
@@ -23,6 +23,7 @@ import { allItemIds } from './sql';
 import { buildLibraryState } from './state';
 import { verifyPlan } from './storage';
 import type { Session } from './types';
+import { findFolder } from '../eagle';
 
 /** Above this many new ids the UI is better off re-querying than getting a giant id list. */
 const MAX_ADDED_IDS = 5000;
@@ -78,9 +79,7 @@ function externalLabel(s: Session, who: string | null, delta: IndexDelta): strin
     }
     const [top] = [...tally.entries()].sort((a, b) => b[1] - a[1]);
     const name =
-      top && top[1] * 2 >= delta.added.length
-        ? s.env.deps.helpers.tree.findFolder(s.root, top[0])?.name
-        : undefined;
+      top && top[1] * 2 >= delta.added.length ? findFolder(s.root, top[0])?.name : undefined;
     parts.push(`added ${itemsText(delta.added.length)}${name ? ` to ${quoted(name)}` : ''}`);
   }
   if (edited) parts.push(`edited ${itemsText(edited)}`);
@@ -277,7 +276,7 @@ export function startVerify(s: Session, opts: { pauseMs?: number } = {}): Promis
     // Which passes this library needs, and how often, depends on where it lives (service/storage).
     const plan = await verifyPlan(s, opts);
     if (plan.statPass) {
-      await s.index.verify?.(s.lib, {
+      await s.index.verify(s.lib, {
         signal,
         pauseMs: opts.pauseMs,
         onDelta: (d) =>

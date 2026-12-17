@@ -15,7 +15,9 @@
   import Props from './Props.svelte';
   import TagsSection from './TagsSection.svelte';
   import { openLink } from '../../lib/files';
-  import { editSelected, restoreItems } from './edit';
+  import { restore } from '../../lib/itemActions';
+  import { editSelected } from './edit';
+  import { selected } from './model.svelte';
   import { commonValue } from './logic';
 
   let { items, ids: selectedIds }: { items: Item[]; ids: string[] } = $props();
@@ -39,8 +41,14 @@
         ? 'In the trash'
         : `${trashed.length} of ${items.length} are in the trash`}</span
     >
-    <button type="button" disabled={readonly} onclick={() => restoreItems(trashed.map((i) => i.id))}
-      ><RotateCcw size={12} />Restore</button
+    <button
+      type="button"
+      disabled={readonly}
+      onclick={() =>
+        restore(
+          trashed.map((i) => i.id),
+          { after: (ids) => selected.refresh(ids) },
+        )}><RotateCcw size={12} />Restore</button
     >
   </div>
 {/if}

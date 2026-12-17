@@ -12,7 +12,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { CoreHost } from '../contracts';
+import type { CoreHost } from '../service';
 import { type McpHandle, startMcpServer } from './index';
 import { makeClient } from './testing/client';
 import { ensureToken } from './token';

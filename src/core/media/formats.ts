@@ -1,9 +1,7 @@
 // Ext tables: what kind of file an ext is, which ones Chromium can show, which ones get
 // bigger thumbnails.
 
-import type { ProbeResult } from '../contracts';
-
-type MediaKind = ProbeResult['kind'];
+export type MediaKind = 'image' | 'video' | 'audio' | 'font' | 'doc' | '3d' | 'other';
 
 /** Eagle's fixed sizes for types with no pixels of their own. */
 export const AUDIO_SIZE = { width: 280, height: 140 };

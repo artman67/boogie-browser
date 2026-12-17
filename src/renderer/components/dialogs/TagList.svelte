@@ -7,7 +7,6 @@
   import Star from '@lucide/svelte/icons/star';
   import Tag from '@lucide/svelte/icons/tag';
   import Trash from '@lucide/svelte/icons/trash';
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { api } from '../../lib/api';
   import { openContextMenu, type MenuItem } from '../../lib/contextMenu.svelte';
   import { readOnlyTip, toastWithUndo } from '../../lib/edit';
@@ -21,6 +20,7 @@
     setStarred,
   } from '../../lib/tags';
   import { onEscape } from './escape';
+  import InlineConfirm from './InlineConfirm.svelte';
   import type { TagEdits } from './tagEdits';
   import { TAG_MIME, visibleTags, type TagSort } from './tagManager';
 
@@ -38,12 +38,8 @@
   let deleting = $state<string | null>(null);
 
   $effect(() => {
-    if (!renaming && !deleting) return;
-    return onEscape(() => {
-      if (renaming) renaming = null;
-      else deleting = null;
-      return true;
-    });
+    if (!renaming) return;
+    return onEscape(() => ((renaming = null), true));
   });
 
   function startRename(name: string) {
@@ -161,21 +157,15 @@
           <button class="dg-btn sm" type="button" onclick={() => (renaming = null)}>Cancel</button>
         </form>
         {#if renaming.mergeCount !== null}
-          <div class="dg-note-box inl" role="alert">
-            <TriangleAlert size={14} />
-            <div>
-              {quoted(renameTarget(renaming.from, renaming.value))} already exists. Merging gives it to
-              every item tagged {quoted(t.name)}, {plural(t.count, 'item')} in all.
-              <div class="dg-row" style="margin-top:6px">
-                <button class="dg-btn sm pri" type="button" onclick={() => commitRename(true)}
-                  >Merge tags</button
-                >
-                <button class="dg-btn sm" type="button" onclick={() => (renaming = null)}
-                  >Cancel</button
-                >
-              </div>
-            </div>
-          </div>
+          <InlineConfirm
+            tone="pri"
+            confirmLabel="Merge tags"
+            onconfirm={() => commitRename(true)}
+            oncancel={() => (renaming = null)}
+          >
+            {quoted(renameTarget(renaming.from, renaming.value))} already exists. Merging gives it to
+            every item tagged {quoted(t.name)}, {plural(t.count, 'item')} in all.
+          </InlineConfirm>
         {/if}
       {:else}
         <div
@@ -228,18 +218,13 @@
         </div>
       {/if}
       {#if deleting === t.name}
-        <div class="dg-note-box inl" role="alert">
-          <TriangleAlert size={14} />
-          <div>
-            Remove {quoted(t.name)} from {plural(t.count, 'item')}? The items stay.
-            <div class="dg-row" style="margin-top:6px">
-              <button class="dg-btn sm danger" onclick={() => confirmDelete(t.name)}
-                >Delete tag</button
-              >
-              <button class="dg-btn sm" onclick={() => (deleting = null)}>Cancel</button>
-            </div>
-          </div>
-        </div>
+        <InlineConfirm
+          confirmLabel="Delete tag"
+          onconfirm={() => confirmDelete(t.name)}
+          oncancel={() => (deleting = null)}
+        >
+          Remove {quoted(t.name)} from {plural(t.count, 'item')}? The items stay.
+        </InlineConfirm>
       {/if}
     </li>
   {:else}
@@ -361,9 +346,6 @@
     gap: 6px;
     align-items: center;
     padding: 2px 0;
-  }
-  .inl {
-    margin: 4px 0 6px;
   }
   .none {
     padding: 22px 8px;

@@ -12,6 +12,7 @@
   import { registerCommands, type CommandContext } from '../../lib/commands.svelte';
   import { readOnlyTip } from '../../lib/edit';
   import { plural, quoted } from '../../lib/format';
+  import { shortcut, withShortcut } from '../../lib/keyLabel';
   import { library } from '../../lib/stores/library.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
   import { view } from '../../lib/stores/view.svelte';
@@ -89,35 +90,6 @@
     view.clearFilter();
   }
 
-  // "Keep filter when changing folders": a scope change wipes the filter (view.setScope), so put the
-  // saved one back. Works for scope changes we don't make ourselves (sidebar clicks).
-  // A different library starts over, lock and all (its folders and tags are not this one's).
-  let saved: FilterSpec | null = null;
-  let lastScope = JSON.stringify(view.scope);
-  let lastLibrary = library.state?.ref.id;
-  $effect(() => {
-    const scope = JSON.stringify(view.scope);
-    const locked = filterUi.lock;
-    const filtered = view.filtered;
-    const snapshot = filtered ? ($state.snapshot(view.filter) as FilterSpec) : null;
-    const libraryId = library.state?.ref.id;
-    untrack(() => {
-      const scopeChanged = scope !== lastScope;
-      lastScope = scope;
-      if (libraryId !== lastLibrary) {
-        lastLibrary = libraryId;
-        saved = null;
-        filterUi.lock = false;
-        return;
-      }
-      if (!locked) return void (saved = null);
-      if (filtered) return void (saved = snapshot);
-      if (!saved) return; // locked before any filter exists: stays on and picks up the next one
-      if (scopeChanged) view.setFilter(saved);
-      else ((saved = null), (filterUi.lock = false)); // cleared here, so the lock has nothing left to keep
-    });
-  });
-
   // Each saved filter is a palette entry ("Filter: Hands, 4 stars"), kept in step with the file.
   $effect(() => {
     const list = savedFilters();
@@ -155,6 +127,7 @@
     const off = registerCommands([
       {
         id: 'filter.menu',
+        suggested: true,
         mainWindow: true,
         title: 'Add a filter…',
         group: 'Filter',
@@ -266,14 +239,14 @@
     <span class="grow"></span>
     <button
       class="lock"
-      class:on={filterUi.lock}
-      aria-pressed={filterUi.lock}
-      title={filterUi.lock
+      class:on={view.keepFilter}
+      aria-pressed={view.keepFilter}
+      title={view.keepFilter
         ? 'The filter stays when you change folders'
         : 'Keep filter when changing folders'}
-      onclick={() => (filterUi.lock = !filterUi.lock)}
+      onclick={() => (view.keepFilter = !view.keepFilter)}
     >
-      {#if filterUi.lock}<Lock size={13} />{:else}<LockOpen size={13} />{/if}
+      {#if view.keepFilter}<Lock size={13} />{:else}<LockOpen size={13} />{/if}
       <span class="lbl2">Keep when changing folders</span>
     </button>
     {#if view.filtered}
@@ -282,7 +255,7 @@
         disabled={library.readOnly}
         title={library.readOnly
           ? readOnlyTip()
-          : 'Keep this filter to use again (Alt+F lists them)'}
+          : `Keep this filter to use again (${shortcut('filter.saved')} lists them)`}
         onclick={saveCurrentFilter}><BookmarkPlus size={13} />Save filter…</button
       >
       <button class="clear" onclick={clearAll}>Clear all</button>
@@ -290,7 +263,7 @@
   </div>
 {:else if backTo}
   <div class="filt">
-    <button class="backto" title="Back (Alt+Left)" onclick={() => view.goBack()}
+    <button class="backto" title={withShortcut('Back', 'nav.back')} onclick={() => view.goBack()}
       ><ChevronLeft size={14} /><span>Back to results for {quoted(backTo)}</span></button
     >
   </div>

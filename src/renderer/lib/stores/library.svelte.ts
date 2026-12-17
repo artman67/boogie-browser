@@ -3,16 +3,17 @@
 // sidebar's library menu, the palette, or the main process), the view starts over: scope, filter,
 // sort, back/forward, selection and the item cache belong to the old library.
 import { api, on } from '../api';
-import type {
-  AppSettings,
-  AppStatus,
-  Counts,
-  FolderNode,
-  KnownLibrary,
-  LibraryState,
-  Scope,
-  SmartFolderNode,
-  TagInfo,
+import {
+  DEFAULT_SETTINGS,
+  type AppSettings,
+  type AppStatus,
+  type Counts,
+  type FolderNode,
+  type KnownLibrary,
+  type LibraryState,
+  type Scope,
+  type SmartFolderNode,
+  type TagInfo,
 } from '../../../shared/types';
 import { items } from './items.svelte';
 import { selection } from './selection.svelte';
@@ -33,7 +34,8 @@ class LibraryStore {
   tags = $state.raw<TagInfo[]>([]);
   known = $state.raw<KnownLibrary[]>([]);
   status = $state.raw<AppStatus | null>(null);
-  settings = $state.raw<AppSettings | null>(null);
+  /** The one copy of the app settings in this window. Change them with updateSettings. */
+  settings = $state.raw<AppSettings>(DEFAULT_SETTINGS);
   error = $state<string | null>(null);
 
   /** id -> folder info, rebuilt whenever the tree changes. */
@@ -42,6 +44,10 @@ class LibraryStore {
   readOnly = $derived(this.#state?.readOnly ?? true);
 
   private subscribed = false;
+  /** The settings as last saved, and changes still waiting to be (see updateSettings). */
+  private savedSettings = DEFAULT_SETTINGS;
+  private unsaved: Partial<AppSettings> = {};
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
   /** False until init() has loaded the first state; that one starts the view itself. */
   private started = false;
 
@@ -87,8 +93,8 @@ class LibraryStore {
       api.getLibraryState(),
     ]);
     this.known = known;
-    this.settings = settings;
-    view.applySettings(settings); // before the first query, so nothing lays out at the defaults
+    // Before the first query, so nothing lays out at the defaults.
+    this.settings = this.savedSettings = settings;
     this.status = status;
     // Start in the library that was open last time (the list is most recent first).
     // If it can't open now, the Libraries dialog shows instead.
@@ -117,7 +123,7 @@ class LibraryStore {
       api.getStatus(),
       api.getLibraryState(),
     ]);
-    this.settings = settings;
+    this.settings = this.savedSettings = settings;
     this.status = status;
     if (!this.#state) this.#state = state;
     this.markReady();
@@ -146,8 +152,36 @@ class LibraryStore {
     this.tags = tags;
   }
 
-  async updateSettings(patch: Partial<AppSettings>): Promise<void> {
-    this.settings = await api.setSettings(patch);
+  /**
+   * Change settings: shown at once, then saved, together with any change still waiting (a slider
+   * waits `debounceMs` for you to stop). If the save fails the saved values come back and a toast
+   * says why. Resolves to whether it saved; a waiting change resolves at once.
+   */
+  async updateSettings(
+    patch: Partial<AppSettings>,
+    { debounceMs = 0 }: { debounceMs?: number } = {},
+  ): Promise<boolean> {
+    this.settings = { ...this.settings, ...patch };
+    this.unsaved = { ...this.unsaved, ...patch };
+    clearTimeout(this.saveTimer);
+    if (debounceMs) {
+      this.saveTimer = setTimeout(() => void this.updateSettings({}), debounceMs);
+      return true;
+    }
+    const sending = this.unsaved;
+    this.unsaved = {};
+    try {
+      this.savedSettings = await api.setSettings(sending);
+      return true;
+    } catch (e) {
+      ui.toast(`Couldn’t save the settings. ${e instanceof Error ? e.message : String(e)}`, {
+        kind: 'error',
+      });
+      return false;
+    } finally {
+      // Changes made while this was saving stay on screen; they save on their own.
+      this.settings = { ...this.savedSettings, ...this.unsaved };
+    }
   }
 
   folder(id: string): FolderInfo | undefined {

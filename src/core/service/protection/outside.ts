@@ -4,7 +4,7 @@
 // keepTheirs). Nothing is ever repaired by itself.
 import { who } from '../../../shared/sharing';
 import type { Actor, HistoryEntry } from '../../../shared/types';
-import type { IndexDelta } from '../../contracts';
+import type { IndexDelta } from '../../index';
 import { itemsText, quoted } from '../labels';
 import type { Session } from '../types';
 import { judgeOutsideWrite } from './judge';

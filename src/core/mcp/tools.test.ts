@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CoreApi } from '../../shared/api';
 import type { AgentActivity, JobProgress } from '../../shared/types';
-import type { CoreHost } from '../contracts';
+import type { CoreHost } from '../service';
 import { McpState, stateFor } from './kit';
 import { type Harness, startHarness } from './testing/harness';
 import { WAIT_MS, waitForJob } from './tools/jobs';

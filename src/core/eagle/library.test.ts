@@ -12,7 +12,6 @@ import {
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ItemRecord } from '../../shared/types';
-import type { NewItemInit } from '../contracts';
 import { WriteBlockedError, setWritableRoots } from '../safety/writeGuard';
 import { tempNameFor } from './atomic';
 import { addTags, removeTags, restore, setStar, trash } from './edits';
@@ -25,7 +24,7 @@ import {
   UnsupportedVersionError,
 } from './errors';
 import { openLibrary } from './library';
-import { buildItemRecord } from './newItem';
+import { buildItemRecord, type NewItemInit } from './newItem';
 import { isBlankOrNul } from './json';
 import { addFolder, renameFolder } from './root';
 import { SKEW_MARGIN_MS } from './stamp';

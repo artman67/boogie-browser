@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FolderRecord, ItemRecord } from '../../shared/types';
 import { openIndex, SCHEMA_VERSION } from './open';
-import type { SqliteLibraryIndex } from './libraryIndex';
+import type { LibraryIndex } from './libraryIndex';
 import {
   bruteCounts,
   copyLibrary,
@@ -16,11 +16,11 @@ import {
 } from './testHelpers';
 import { fixtureLibrary } from '../../../test/libraries';
 
-const open: SqliteLibraryIndex[] = [];
+const open: LibraryIndex[] = [];
 afterEach(() => {
   while (open.length) open.pop()!.close();
 });
-function track(ix: SqliteLibraryIndex): SqliteLibraryIndex {
+function track(ix: LibraryIndex): LibraryIndex {
   open.push(ix);
   return ix;
 }

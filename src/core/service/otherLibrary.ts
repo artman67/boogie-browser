@@ -4,7 +4,8 @@
 // would match the files and opening the library later would log nothing. Those outside changes go
 // in that library's History here instead, the way opening it would have logged them.
 import type { LibraryRecord, LibraryRef } from '../../shared/types';
-import type { EagleLibrary, IndexDelta, LibraryIndex, ScanProgress } from '../contracts';
+import type { Library } from '../eagle';
+import type { IndexDelta, LibraryIndex, ScanProgress } from '../index';
 import { itemsText } from './labels';
 import { rootChangeParts } from './rootChanges';
 import type { Session } from './types';
@@ -72,7 +73,7 @@ function logRoot(
 export async function syncOtherIndex(
   s: Session,
   ref: LibraryRef,
-  lib: EagleLibrary,
+  lib: Library,
   index: LibraryIndex,
   onProgress?: (p: ScanProgress) => void,
   signal?: AbortSignal,

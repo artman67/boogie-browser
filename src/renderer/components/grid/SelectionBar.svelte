@@ -7,10 +7,12 @@
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import X from '@lucide/svelte/icons/x';
   import { readOnlyTip } from '../../lib/edit';
+  import { shortcut } from '../../lib/keyLabel';
   import { library } from '../../lib/stores/library.svelte';
   import { selection } from '../../lib/stores/selection.svelte';
   import { view } from '../../lib/stores/view.svelte';
   import * as act from './actions';
+  import * as edit from '../../lib/itemActions';
 
   const canCompare = $derived(selection.count >= 2 && selection.count <= 4);
   const ro = $derived(library.readOnly);
@@ -21,11 +23,11 @@
 <div class="selbar" role="toolbar" aria-label="Selection">
   <span class="n">{selection.count.toLocaleString()} selected</span>
   {#if inTrash}
-    <button class="pri" disabled={ro} title={lock} onclick={() => act.restore([...selection.ids])}
+    <button class="pri" disabled={ro} title={lock} onclick={() => edit.restore([...selection.ids])}
       ><Undo2 size={15} />Restore</button
     >
-    <button disabled={ro} title={lock} onclick={() => act.deleteForever([...selection.ids])}
-      ><Trash2 size={15} />Delete permanently<kbd>Del</kbd></button
+    <button disabled={ro} title={lock} onclick={() => edit.deleteForever([...selection.ids])}
+      ><Trash2 size={15} />Delete permanently<kbd>{shortcut('grid.deleteForever')}</kbd></button
     >
   {:else}
     <button
@@ -34,18 +36,18 @@
       title={canCompare ? undefined : 'Pick 2 to 4 items to compare'}
       onclick={() => act.compare()}
     >
-      <Columns2 size={15} />Compare side by side<kbd>C</kbd>
+      <Columns2 size={15} />Compare side by side<kbd>{shortcut('grid.compare')}</kbd>
     </button>
     <button disabled={ro} title={lock} onclick={() => act.openTags()}
-      ><Tag size={15} />Tag<kbd>T</kbd></button
+      ><Tag size={15} />Tag<kbd>{shortcut('item.tags')}</kbd></button
     >
     <button disabled={ro} title={lock} onclick={() => act.openMoveTo()}
-      ><FolderOpen size={15} />Move to…<kbd>M</kbd></button
+      ><FolderOpen size={15} />Move to…<kbd>{shortcut('grid.moveTo')}</kbd></button
     >
   {/if}
   <span class="sep"></span>
   <button aria-label="Clear selection" title="Clear selection" onclick={() => selection.clear()}
-    ><X size={15} /><kbd>Esc</kbd></button
+    ><X size={15} /><kbd>{shortcut('grid.clearSelection')}</kbd></button
   >
 </div>
 

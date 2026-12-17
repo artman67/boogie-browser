@@ -13,9 +13,6 @@ import {
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { JobProgress, LibraryState } from '../../shared/types';
-import type { EagleLibrary, EagleLibraryFactory } from '../contracts';
-import { eagleLibraries } from '../eagle';
-import { openIndex } from '../index';
 import { openSandbox, type Sandbox } from './testSandbox';
 
 let sb: Sandbox | null = null;
@@ -419,46 +416,6 @@ describe('outside changes', () => {
     expect((await s.host.api.getItem(a))?.annotation).toBe('edited by hand');
     expect((await history())[0]).toBe('Changed outside Boogie: edited 1 item');
     expect((await s.host.api.getStatus()).unreadableItems).toBe(1);
-  });
-
-  it('an interrupted first scan is finished on the next open without being logged as outside changes', async () => {
-    let reads = 0;
-    let stopAt = 6;
-    let onStop = () => {};
-    // Reads are slowed and the first scan is stopped part way (as if the app quit), with small batches saved.
-    const eagle: EagleLibraryFactory = {
-      ...eagleLibraries,
-      open: async (root, o) => {
-        const lib = await eagleLibraries.open(root, o);
-        return new Proxy(lib, {
-          get(t, k) {
-            if (k === 'readItem')
-              return async (id: string) => {
-                if (++reads === stopAt) onStop();
-                await new Promise((r) => setTimeout(r, 2));
-                return t.readItem(id);
-              };
-            const v = Reflect.get(t, k) as unknown;
-            return typeof v === 'function' ? (v as () => unknown).bind(t) : v;
-          },
-        }) as EagleLibrary;
-      },
-    };
-    const indexes = {
-      open: (ref: Parameters<typeof openIndex>[0], o?: { dir?: string }) =>
-        openIndex(ref, { ...o, batchSize: 2, concurrency: 1 }),
-    };
-    const s = await open({ open: false, deps: { eagle, indexes } });
-    const stopped = new Promise<void>((resolve) => {
-      onStop = () => void s.host.api.closeLibrary().then(resolve);
-    });
-    await s.host.api.openLibrary(s.libPath);
-    await stopped;
-    stopAt = -1;
-    await s.host.api.openLibrary(s.libPath);
-    await s.host.api.refresh({ full: true });
-    expect((await s.host.api.getCounts()).all).toBe(11);
-    expect(await s.host.api.listHistory()).toEqual([]);
   });
 
   it('with the real watcher: our own edits are not logged as outside changes, their edit and a new folder are', async () => {

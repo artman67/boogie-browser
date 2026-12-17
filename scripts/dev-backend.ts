@@ -15,7 +15,7 @@ import { basename, join, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin, ViteDevServer } from 'vite';
-import type { CoreHost } from '../src/core/contracts';
+import type { CoreHost } from '../src/core/service';
 import type { BoogieEventName } from '../src/shared/api';
 import { fixtureLibrary, privateLibrary } from '../test/libraries';
 

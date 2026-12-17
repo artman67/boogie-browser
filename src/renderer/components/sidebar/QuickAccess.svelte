@@ -3,7 +3,7 @@
   import { view } from '../../lib/stores/view.svelte';
   import { openContextMenu } from '../../lib/contextMenu.svelte';
   import { api } from '../../lib/api';
-  import { canEdit, mutate, readOnlyTip } from '../../lib/edit';
+  import { canEdit, mutate } from '../../lib/edit';
   import FolderGlyph from './FolderGlyph.svelte';
   import Section from './Section.svelte';
   import { openFolder, openSmartFolder, toggleQuickAccess } from './actions';
@@ -106,8 +106,7 @@
           openContextMenu(ev, [
             {
               label: 'Remove from Quick Access',
-              disabled: library.readOnly,
-              title: readOnlyTip(),
+              edits: true,
               run: () => toggleQuickAccess(e.type, e.id),
             },
           ])}

@@ -1,6 +1,6 @@
 // The few direct reads the service does on the index (schema: src/core/index/schema.sql).
 // Reads only. These include trashed items, which the query engine's scopes leave out.
-import type { LibraryIndex } from '../contracts';
+import type { LibraryIndex } from '../index';
 import { chunks } from './util';
 
 const CHUNK = 500; // well under SQLite's variable limit

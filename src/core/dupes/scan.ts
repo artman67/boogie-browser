@@ -10,8 +10,12 @@ import type {
   DuplicateGroup,
   DuplicateMember,
   ItemRecord,
+  LibraryRef,
 } from '../../shared/types';
-import type { DupeSource, MediaService, ScanProgress } from '../contracts';
+import type { Library } from '../eagle';
+import type { LibraryIndex, ScanProgress } from '../index';
+import type { UrlBuilder } from '../index/query';
+import type { MediaService } from '../media';
 import { clusterHashesInSlices, hamming, isDhash, MAX_THRESHOLD } from './cluster';
 import { strings } from './planMerge';
 import { scopeSql, type ScopeSql } from './scope';
@@ -55,13 +59,20 @@ const IMAGE_EXTS = [
   'raf',
 ];
 
-type HashRow = ReturnType<DupeSource['index']['getHashes']>[number];
+type HashRow = ReturnType<LibraryIndex['getHashes']>[number];
 
-/** A source, plus whether it sits on slow storage (service/storage decides; default fast). */
-export type ScanSource = DupeSource & { slow?: boolean };
+/** A library taking part in a scan (read-only for other libraries). */
+export interface ScanSource {
+  ref: LibraryRef;
+  lib: Library;
+  index: LibraryIndex;
+  urls: UrlBuilder;
+  /** It sits on slow storage (service/storage decides; default fast). */
+  slow?: boolean;
+}
 
 interface Src {
-  source: DupeSource;
+  source: ScanSource;
   current: boolean;
   slow: boolean;
   rows?: Map<string, HashRow>;

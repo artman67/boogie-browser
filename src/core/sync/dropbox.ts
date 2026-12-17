@@ -5,9 +5,20 @@ import { spawn } from 'node:child_process';
 import { access, constants, open, readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import type { DropboxStatus } from '../contracts';
 
-type State = NonNullable<Awaited<ReturnType<DropboxStatus['check']>>>;
+type State = { state: 'idle' | 'syncing' | 'offline' | 'unknown'; detail: string };
+
+/** A seam: tests hand in a fake, since the developer's machine may run a real Dropbox. */
+export interface DropboxStatus {
+  /** Dropbox's state for the library at `libraryPath`; null when the path isn't inside a Dropbox
+   *  folder (~/.dropbox/info.json) or there is no Dropbox tool. */
+  check(libraryPath: string): Promise<State | null>;
+  /**
+   * `dropbox filestatus`: has Dropbox finished syncing each file (absolute paths)? 'unknown' (no
+   * client, a timeout, odd output) must never block anything. Optional: a test double may omit it.
+   */
+  fileStatus?(paths: string[]): Promise<Record<string, 'upToDate' | 'syncing' | 'unknown'>>;
+}
 
 interface DropboxStatusOptions {
   /** Where ~/.dropbox/info.json is looked for. Tests point it at a made-up home. */

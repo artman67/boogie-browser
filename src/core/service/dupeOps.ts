@@ -9,8 +9,9 @@ import type {
   MutationResult,
   Scope,
 } from '../../shared/types';
-import type { JournalSink } from '../contracts';
-import type { ScanSource } from '../dupes/scan';
+import { planMerge, scanDuplicates, type ScanSource } from '../dupes';
+import { autoTagsFor, openLibrary, trash as trashRecord, type JournalSink } from '../eagle';
+import { openIndex } from '../index';
 import { pathExists } from '../libraries/fsutil';
 import { libraryRef } from '../libraryId';
 import { isItemId } from '../eagle/ids';
@@ -18,7 +19,7 @@ import { applyWrites, editItems, ensureWritable, runGroup, toResult } from './gr
 import type { JobHandle } from './jobs';
 import { quoted } from './labels';
 import { syncOtherIndex } from './otherLibrary';
-import { closeDupeSources, closeSource, makeUrls, NAME_MAX_CHARS, openIndex } from './session';
+import { closeDupeSources, closeSource, indexDir, makeUrls, NAME_MAX_CHARS } from './session';
 import { cleanIds, skip } from './skips';
 import { isSlowStorage } from './storage';
 import type { OpenSource, Session } from './types';
@@ -32,7 +33,7 @@ const readOnlySink = (dir: string): JournalSink => ({
 });
 
 async function openSource(s: Session, path: string, h: JobHandle): Promise<OpenSource> {
-  const { deps, paths } = s.env;
+  const { paths } = s.env;
   const ref = libraryRef(path);
   // Open in Boogie already (the window, or an agent): read that session's index, never a second one.
   const open = s.env.findOpen(ref.id);
@@ -40,14 +41,14 @@ async function openSource(s: Session, path: string, h: JobHandle): Promise<OpenS
   if (!(await pathExists(join(ref.path, 'metadata.json'))))
     throw new Error(`${quoted(ref.name)} doesn't look like a library.`);
   h.label(`Reading ${quoted(ref.name)}`);
-  const lib = await deps.eagle.open(ref.path, {
+  const lib = await openLibrary(ref.path, {
     readOnly: true,
     journal: readOnlySink(join(paths.data, 'journal', 'read-only-unused')),
     nameMaxChars: NAME_MAX_CHARS,
   });
   let index;
   try {
-    index = openIndex(s.env, ref);
+    index = openIndex(ref, { dir: indexDir(s.env) });
     await syncOtherIndex(s, ref, lib, index, (p) => h.progress(p.done, p.total), h.signal);
   } catch (e) {
     await lib.close().catch(() => undefined);
@@ -96,7 +97,7 @@ export function findDuplicates(s: Session, opts: DupeScanOptions): { jobId: stri
         urls: s.urls,
         slow: await isSlowStorage(s.ref.path),
       };
-      return s.env.deps.dupes.scan(
+      return scanDuplicates(
         { ...opts, scope: resolveScope(s, opts.scope) },
         current,
         others,
@@ -121,7 +122,6 @@ export async function mergeDuplicates(
   if (!groups.length) return { groupId: null, changed: 0, skipped: [] };
   for (const g of groups)
     if (!isItemId(g.keeperId)) throw new Error('That is not a valid item to keep.');
-  const { dupes, helpers } = s.env.deps;
 
   const { entry, t } = await runGroup(s, actor, 'Merged duplicates', 'merge', async (ctx, t) => {
     let trashed = 0;
@@ -138,8 +138,8 @@ export async function mergeDuplicates(
       const found = (await Promise.all(others.map((id) => s.lib.readItem(id)))).flatMap((d) =>
         d ? [d.value] : [],
       );
-      const plan = dupes.planMerge(keeper.value, found, { ...g, otherIds: others }, (folderId) =>
-        helpers.tree.autoTagsFor(s.root, folderId),
+      const plan = planMerge(keeper.value, found, { ...g, otherIds: others }, (folderId) =>
+        autoTagsFor(s.root, folderId),
       );
       applyWrites(s, t, [await s.lib.updateItem(g.keeperId, plan.keeper, ctx)]);
       const keepName = g.keepName && g.keepName !== 'keeper' ? g.keepName : null;
@@ -147,7 +147,7 @@ export async function mergeDuplicates(
       const trash = plan.trashIds.filter((id) => others.includes(id));
       await editItems(s, ctx, t, trash, (rec) => {
         if (rec.isDeleted) return false;
-        helpers.edits.trash(rec, Date.now());
+        trashRecord(rec, Date.now());
       });
       for (const id of others) if (!trash.includes(id)) t.skipped.push(skip(id, 'Not merged.'));
       trashed += trash.length;

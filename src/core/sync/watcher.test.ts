@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, utimesSync } from 'node:fs
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { collector, externalWrite, fakeLib, makeLibrary, sleep, waitFor } from './testUtil';
-import { createWatcher, type PokeableWatcher, type WatcherOptions } from './watcher';
+import { createWatcher, type LibraryWatcher, type WatcherOptions } from './watcher';
 
 const FAST: WatcherOptions = { pollMs: 100, itemDebounceMs: 100, rootDebounceMs: 30 };
 const A = 'MKG8VYYQTA5SW';
@@ -28,7 +28,7 @@ async function setup(
   cleanups.push(lib.cleanup);
   externalWrite(join(lib.root, 'mtime.json'), JSON.stringify(mtime));
   const c = collector();
-  const w: PokeableWatcher = createWatcher(opts);
+  const w: LibraryWatcher = createWatcher(opts);
   cleanups.push(() => w.stop());
   w.start(fakeLib(lib.root, selfWrites, raises), c.events);
   await w.poke(); // waits for the baseline, then one poll

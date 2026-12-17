@@ -13,6 +13,8 @@
   import Maximize from '@lucide/svelte/icons/maximize';
   import Camera from '@lucide/svelte/icons/camera';
   import { openContextMenuAt } from '../../lib/contextMenu.svelte';
+  import { shortcut, withShortcut } from '../../lib/keyLabel';
+  import { ui } from '../../lib/stores/ui.svelte';
   import { frameMenuItems, type FrameActions } from './menu';
   import Slider from './Slider.svelte';
   import { SPEEDS, clock, nextSpeed, stepTarget } from './media';
@@ -186,6 +188,11 @@
     openContextMenuAt(r.left, Math.max(8, r.top - 3 * 30 - 16), frameMenuItems(frames));
   }
 
+  // The player keys work in the detail view and quick look only, and Space plays only in the
+  // detail view (it closes quick look), so tooltips name a key only where it does this.
+  const keysWork = $derived(ui.viewer?.mode === 'detail' || ui.viewer?.mode === 'quicklook');
+  const tip = (label: string, id: string, ok = keysWork) => (ok ? withShortcut(label, id) : label);
+
   const shownVol = $derived(muted ? 0 : vol);
   const rateLabel = $derived(`${Number(rate.toFixed(2))}×`);
 </script>
@@ -195,7 +202,7 @@
     type="button"
     class="ib"
     aria-label={playing ? 'Pause' : 'Play'}
-    title="{playing ? 'Pause' : 'Play'} (Space)"
+    title={tip(playing ? 'Pause' : 'Play', 'viewer.play', ui.viewer?.mode === 'detail')}
     onclick={toggle}
   >
     {#if playing}<Pause size={16} />{:else}<Play size={16} />{/if}
@@ -214,14 +221,14 @@
       type="button"
       class="ib"
       aria-label="Previous frame"
-      title="Previous frame ( [ )"
+      title={tip('Previous frame', 'viewer.framePrev')}
       onclick={() => frame(-1)}><SkipBack size={14} /></button
     >
     <button
       type="button"
       class="ib"
       aria-label="Next frame"
-      title="Next frame ( ] )"
+      title={tip('Next frame', 'viewer.frameNext')}
       onclick={() => frame(1)}><SkipForward size={14} /></button
     >
   {/if}
@@ -229,7 +236,9 @@
     type="button"
     class="ib txt"
     aria-label="Speed"
-    title="Speed (Shift+. faster, Shift+, slower)"
+    title={keysWork
+      ? `Speed (${shortcut('viewer.faster')} faster, ${shortcut('viewer.slower')} slower)`
+      : 'Speed'}
     onclick={speedMenu}>{rateLabel}</button
   >
   <button
@@ -238,7 +247,7 @@
     class:on={looping}
     aria-label="Loop"
     aria-pressed={looping}
-    title="Loop (L)"
+    title={tip('Loop', 'viewer.loop')}
     onclick={() => player.loop?.()}
   >
     <Repeat size={15} />
@@ -247,7 +256,7 @@
     type="button"
     class="ib"
     aria-label={muted ? 'Unmute' : 'Mute'}
-    title="{muted ? 'Unmute' : 'Mute'} (M)"
+    title={tip(muted ? 'Unmute' : 'Mute', 'viewer.mute')}
     onclick={() => player.mute?.()}
   >
     {#if shownVol === 0}<VolumeX size={16} />{:else if shownVol < 0.5}<Volume1
@@ -267,7 +276,9 @@
       type="button"
       class="ib"
       aria-label="Frame"
-      title="This frame: copy (Shift+C), save (Shift+S) or use as the thumbnail"
+      title={keysWork
+        ? `This frame: copy (${shortcut('viewer.copyFrame')}), save (${shortcut('viewer.saveFrame')}) or use as the thumbnail`
+        : 'This frame: copy, save or use as the thumbnail'}
       onclick={frameMenu}><Camera size={15} /></button
     >
   {/if}

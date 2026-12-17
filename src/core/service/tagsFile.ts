@@ -3,8 +3,8 @@
 // (a write per action means sync churn, and a running Eagle rewrites the file from memory anyway).
 import { tagsFileWarning } from '../../shared/sharing';
 import type { Actor, MutationResult } from '../../shared/types';
-import type { ChangeContext, TagsFile } from '../contracts';
-import { normalizeTags } from '../eagle';
+import type { ChangeContext } from '../journal';
+import { normalizeTags, type TagsFile } from '../eagle';
 import { stringList } from '../index/project';
 import { ensureWritable, runGroup, settleSharedFile, toResult } from './group';
 import { listText, quoted } from './labels';
@@ -26,7 +26,6 @@ function remember(s: Session, text: string | null): void {
 
 /** Read tags.json into the session. Returns true when what the UI shows changed. */
 export async function loadTagsFile(s: Session): Promise<boolean> {
-  if (!s.lib.readTagsFile) return false;
   const before = JSON.stringify(s.tagsFile);
   try {
     remember(s, (await s.lib.readTagsFile())?.text ?? null);
@@ -38,17 +37,13 @@ export async function loadTagsFile(s: Session): Promise<boolean> {
   return JSON.stringify(s.tagsFile) !== before;
 }
 
-/**
- * One tags.json write inside a group. The file is optional in the adapter interface, so a library
- * adapter without it just skips (nothing to keep in step).
- */
+/** One tags.json write inside a group. */
 export async function writeTagsFile(
   s: Session,
   ctx: ChangeContext,
   t: Touch,
   mutate: (file: TagsFile) => boolean | void,
 ): Promise<boolean> {
-  if (!s.lib.updateTagsFile) return false;
   await settleSharedFile(s, 'tags.json');
   const done = await s.lib.updateTagsFile(mutate, ctx);
   if (!done) return false;
@@ -82,7 +77,6 @@ export async function setTagStarred(
   starred: boolean,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  if (!s.lib.updateTagsFile) throw new Error("This library can't keep starred tags.");
   const names = normalizeTags(rawNames);
   if (!names.length) throw new Error('Pick a tag first.');
   const label = `${starred ? 'Starred' : 'Unstarred'} ${names.length === 1 ? 'tag' : 'tags'} ${listText(names.map(quoted))}`;

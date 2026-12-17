@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { NO_PRIVATE_LIBRARY, privateLibrary } from '../../../test/libraries';
-import type { ProbeResult } from '../contracts';
+import type { ProbeResult } from './probe';
 import { createMediaService } from './index';
 import { CACHE_DIR, bytesDims, fixture, makeImage, makeJpegWithOrientation } from './testFixtures';
 import { decideNoThumbnail, thumbnailDims } from './thumbnail';

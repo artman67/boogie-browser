@@ -1,13 +1,12 @@
 <script lang="ts">
   // The library manager. Also the first thing you see when no library is open, and then it
   // can't be closed until one opens.
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Plus from '@lucide/svelte/icons/plus';
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { api } from '../../lib/api';
   import { openContextMenu, type MenuItem } from '../../lib/contextMenu.svelte';
   import { plural, relativeTime } from '../../lib/format';
@@ -16,6 +15,7 @@
   import { shareBadge, who } from '../../../shared/sharing';
   import type { KnownLibrary } from '../../../shared/types';
   import { onEscape } from './escape';
+  import InlineConfirm from './InlineConfirm.svelte';
   import { errorText } from '../../lib/edit';
   import { libraryNameProblem, splitPath } from './names';
   import Modal from './Modal.svelte';
@@ -143,13 +143,13 @@
   }
 
   async function toggleShared(k: KnownLibrary) {
-    if (k.shared && (await stopProtection(k, { shared: false }))) return;
+    if (k.shared && stopProtection(k, { shared: false })) return;
     if (!k.shared) expanded = { ...expanded, [k.path]: true };
     await setOpt(k, { shared: !k.shared });
   }
 
   async function setEagle(el: HTMLInputElement, k: KnownLibrary) {
-    if (!el.checked && (await stopProtection(k, { theyUseEagle: false }))) {
+    if (!el.checked && stopProtection(k, { theyUseEagle: false })) {
       el.checked = true; // until the user says yes
       return;
     }
@@ -163,15 +163,12 @@
   // Turning protection off drops the list of the user's edits the other person's Eagle hasn't
   // picked up yet. Ask first when there is such a list (only the open library has one).
   let stopping = $state<{ k: KnownLibrary; opts: Opts; n: number } | null>(null);
-  let keepBtn = $state<HTMLButtonElement | null>(null);
 
-  async function stopProtection(k: KnownLibrary, opts: Opts): Promise<boolean> {
+  function stopProtection(k: KnownLibrary, opts: Opts): boolean {
     const n =
       k.path === currentPath && k.theyUseEagle ? (library.status?.protection?.pending ?? 0) : 0;
     if (n <= 0) return false;
     stopping = { k, opts, n };
-    await tick();
-    keepBtn?.focus();
     return true;
   }
 
@@ -181,11 +178,6 @@
     stopping = null;
     await setOpt(k, opts);
   }
-
-  $effect(() => {
-    if (!stopping) return;
-    return onEscape(() => ((stopping = null), true));
-  });
 
   // Escape in the name field puts the saved name back and keeps the dialog open; a second one
   // (nothing left to undo) closes the dialog as usual.
@@ -354,29 +346,16 @@
               {/if}
             </div>
             {#if stopping?.k.path === k.path}
-              <div class="dg-note-box stop" role="alertdialog" aria-labelledby="st-{k.id}">
-                <TriangleAlert size={14} />
-                <div>
-                  <span id="st-{k.id}"
-                    >{plural(stopping.n, 'change')} of yours {stopping.n === 1
-                      ? 'hasn’t'
-                      : 'haven’t'}
-                    reached {who(k.sharedWith ?? null)} yet. If you turn this off, Boogie stops making
-                    sure {stopping.n === 1 ? 'it arrives' : 'they arrive'}.</span
-                  >
-                  <div class="dg-row" style="margin-top:6px">
-                    <button class="dg-btn sm danger" type="button" onclick={confirmStop}
-                      >Turn off</button
-                    >
-                    <button
-                      class="dg-btn sm"
-                      type="button"
-                      bind:this={keepBtn}
-                      onclick={() => (stopping = null)}>Keep it on</button
-                    >
-                  </div>
-                </div>
-              </div>
+              <InlineConfirm
+                confirmLabel="Turn off"
+                cancelLabel="Keep it on"
+                onconfirm={confirmStop}
+                oncancel={() => (stopping = null)}
+              >
+                {plural(stopping.n, 'change')} of yours {stopping.n === 1 ? 'hasn’t' : 'haven’t'}
+                reached {who(k.sharedWith ?? null)} yet. If you turn this off, Boogie stops making sure
+                {stopping.n === 1 ? 'it arrives' : 'they arrive'}.
+              </InlineConfirm>
             {/if}
             {#if k.shared && expanded[k.path]}
               <div class="fields" id="sp-{k.id}">
@@ -633,9 +612,6 @@
   }
   .more.open :global(svg) {
     transform: rotate(180deg);
-  }
-  .stop {
-    margin-top: 8px;
   }
   .switch {
     flex: none;

@@ -2,12 +2,17 @@
 import { isUtf8 } from 'node:buffer';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Doc } from '../contracts';
 import type { ItemRecord, LibraryRecord } from '../../shared/types';
 import { LibraryUnreadableError } from './errors';
 import { isItemId } from './ids';
 import { isBlankOrNul, isPlainObject, parseJson } from './json';
 import { MTIME_FILE, ROOT_METADATA, childPath, imagesDir, itemDir, metadataPath } from './paths';
+
+/** A parsed JSON document plus the exact text it came from. */
+export interface Doc<T> {
+  value: T; // JSON.parse result; key order preserved; unknown keys kept
+  text: string; // exact bytes read (utf8)
+}
 
 /** Eagle and Dropbox both write non-atomically, so a parse failure may just be mid-write. */
 export const RETRY_DELAY_MS = 500;

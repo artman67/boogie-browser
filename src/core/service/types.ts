@@ -11,25 +11,23 @@ import type {
   LibraryState,
   MutationResult,
 } from '../../shared/types';
-import type {
-  AppPaths,
-  EagleLibrary,
-  SavedFilterEntry,
-  Importer,
-  Journal,
-  LibraryIndex,
-  LibraryWatcher,
-  MediaService,
-  QueryEngine,
-  UrlBuilder,
-} from '../contracts';
-import type { CoreDeps } from './deps';
+import type { ScanSource } from '../dupes';
+import type { Library, SavedFilterEntry } from '../eagle';
+import type { Importer } from '../import';
+import type { LibraryIndex } from '../index';
+import type { QueryEngine, UrlBuilder } from '../index/query';
+import type { Journal } from '../journal';
+import type { MediaService } from '../media';
+import type { AppPaths } from '../paths';
+import type { DropboxStatus, EagleMonitor, LibraryWatcher } from '../sync';
 import type { JobManager } from './jobs';
 import type { EagleProtection } from './protection';
 import type { Mutex } from './util';
 
 export interface Env {
-  deps: CoreDeps;
+  /** Seams: tests hand in fakes (the machine running them may have a real Eagle or Dropbox). */
+  eagleMonitor: EagleMonitor;
+  dropbox: DropboxStatus;
   paths: AppPaths;
   jobs: JobManager;
   settings(): AppSettings;
@@ -49,19 +47,15 @@ export interface Env {
 export type ReadOnlyKind = NonNullable<LibraryState['readOnlyKind']>;
 
 /** A library opened only to read it (other libraries in a duplicate scan). */
-export interface OpenSource {
-  ref: LibraryRef;
-  lib: EagleLibrary;
-  index: LibraryIndex;
-  urls: UrlBuilder;
+export type OpenSource = ScanSource & {
   /** Another open session's lib and index, lent for a scan: closing the scan must not close them. */
   borrowed?: boolean;
-}
+};
 
 export interface Session {
   env: Env;
   ref: LibraryRef;
-  lib: EagleLibrary;
+  lib: Library;
   index: LibraryIndex;
   query: QueryEngine;
   journal: Journal;

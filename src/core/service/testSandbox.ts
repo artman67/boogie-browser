@@ -15,10 +15,9 @@ import { join, resolve } from 'node:path';
 import { fixtureLibrary } from '../../../test/libraries';
 import type { BoogieEventName } from '../../shared/api';
 import type { ItemRecord, JobProgress } from '../../shared/types';
-import type { CoreHost, EagleMonitor } from '../contracts';
 import { setWritableRoots } from '../safety/writeGuard';
-import type { CoreDeps } from './deps';
-import { createCoreHost } from './index';
+import type { DropboxStatus, EagleMonitor } from '../sync';
+import { createCoreHost, type CoreHost } from './index';
 
 const SAMPLE = fixtureLibrary('sample');
 const PICTURES = join(fixtureLibrary('pictures'), 'images');
@@ -91,7 +90,7 @@ export async function openSandbox(
     sharedWith?: string | null;
     theyUseEagle?: boolean;
     eagleMonitor?: EagleMonitor;
-    deps?: Partial<CoreDeps>;
+    dropbox?: DropboxStatus;
     /** List every item in mtime.json, as Eagle's own mtime.json does (the copied-in extra items
      *  aren't there otherwise). */
     completeMtime?: boolean;
@@ -128,13 +127,10 @@ export async function openSandbox(
       data: join(dir, 'home/data'),
       tmp: join(dir, 'home/cache/tmp'),
     },
-    deps: {
-      eagleMonitor: opts.eagleMonitor ?? {
-        check: async () => ({ running: false, openLibraryPath: null }),
-      },
-      dropbox: { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
-      ...opts.deps,
+    eagleMonitor: opts.eagleMonitor ?? {
+      check: async () => ({ running: false, openLibraryPath: null }),
     },
+    dropbox: opts.dropbox ?? { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
     discovery: { home: join(dir, 'no-home') },
   });
   const events: Sandbox['events'] = [];

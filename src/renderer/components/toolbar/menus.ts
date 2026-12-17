@@ -1,6 +1,6 @@
 // Menus for the toolbar and path bar: view options (the path bar's last crumb), sort, and "+".
 import type { MenuItem } from '../../lib/contextMenu.svelte';
-import { readOnlyTip, toastWithUndo } from '../../lib/edit';
+import { toastWithUndo } from '../../lib/edit';
 import { importFiles, importFolder, pasteFromClipboard } from '../../lib/files';
 import {
   LAYOUTS,
@@ -25,11 +25,11 @@ export function viewMenu(): MenuItem[] {
       run: () => setLayout(l.id),
     })),
     { separator: true },
-    { label: 'Show names', keys: 'Ctrl Alt 4', checked: view.showNames, run: toggleNames },
-    { label: 'Show dimensions', keys: 'Ctrl Alt 5', checked: view.showMeta, run: toggleMeta },
+    { label: 'Show names', command: 'view.names', checked: view.showNames, run: toggleNames },
+    { label: 'Show dimensions', command: 'view.meta', checked: view.showMeta, run: toggleMeta },
     {
       label: 'Show subfolder contents',
-      keys: 'Ctrl Alt 7',
+      command: 'view.subfolders',
       checked: view.showSubfolderContents,
       run: toggleSubfolders,
     },
@@ -40,7 +40,7 @@ export function viewMenu(): MenuItem[] {
     },
     {
       label: 'Grayscale thumbnails',
-      keys: 'Ctrl Alt G',
+      command: 'view.grayscale',
       checked: view.grayscale,
       run: () => (view.grayscale = !view.grayscale),
     },
@@ -97,13 +97,12 @@ export function sortMenu(): MenuItem[] {
   );
   if (scope.kind === 'folder') {
     const folderId = scope.id;
-    const lock = readOnlyTip();
     items.push(
       { separator: true },
       {
         label: 'Make this the folder’s default',
-        disabled: !!lock || best,
-        title: lock,
+        edits: true,
+        disabled: best,
         run: () => void makeFolderDefault(folderId, cur),
       },
     );
@@ -114,15 +113,18 @@ export function sortMenu(): MenuItem[] {
 // ── plus ──
 
 export function addMenu(): MenuItem[] {
-  const lock = readOnlyTip();
-  const edit = (item: MenuItem): MenuItem => ({ ...item, disabled: !!lock, title: lock });
   return [
-    edit({ label: 'Import files…', run: importFiles }),
-    edit({ label: 'Import a folder…', run: importFolder }),
-    edit({ label: 'Add from URL…', run: () => ui.openDialog('addUrl') }),
-    edit({ label: 'Paste from clipboard', keys: 'Ctrl V', run: () => pasteFromClipboard() }),
+    { label: 'Import files…', edits: true, run: importFiles },
+    { label: 'Import a folder…', edits: true, run: importFolder },
+    { label: 'Add from URL…', edits: true, run: () => ui.openDialog('addUrl') },
+    {
+      label: 'Paste from clipboard',
+      edits: true,
+      command: 'grid.paste',
+      run: () => pasteFromClipboard(),
+    },
     { separator: true },
-    edit({ label: 'New folder', keys: 'Ctrl Shift N', run: newFolder }),
+    { label: 'New folder', edits: true, command: 'folder.new', run: newFolder },
     { separator: true },
     { label: 'Find duplicates…', run: () => ui.openDialog('duplicates') },
   ];

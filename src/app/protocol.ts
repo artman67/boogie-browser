@@ -4,7 +4,7 @@
 // `createProtocolHandler(host)` into `protocol.handle('boogie', ...)`.
 import { open, type FileHandle } from 'node:fs/promises';
 import { Readable } from 'node:stream';
-import type { CoreHost } from '../core/contracts';
+import type { CoreHost } from '../core/service';
 import { sniffMime } from '../core/service/files';
 
 export type FileKind = 'thumb' | 'file' | 'preview';

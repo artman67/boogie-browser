@@ -16,7 +16,7 @@ import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { CoreHost } from '../core/contracts';
+import type { CoreHost } from '../core/service';
 import type { AppMethods } from './dispatch';
 import type { ExportJobs } from './exporter';
 import { pngBytesForFile, pngBytesFromBytes, vipsToPng } from './imageTools';

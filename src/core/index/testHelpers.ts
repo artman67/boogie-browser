@@ -1,21 +1,16 @@
-// Test-only: read-only stand-ins for EagleLibrary, so index tests don't need the real adapter.
+// Test-only: read-only stand-ins for a library, so index tests don't need the real one.
 // DiskLibrary reads a real .library folder; MemoryLibrary is a synthetic one for big-library timings.
 import { cpSync, constants, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import type { ItemRecord, LibraryRecord, LibraryRef } from '../../shared/types';
-import type { ChangeContext, Doc, EagleLibrary, NewItemInit } from '../contracts';
-import type { IndexFs } from './load';
+import type { Doc } from '../eagle';
+import type { IndexFs, LibraryReader } from './load';
 
 export const PROJECT = resolve(import.meta.dirname, '../../..');
 export const SCRATCH = join(PROJECT, '.tmp/index');
 
-const unsupported = (): never => {
-  throw new Error('not available in the test library');
-};
-
-abstract class ReadOnlyLibrary implements EagleLibrary {
+abstract class ReadOnlyLibrary implements LibraryReader {
   abstract readonly root: string;
-  readonly readOnly = true;
   /** Every id passed to readItem, in order: the "how much did sync read" spy. */
   readIds: string[] = [];
 
@@ -24,24 +19,6 @@ abstract class ReadOnlyLibrary implements EagleLibrary {
   abstract readItem(id: string): Promise<Doc<ItemRecord> | null>;
   abstract readMtimeIndex(): Promise<Record<string, number>>;
   abstract itemDir(id: string): string;
-
-  locateOriginal = unsupported as EagleLibrary['locateOriginal'];
-  locateThumbnail = unsupported as EagleLibrary['locateThumbnail'];
-  updateItem = unsupported as EagleLibrary['updateItem'];
-  updateItems = unsupported as EagleLibrary['updateItems'];
-  renameItem = unsupported as EagleLibrary['renameItem'];
-  createItem(_init: NewItemInit, _ctx: ChangeContext): never {
-    return unsupported();
-  }
-  writeThumbnail = unsupported as EagleLibrary['writeThumbnail'];
-  moveItemOut = unsupported as EagleLibrary['moveItemOut'];
-  moveItemIn = unsupported as EagleLibrary['moveItemIn'];
-  updateRoot = unsupported as EagleLibrary['updateRoot'];
-  async flushMtime(): Promise<void> {}
-  recentSelfWrites(): Map<string, number> {
-    return new Map();
-  }
-  async close(): Promise<void> {}
 }
 
 export class DiskLibrary extends ReadOnlyLibrary {

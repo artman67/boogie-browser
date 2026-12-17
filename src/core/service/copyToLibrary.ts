@@ -12,15 +12,24 @@ import type {
   ImportResult,
   LibraryRef,
 } from '../../shared/types';
-import type { ChangeContext, EagleLibrary, LibraryIndex, NewItemInit } from '../contracts';
+import {
+  autoTagsFor,
+  findFolder,
+  openLibrary,
+  probeLibrary,
+  type Library,
+  type NewItemInit,
+} from '../eagle';
 import { wholeSecond } from '../eagle/newItem';
+import { openIndex, type LibraryIndex } from '../index';
+import type { ChangeContext } from '../journal';
 import { findExisting, sameSizeAndType, saveHash } from '../import/ingest';
 import { pathExists } from '../libraries/fsutil';
 import { libraryRef } from '../libraryId';
 import { runGroup } from './group';
 import type { JobHandle } from './jobs';
 import { itemsText, quoted } from './labels';
-import { decideReadOnly, NAME_MAX_CHARS, openIndex, versionReason } from './session';
+import { decideReadOnly, indexDir, NAME_MAX_CHARS, versionReason } from './session';
 import { syncOtherIndex } from './otherLibrary';
 import { cleanIds } from './skips';
 import { folderNode } from './state';
@@ -68,7 +77,7 @@ export async function listLibraryFolders(s: Session, targetPath: string): Promis
   const ref = libraryRef(targetPath);
   if (!(await pathExists(join(ref.path, 'metadata.json'))))
     throw new Error(`${quoted(ref.name)} doesn't look like a library.`);
-  const lib = await s.env.deps.eagle.open(ref.path, {
+  const lib = await openLibrary(ref.path, {
     readOnly: true,
     journal: s.journal,
     nameMaxChars: NAME_MAX_CHARS,
@@ -92,7 +101,7 @@ async function openTarget(s: Session, targetPath: string): Promise<LibraryRef> {
       `Boogie can't add to ${quoted(ref.name)}: ${open.readOnlyReason ?? 'it is read-only.'}`,
     );
   if (open) return ref;
-  const probe = await s.env.deps.eagle.probe(ref.path);
+  const probe = await probeLibrary(ref.path);
   const decision = await decideReadOnly(
     s.env,
     ref,
@@ -113,7 +122,7 @@ export async function copyToLibrary(
   const { ids, bad } = cleanIds(rawIds);
   if (!ids.length) throw new Error('Pick some items first.');
   const ref = await openTarget(s, targetPath);
-  const { deps, jobs } = s.env;
+  const { jobs } = s.env;
 
   const jobId = jobs.start(
     'export',
@@ -150,11 +159,11 @@ export async function copyToLibrary(
         );
         result.groupId = entry?.groupId ?? null;
       } else {
-        let lib: EagleLibrary | null = null;
+        let lib: Library | null = null;
         let index: LibraryIndex | null = null;
         const group = s.journal.begin(ref.id, actor, label, 'import');
         try {
-          lib = await deps.eagle.open(ref.path, {
+          lib = await openLibrary(ref.path, {
             readOnly: false,
             journal: s.journal,
             nameMaxChars: NAME_MAX_CHARS,
@@ -163,7 +172,7 @@ export async function copyToLibrary(
           // The target's index finds files it already has. Syncing it logs what changed there
           // while it was closed in its History (opening it later would otherwise see nothing).
           h.label(`Reading ${quoted(ref.name)}`);
-          const targetIndex = (index = openIndex(s.env, ref));
+          const targetIndex = (index = openIndex(ref, { dir: indexDir(s.env) }));
           await syncOtherIndex(
             s,
             ref,
@@ -199,7 +208,7 @@ async function copyItems(
   s: Session,
   h: JobHandle,
   ids: string[],
-  into: { ref: LibraryRef; lib: EagleLibrary; index: LibraryIndex },
+  into: { ref: LibraryRef; lib: Library; index: LibraryIndex },
   targetRoot: LibraryRecord,
   folderId: string | null,
   ctx: ChangeContext,
@@ -207,10 +216,9 @@ async function copyItems(
 ): Promise<void> {
   const { ref, lib: targetLib, index: targetIndex } = into;
   const media = s.env.media();
-  const { tree } = s.env.deps.helpers;
-  if (folderId && !tree.findFolder(targetRoot, folderId))
+  if (folderId && !findFolder(targetRoot, folderId))
     throw new Error(`That folder isn't in ${quoted(ref.name)} any more.`);
-  const autoTags = folderId ? tree.autoTagsFor(targetRoot, folderId) : [];
+  const autoTags = folderId ? autoTagsFor(targetRoot, folderId) : [];
 
   h.label(`Adding ${itemsText(ids.length)} to ${quoted(ref.name)}`);
   const base = Date.now();

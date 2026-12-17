@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { copyFile, mkdir, stat } from 'node:fs/promises';
 import { dirname, extname, join, relative, resolve, isAbsolute, sep } from 'node:path';
-import type { CoreHost } from '../core/contracts';
+import type { CoreHost } from '../core/service';
 import { capUtf8, sanitizeFolderName, sanitizeItemName } from '../core/eagle';
 import type { FolderNode, JobProgress } from '../shared/types';
 

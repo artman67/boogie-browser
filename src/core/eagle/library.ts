@@ -1,21 +1,11 @@
-// The EagleLibrary implementation: the only code in the app that reads or writes a library.
+// The library: the only code in the app that reads or writes a library folder.
 // Every write is: fresh read from disk, apply the change, lastModified bump, journal the before
 // and after text, atomic write, then queue the mtime.json raise that lets a running Eagle see it.
 import { constants } from 'node:fs';
 import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import type { ItemRecord, LibraryRecord } from '../../shared/types';
-import type {
-  ChangeContext,
-  Doc,
-  EagleLibrary,
-  EagleLibraryFactory,
-  SavedFilterEntry,
-  TagsFile,
-  ItemWrite,
-  JournalSink,
-  NewItemInit,
-} from '../contracts';
+import type { ChangeContext, JournalGroup } from '../journal';
 import { assertWritable } from '../safety/writeGuard';
 import {
   copyFileGuarded,
@@ -26,7 +16,6 @@ import {
   unlinkGuarded,
   writeFileAtomic,
 } from './atomic';
-import { createLibrary, probeLibrary } from './create';
 import {
   ItemNotFoundError,
   ItemUnreadableError,
@@ -39,7 +28,7 @@ import { assertItemId, guid, isItemId } from './ids';
 import { serialize } from './json';
 import { KeyedLock } from './lock';
 import { MtimeBatcher, type RaiseInfo } from './mtime';
-import { buildItemRecord } from './newItem';
+import { buildItemRecord, type NewItemInit } from './newItem';
 import { sanitizeItemName } from './names';
 import {
   ROOT_METADATA,
@@ -54,6 +43,7 @@ import {
 } from './paths';
 import {
   RETRY_DELAY_MS,
+  type Doc,
   findOriginal,
   findThumbnail,
   listItemIds,
@@ -70,8 +60,32 @@ import {
   writeRoot,
   writeSmall,
   type RootWriteDeps,
+  type SavedFilterEntry,
+  type TagsFile,
 } from './rootWrite';
 import { itemStamp } from './stamp';
+
+/** One item file written: its text before and after, and the lastModified it got. */
+export interface ItemWrite {
+  id: string;
+  relPath: string; // e.g. images/<ID>.info/metadata.json
+  before: string | null;
+  after: string | null;
+  lastModified: number;
+}
+
+/** What the library needs from the journal (the real one, or a test's). */
+export interface JournalSink {
+  /** Called BEFORE the file is replaced. `before` null = new file; `after` null = removed. */
+  recordFile(
+    group: JournalGroup,
+    change: { relPath: string; before: string | null; after: string | null; itemId: string | null },
+  ): void;
+  /** A folder moved out of the library into the journal store (permanent delete). */
+  recordMoveOut(group: JournalGroup, change: { itemId: string; storedAt: string }): void;
+  /** Where moved-out item folders go for this library. */
+  storeDirFor(libraryId: string): string;
+}
 
 const BATCH_CONCURRENCY = 8;
 /**
@@ -131,25 +145,8 @@ async function copyTreeVerified(src: string, dest: string): Promise<void> {
 
 // ───────────────────────── the library ─────────────────────────
 
-/** EagleLibrary with every optional member always present. */
-export type EagleAdapter = EagleLibrary &
-  Required<
-    Pick<
-      EagleLibrary,
-      | 'readTagsFile'
-      | 'updateTagsFile'
-      | 'readSavedFilters'
-      | 'updateSavedFilters'
-      | 'touchItem'
-      | 'recentRaises'
-      | 'raisedValue'
-      | 'raiseInfo'
-      | 'reannounce'
-      | 'writeProblem'
-    >
-  >;
-
-class EagleLibraryImpl implements EagleAdapter {
+export class Library {
+  /** Absolute path to `<name>.library`. */
   readonly root: string;
   readonly readOnly: boolean;
   private readonly journal: JournalSink;
@@ -235,10 +232,12 @@ class EagleLibraryImpl implements EagleAdapter {
     return readRootDoc(this.root, this.retryDelayMs);
   }
 
+  /** Item ids from `images/` (only `<id>.info` dirs with a 13- or 36-char id). */
   listItemIds(): Promise<string[]> {
     return listItemIds(this.root);
   }
 
+  /** null if missing, or unparseable after retries (maybe mid-sync). */
   async readItem(id: string): Promise<Doc<ItemRecord> | null> {
     const r = await readItemFile(this.root, id, this.retryDelayMs);
     return r.status === 'ok' ? r.doc : null;
@@ -269,10 +268,12 @@ class EagleLibraryImpl implements EagleAdapter {
     return found;
   }
 
+  /** Absolute path of the original file, with the NFC/NFD/leading-space fallback search. */
   locateOriginal(id: string, rec: ItemRecord): Promise<string | null> {
     return this.locate('orig', id, rec);
   }
 
+  /** Absolute path of `<name>_thumbnail.png` (content may be WebP/JPEG/PNG), or null. */
   locateThumbnail(id: string, rec: ItemRecord): Promise<string | null> {
     return this.locate('thumb', id, rec);
   }
@@ -854,16 +855,9 @@ class EagleLibraryImpl implements EagleAdapter {
 
 // ───────────────────────── factory ─────────────────────────
 
-/** `eagleLibraries.open` with the extra knobs (retry delay, mtime timing, error callback) typed. */
-export async function openLibrary(root: string, opts: EagleOpenOptions): Promise<EagleAdapter> {
+export async function openLibrary(root: string, opts: EagleOpenOptions): Promise<Library> {
   const path = resolve(root);
   if (!(await pathExists(join(path, ROOT_METADATA))))
     throw new LibraryUnreadableError(join(path, ROOT_METADATA), 'metadata.json is missing');
-  return new EagleLibraryImpl(path, opts);
+  return new Library(path, opts);
 }
-
-export const eagleLibraries: EagleLibraryFactory = {
-  open: openLibrary,
-  create: createLibrary,
-  probe: probeLibrary,
-};

@@ -3,7 +3,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import type { CoreHost } from '../contracts';
+import type { CoreHost } from '../service';
 import { stateFor } from './kit';
 import { buildMcpServer } from './server';
 import { TokenStore } from './token';

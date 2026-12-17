@@ -2,6 +2,7 @@
   // The left column: library switcher on top, then one scrolling body with the special views,
   // Quick Access, tags, smart folders and the folder tree. Everything under it is in this folder.
   import { onMount } from 'svelte';
+  import { free } from '../../lib/commandGuards';
   import { focus, registerCommands } from '../../lib/commands.svelte';
   import { canEdit } from '../../lib/edit';
   import { library } from '../../lib/stores/library.svelte';
@@ -27,7 +28,7 @@
         group: 'Folders',
         icon: 'sparkles',
         keys: ['Ctrl+Alt+Shift+N'],
-        when: (c) => c.region !== 'overlay' && !!library.state && !ui.dialog && !ui.picker,
+        when: (c) => free(c) && !!library.state,
         run: () => void (canEdit() && ui.openDialog('smartFolderEdit', {})),
       },
     ]),

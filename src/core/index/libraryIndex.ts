@@ -4,22 +4,31 @@
 // from the files in load.ts, its SQL in statements.ts and the sidebar numbers in counts.ts.
 import type Database from 'better-sqlite3';
 import type { Counts, ItemRecord, LibraryRecord, TagInfo } from '../../shared/types';
-import type { EagleLibrary, IndexDelta, LibraryIndex, ScanProgress } from '../contracts';
 import { computeCounts, hasLocked, numberFolders, tagInfos, type FolderNumbers } from './counts';
 import { flattenFolders } from './folders';
 import {
   emptyDelta,
   IndexLoader,
   realFs,
+  type IndexDelta,
   type IndexFs,
+  type LibraryReader,
   type Outcome,
+  type ScanProgress,
   type SyncDelta,
   type VerifyOptions,
 } from './load';
 import { projectRecord, type FolderText, type ProjectedRecord } from './project';
 import { prepare, registerFunctions, type Statements } from './statements';
 
-export type { IndexFs, SyncDelta, VerifyOptions } from './load';
+export type {
+  IndexDelta,
+  IndexFs,
+  LibraryReader,
+  ScanProgress,
+  SyncDelta,
+  VerifyOptions,
+} from './load';
 
 export interface IndexOpenOptions {
   /** Where the .sqlite files live. Default `<appPaths().cache>/index`. */
@@ -45,7 +54,8 @@ type FileFacts = { ext: string; width: number | null; height: number | null; siz
 /** Item rowids kept for changedRowidsSince (the query engine's incremental smart folder counts). */
 const CHANGE_LOG_MAX = 10_000;
 
-export class SqliteLibraryIndex implements LibraryIndex {
+export class LibraryIndex {
+  /** Schema: schema.sql. Only code in src/core/index may use it; everything else asks a method. */
   readonly db: Database.Database;
   readonly libraryId: string;
   private readonly st: Statements;
@@ -165,7 +175,7 @@ export class SqliteLibraryIndex implements LibraryIndex {
   // ───────────────────────── Loading from the library (load.ts) ─────────────────────────
 
   sync(
-    lib: EagleLibrary,
+    lib: LibraryReader,
     onProgress?: (p: ScanProgress) => void,
     signal?: AbortSignal,
   ): Promise<SyncDelta> {
@@ -174,7 +184,7 @@ export class SqliteLibraryIndex implements LibraryIndex {
   }
 
   refresh(
-    lib: EagleLibrary,
+    lib: LibraryReader,
     hint: { ids?: string[]; root?: boolean; listDir?: boolean },
   ): Promise<SyncDelta> {
     this.assertOpen();
@@ -185,7 +195,7 @@ export class SqliteLibraryIndex implements LibraryIndex {
    * Slow background pass: stat every metadata.json and re-read the ones whose mtime differs from what we
    * indexed. Catches edits that never raised mtime.json. Throttled, and stops quietly when aborted or closed.
    */
-  verify(lib: EagleLibrary, opts: VerifyOptions = {}): Promise<SyncDelta> {
+  verify(lib: LibraryReader, opts: VerifyOptions = {}): Promise<SyncDelta> {
     this.assertOpen();
     return this.loader.verify(lib, opts);
   }
@@ -350,6 +360,110 @@ export class SqliteLibraryIndex implements LibraryIndex {
     return tagInfos(this.st, this.getRoot());
   }
 
+  // ─────────────── Id lists for the other modules (trashed items included unless "live") ───────────────
+
+  /** Which of these ids are in the index at all. */
+  existingIds(ids: readonly string[]): Set<string> {
+    return this.idsWhere('id IN', ids);
+  }
+
+  /** The trashed ids among `among`, or every trashed id when it is left out. */
+  trashedIds(among?: readonly string[]): Set<string> {
+    if (!among) return new Set(this.pluck('SELECT id FROM items WHERE is_deleted = 1'));
+    return this.idsWhere('is_deleted = 1 AND id IN', among);
+  }
+
+  allIds(): string[] {
+    return this.pluck('SELECT id FROM items');
+  }
+
+  /** Items that sit in any of these folders. */
+  idsInFolders(folderIds: readonly string[]): string[] {
+    const found = new Set<string>();
+    for (const part of chunked(folderIds))
+      for (const id of this.pluck(
+        `SELECT DISTINCT i.id FROM item_folders f JOIN items i ON i.rowid = f.item_rowid WHERE f.folder_id IN (${marks(part.length)})`,
+        part,
+      ))
+        found.add(id);
+    return [...found];
+  }
+
+  /** Items carrying this exact tag. */
+  idsWithTag(tag: string): string[] {
+    return this.pluck(
+      'SELECT i.id FROM item_tags t JOIN items i ON i.rowid = t.item_rowid WHERE t.tag = ?',
+      [tag],
+    );
+  }
+
+  /** Each item's first folder (lowest folder id), for those of `ids` in any folder. */
+  firstFolderOf(ids: readonly string[]): Map<string, string> {
+    const rows = this.db
+      .prepare(
+        `SELECT i.id, MIN(f.folder_id) FROM items i JOIN item_folders f ON f.item_rowid = i.rowid
+         WHERE i.id IN (SELECT value FROM json_each(?)) GROUP BY i.id`,
+      )
+      .raw()
+      .all(JSON.stringify(ids)) as [string, string][];
+    return new Map(rows);
+  }
+
+  /** Live items of exactly this size whose ext is one of `exts` (import's duplicate check). */
+  liveIdsWithSize(size: number, exts: readonly string[]): string[] {
+    return this.pluck(
+      `SELECT id FROM items WHERE size = ? AND ext IN (${marks(exts.length)}) AND is_deleted = 0`,
+      [size, ...exts],
+    );
+  }
+
+  /**
+   * Live items and their sizes (the duplicate scan), limited to `ids` when given, and with
+   * `previewableExts` to items with a preview whose ext is in that list.
+   */
+  liveSizes(
+    opts: { ids?: readonly string[]; previewableExts?: readonly string[] } = {},
+  ): { id: string; size: number }[] {
+    const params: unknown[] = [];
+    let sql = 'SELECT i.id AS id, i.size AS size FROM items i WHERE i.is_deleted = 0';
+    if (opts.previewableExts) {
+      sql += ` AND i.no_preview = 0 AND i.ext IN (${marks(opts.previewableExts.length)})`;
+      params.push(...opts.previewableExts);
+    }
+    if (opts.ids) {
+      sql += ' AND i.id IN (SELECT value FROM json_each(?))';
+      params.push(JSON.stringify(opts.ids));
+    }
+    return this.db.prepare(sql).all(...params) as { id: string; size: number }[];
+  }
+
+  /** Live items as [id, size, mtime], newest import first (picture search's to-do list). */
+  liveFileStamps(): [id: string, size: number, mtime: number][] {
+    return this.db
+      .prepare('SELECT id, size, mtime FROM items WHERE is_deleted = 0 ORDER BY imported_at DESC')
+      .raw()
+      .all() as [string, number, number][];
+  }
+
+  private pluck(sql: string, params: readonly unknown[] = []): string[] {
+    return this.db
+      .prepare(sql)
+      .pluck()
+      .all(...params) as string[];
+  }
+
+  /** Ids matching `<cond> (...ids)`, asked in chunks. */
+  private idsWhere(cond: string, ids: readonly string[]): Set<string> {
+    const found = new Set<string>();
+    for (const part of chunked(ids))
+      for (const id of this.pluck(
+        `SELECT id FROM items WHERE ${cond} (${marks(part.length)})`,
+        part,
+      ))
+        found.add(id);
+    return found;
+  }
+
   // ───────────────────────── Hashes ─────────────────────────
 
   getHashes(ids?: string[]): HashRow[] {
@@ -388,6 +502,15 @@ export class SqliteLibraryIndex implements LibraryIndex {
     if (this.closed) throw new Error('The index is closed');
   }
 }
+
+/** Id lists go to SQLite in parts, well under its variable limit. */
+function chunked<T>(list: readonly T[], size = 500): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+const marks = (n: number) => Array.from({ length: n }, () => '?').join(',');
 
 /** An item's stored palette rows ([l, a, bb, ratio] by idx) hold what `p` would write. */
 function samePalette(rows: number[][], p: ProjectedRecord): boolean {

@@ -58,30 +58,33 @@
   }
 
   function menu(e: MouseEvent, node: SmartFolderNode) {
-    const lock = readOnlyTip();
-    const edit = (item: MenuItem): MenuItem => ({ ...item, disabled: !!lock, title: lock });
-    openContextMenu(e, [
-      edit({ label: 'New smart folder…', run: () => newOne() }),
-      edit({ label: 'New smart folder inside…', run: () => newOne(node.id) }),
-      edit({ label: 'Edit…', run: () => ui.openDialog('smartFolderEdit', { id: node.id }) }),
-      edit({ label: 'Duplicate', run: () => duplicate(node) }),
-      edit({
+    const items: MenuItem[] = [
+      { label: 'New smart folder…', run: () => newOne() },
+      { label: 'New smart folder inside…', run: () => newOne(node.id) },
+      { label: 'Edit…', run: () => ui.openDialog('smartFolderEdit', { id: node.id }) },
+      { label: 'Duplicate', run: () => duplicate(node) },
+      {
         label: 'Sort by',
         submenu: SORTS.filter((o) => !o.folderOnly).map((o) => ({
           label: o.label,
           checked: node.orderBy === o.by,
           run: () => void mutate(() => api.updateSmartFolder(node.id, { orderBy: o.by })),
         })),
-      }),
-      edit({
+      },
+      {
         label: inQuickAccess('smartFolder', node.id)
           ? 'Remove from Quick Access'
           : 'Add to Quick Access',
         run: () => toggleQuickAccess('smartFolder', node.id),
-      }),
+      },
       { separator: true },
-      edit({ label: 'Delete…', danger: true, run: () => deleteSmartFolder(node.id) }),
-    ]);
+      { label: 'Delete…', danger: true, run: () => deleteSmartFolder(node.id) },
+    ];
+    // Every entry changes the library.
+    openContextMenu(
+      e,
+      items.map((m) => ({ ...m, edits: true })),
+    );
   }
 </script>
 

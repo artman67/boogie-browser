@@ -5,15 +5,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import type { LibraryRecord, ImportOptions, ImportResult } from '../../shared/types';
-import type {
-  ChangeContext,
-  ImportDeps,
-  Importer,
-  ImporterFactory,
-  ProbeResult,
-  ScanProgress,
-} from '../contracts';
-import { autoTagsFor, findFolder, normalizeTags } from '../eagle';
+import { autoTagsFor, findFolder, normalizeTags, type Library } from '../eagle';
+import type { LibraryIndex, ScanProgress } from '../index';
+import type { ChangeContext } from '../journal';
+import type { MediaService, ProbeResult } from '../media';
 import { dropFileExt, downloadUrl, filenameFromUrl, saveDataUrl, WebPageLink } from './download';
 import { ensureFolders, FOLDER_GONE } from './folders';
 import { Pipeline, type Job, type Outcome } from './ingest';
@@ -32,7 +27,15 @@ interface Target {
   autoTags: string[];
 }
 
-class ImporterImpl implements Importer {
+export interface ImportDeps {
+  lib: Library;
+  index: LibraryIndex;
+  media: MediaService;
+  tmpDir: string; // for downloads/clipboard; our own dir, never inside a library
+  nameMaxChars: number;
+}
+
+export class Importer {
   private lastStamp = 0;
   private readonly pipeline: Pipeline;
 
@@ -442,7 +445,3 @@ function hostOf(url: string): string {
     return '';
   }
 }
-
-export const importers: ImporterFactory = {
-  create: (deps: ImportDeps): Importer => new ImporterImpl(deps),
-};

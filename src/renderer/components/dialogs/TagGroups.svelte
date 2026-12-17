@@ -12,6 +12,7 @@
   import { sharingOf, who } from '../../../shared/sharing';
   import { FOLDER_COLORS, type TagGroup } from '../../../shared/types';
   import { onEscape } from './escape';
+  import InlineConfirm from './InlineConfirm.svelte';
   import type { TagEdits } from './tagEdits';
   import { TAG_MIME } from './tagManager';
   import { quoted } from '../../lib/format';
@@ -32,12 +33,11 @@
   let dragOver = $state<string | null>(null);
 
   $effect(() => {
-    if (!groupName && !colorFor && !deletingGroup && !descFor) return;
+    if (!groupName && !colorFor && !descFor) return;
     return onEscape(() => {
       if (descFor) descFor = null;
       else if (groupName) groupName = null;
-      else if (colorFor) colorFor = null;
-      else deletingGroup = null;
+      else colorFor = null;
       return true;
     });
   });
@@ -211,16 +211,13 @@
         </div>
       {/if}
       {#if deletingGroup === g.id}
-        <div class="dg-note-box inl" role="alert">
-          <TriangleAlert size={14} />
-          <div>
-            Delete the group {quoted(g.name)}? The tags stay on your items.
-            <div class="dg-row" style="margin-top:6px">
-              <button class="dg-btn sm danger" onclick={() => removeGroup(g)}>Delete group</button>
-              <button class="dg-btn sm" onclick={() => (deletingGroup = null)}>Cancel</button>
-            </div>
-          </div>
-        </div>
+        <InlineConfirm
+          confirmLabel="Delete group"
+          onconfirm={() => removeGroup(g)}
+          oncancel={() => (deletingGroup = null)}
+        >
+          Delete the group {quoted(g.name)}? The tags stay on your items.
+        </InlineConfirm>
       {/if}
       <div class="gt">
         {#each g.tags as t (t)}
@@ -337,9 +334,6 @@
     flex-wrap: wrap;
     gap: 5px;
     margin-top: 8px;
-  }
-  .inl {
-    margin: 4px 0 6px;
   }
   .none {
     padding: 22px 8px;

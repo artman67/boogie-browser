@@ -4,6 +4,13 @@
   // where it was when the menu closes.
   import { tick, untrack } from 'svelte';
   import { contextMenu, closeContextMenu, type MenuItem } from '../contextMenu.svelte';
+  import { readOnlyTip } from '../edit';
+  import { shortcut } from '../keyLabel';
+
+  /** Why an `edits` item is off while the library is read-only, else undefined. */
+  const lockOf = (item: MenuItem) => (item.edits ? readOnlyTip() : undefined);
+  const off = (item: MenuItem) => !!item.disabled || !!lockOf(item);
+  const keysOf = (item: MenuItem) => item.keys ?? (item.command && shortcut(item.command));
 
   let sub = $state<{ index: number; items: MenuItem[] } | null>(null);
   let el = $state<HTMLDivElement | null>(null);
@@ -51,11 +58,11 @@
   function openSub(i: number, item: MenuItem) {
     if (sub?.index === i) return;
     subFit = { dy: 0, left: false };
-    sub = item.submenu && !item.disabled ? { index: i, items: item.submenu } : null;
+    sub = item.submenu && !off(item) ? { index: i, items: item.submenu } : null;
   }
 
   function run(item: MenuItem) {
-    if (item.disabled || item.separator || item.submenu) return;
+    if (off(item) || item.separator || item.submenu) return;
     closeContextMenu();
     void item.run?.();
   }
@@ -83,7 +90,7 @@
   async function enterSub(btn: HTMLButtonElement) {
     const i = Number(btn.dataset.i);
     const item = contextMenu.open?.items[i];
-    if (!item?.submenu || item.disabled) return false;
+    if (!item?.submenu || off(item)) return false;
     openSub(i, item);
     await tick();
     if (subEl) buttonsOf(subEl)[0]?.focus();
@@ -159,15 +166,15 @@
     class:danger={item.danger}
     class:checked={item.checked}
     style:padding-left={item.indent ? `${6 + item.indent * 12}px` : undefined}
-    disabled={item.disabled}
-    title={item.title}
+    disabled={off(item)}
+    title={lockOf(item) ?? item.title}
     onmouseenter={onenter}
     onclick={() => run(item)}
   >
     <span class="check">{item.checked ? '✓' : ''}</span>
     {#if item.swatch}<span class="swatch" style:background={item.swatch}></span>{/if}
     <span class="lb">{item.label}</span>
-    {#if item.keys}<span class="k">{item.keys}</span>{/if}
+    {#if keysOf(item)}<span class="k">{keysOf(item)}</span>{/if}
     {#if item.submenu}<span class="k">›</span>{/if}
   </button>
 {/snippet}

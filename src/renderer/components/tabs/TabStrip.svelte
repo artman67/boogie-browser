@@ -6,6 +6,7 @@
   import { onMount } from 'svelte';
   import AppWindow from '@lucide/svelte/icons/app-window';
   import X from '@lucide/svelte/icons/x';
+  import { withShortcut } from '../../lib/keyLabel';
   import { tabItem, tabs } from '../../lib/stores/tabs.svelte';
   import { view } from '../../lib/stores/view.svelte';
   import { whereYouAre } from '../toolbar/where';
@@ -98,7 +99,7 @@
     class:on={!tabs.active}
     role="tab"
     aria-selected={!tabs.active}
-    title="The library (Ctrl+1)"
+    title={withShortcut('The library', 'tabs.library')}
     onclick={() => tabs.show(null)}
     oncontextmenu={libraryTabMenu}
   >
@@ -134,7 +135,7 @@
         type="button"
         class="x"
         aria-label="Close tab"
-        title="Close tab (Ctrl+W)"
+        title={withShortcut('Close tab', 'tabs.close')}
         onpointerdown={(e) => e.stopPropagation()}
         onclick={() => tabs.close(tab.key)}><X size={13} /></button
       >

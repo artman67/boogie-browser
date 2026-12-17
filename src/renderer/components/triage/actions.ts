@@ -5,6 +5,7 @@
 import { api } from '../../lib/api';
 import { canEdit, confirmBulk, mutate, undo as undoGroup } from '../../lib/edit';
 import { leaveFolders } from '../../lib/folders';
+import * as act from '../../lib/itemActions';
 import { plural, quoted } from '../../lib/format';
 import { items } from '../../lib/stores/items.svelte';
 import { library } from '../../lib/stores/library.svelte';
@@ -134,7 +135,7 @@ export function tagKey(slot: number): Promise<void> {
 export function rate(star: number): Promise<void> {
   return queued(async (s, id) => {
     if (!canEdit() || (await items.loadFull(id, true))?.star === star) return;
-    const r = await mutate(() => api.updateItems([id], { star }));
+    const r = await act.rate([id], star);
     if (!r?.changed) return;
     record(s, {
       kind: 'rate',
@@ -161,8 +162,7 @@ export function tagAll(tag: string, ids: string[]): Promise<void> {
 
 export function trash(): Promise<void> {
   return queued(async (s, id) => {
-    if (!canEdit()) return;
-    const r = await mutate(() => api.trashItems([id]));
+    const r = await act.trash([id], { toast: 'none' });
     if (!r?.changed) return; // not trashed (the toast says why)
     record(
       s,

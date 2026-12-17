@@ -6,11 +6,14 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ItemRecord, LibraryRef } from '../../shared/types';
-import type { DupeSource, EagleLibrary, LibraryIndex, MediaService } from '../contracts';
+import type { ScanSource } from './scan';
+import type { Library } from '../eagle';
+import type { LibraryIndex } from '../index';
+import type { MediaService } from '../media';
 
 const SCHEMA = readFileSync(resolve('src/core/index/schema.sql'), 'utf8');
 
-interface FakeSource extends DupeSource {
+interface FakeSource extends ScanSource {
   db: Database.Database;
   /** Put a file in the library and index its record. Returns the record. */
   add(spec: ItemSpec): ItemRecord;
@@ -84,7 +87,7 @@ export function makeSource(dir: string, name: string, root?: string): FakeSource
       const p = join(itemDir(id), `${rec.name}_thumbnail.png`);
       return existsSync(p) ? p : null;
     },
-  } as unknown as EagleLibrary;
+  } as unknown as Library;
 
   const src: FakeSource = {
     ref,

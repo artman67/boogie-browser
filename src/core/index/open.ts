@@ -5,7 +5,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LibraryRef } from '../../shared/types';
 import { appPaths } from '../paths';
-import { SqliteLibraryIndex, type IndexOpenOptions } from './libraryIndex';
+import { LibraryIndex, type IndexOpenOptions } from './libraryIndex';
 import schemaSql from './schema.sql?raw';
 import { registerFunctions, SEARCH_SQL } from './statements';
 
@@ -54,7 +54,7 @@ const MIGRATIONS: Record<string, (db: Database.Database) => void> = {
   '5': dropUnread,
 };
 
-export function openIndex(ref: LibraryRef, opts: IndexOpenOptions = {}): SqliteLibraryIndex {
+export function openIndex(ref: LibraryRef, opts: IndexOpenOptions = {}): LibraryIndex {
   const dir = opts.dir ?? join(appPaths().cache, 'index'); // the service passes its own cache dir
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `${ref.id}.sqlite`);
@@ -71,7 +71,7 @@ export function openIndex(ref: LibraryRef, opts: IndexOpenOptions = {}): SqliteL
     SCHEMA_VERSION,
   );
   db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run('library_path', ref.path);
-  return new SqliteLibraryIndex(db, ref.id, opts);
+  return new LibraryIndex(db, ref.id, opts);
 }
 
 /** null means "start over". */

@@ -3,7 +3,9 @@
 // shows); a search turns its words into a vector the same way and ranks pictures by closeness.
 // Only the window's library is read in the background; searching works on any library.
 import { join } from 'node:path';
-import type { EagleLibrary, LibraryIndex, MediaService } from '../contracts';
+import type { Library } from '../eagle';
+import type { LibraryIndex } from '../index';
+import type { MediaService } from '../media';
 import type { JobManager } from '../service/jobs';
 import { DIM, LooksModel, MODEL_BYTES, SIDE, downloadModel, modelDir, modelReady } from './model';
 import { LooksStore } from './store';
@@ -12,7 +14,7 @@ import { LooksStore } from './store';
 interface LooksSource {
   libraryId: string;
   index: LibraryIndex;
-  lib: EagleLibrary;
+  lib: Library;
   /** Aborted when the library closes (unlike a cancel from the status strip). */
   closed: AbortSignal;
 }
@@ -60,8 +62,8 @@ export class Looks {
   /** Read the library's new and changed pictures, unless that is running or nothing changed. */
   keepUp(s: LooksSource): void {
     if (this.running || this.stopped.has(s.libraryId) || s.closed.aborted) return;
-    const version = s.index.versions?.().items ?? -1;
-    if (version !== -1 && this.seen.get(s.libraryId) === version) return;
+    const version = s.index.versions().items;
+    if (this.seen.get(s.libraryId) === version) return;
     this.seen.set(s.libraryId, version);
     const done = this.run(s);
     this.running = { libraryId: s.libraryId, done };

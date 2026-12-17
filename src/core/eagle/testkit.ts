@@ -3,9 +3,9 @@ import { constants } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fixtureLibrary } from '../../../test/libraries';
-import type { ChangeContext, JournalGroup, JournalSink } from '../contracts';
+import type { ChangeContext, JournalGroup } from '../journal';
 import { setWritableRoots } from '../safety/writeGuard';
-import { openLibrary, type EagleAdapter } from './library';
+import { openLibrary, type JournalSink, type Library } from './library';
 
 export const TMP = resolve('.tmp/eagle');
 
@@ -77,7 +77,7 @@ export async function cleanup(): Promise<void> {
 export async function openLib(
   path: string,
   opts: { readOnly?: boolean; journal?: FakeJournal; retryDelayMs?: number } = {},
-): Promise<{ lib: EagleAdapter; journal: FakeJournal }> {
+): Promise<{ lib: Library; journal: FakeJournal }> {
   const journal = opts.journal ?? new FakeJournal();
   const lib = await openLibrary(path, {
     readOnly: opts.readOnly ?? false,

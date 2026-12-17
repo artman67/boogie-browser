@@ -40,6 +40,7 @@ export function windowCommands(): Command[] {
     },
     {
       id: 'app.search',
+      suggested: true,
       title: 'Search…',
       group: 'App',
       icon: 'search',

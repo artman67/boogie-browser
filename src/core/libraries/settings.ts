@@ -1,21 +1,7 @@
 // App settings at <config>/settings.json.
 import { join } from 'node:path';
-import type { AppSettings } from '../../shared/types';
+import { DEFAULT_SETTINGS, type AppSettings } from '../../shared/types';
 import { readJsonFile, writeFileAtomic } from './fsutil';
-
-export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'dark',
-  layout: 'justified',
-  thumbSize: 190,
-  showNames: true,
-  showMeta: true,
-  showSubfolderContents: false,
-  doubleClickAction: 'detail',
-  eagleCompatApi: true,
-  mcpEnabled: true,
-  mcpPort: 41597,
-  bulkConfirmThreshold: 500,
-};
 
 type Check = (v: unknown) => unknown; // returns the cleaned value, or undefined when invalid
 
@@ -32,7 +18,6 @@ const int =
       : undefined;
 
 const CHECKS: { [K in keyof AppSettings]-?: Check } = {
-  theme: oneOf('dark', 'light', 'system'),
   layout: oneOf('justified', 'masonry', 'grid', 'list'),
   thumbSize: int(60, 1000),
   showNames: bool,

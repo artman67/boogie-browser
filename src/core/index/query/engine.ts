@@ -12,10 +12,10 @@ import type {
   Scope,
   SortSpec,
 } from '../../../shared/types';
-import type { LibraryIndex, QueryEngine, UrlBuilder } from '../../contracts';
 import { canRenderLocally } from '../../media/formats';
 import { LOCKED_ROWIDS } from '../folders';
-import { changesOf, PaletteCache, SmartMemberCache, type IndexChanges } from './caches';
+import type { LibraryIndex } from '../libraryIndex';
+import { PaletteCache, SmartMemberCache } from './caches';
 import { WORD_MARK } from '../../../shared/match';
 import { SEARCH_FIELD_SEP } from '../project';
 import { compileFilter, type CompiledFilter } from './filters';
@@ -93,12 +93,18 @@ const ALNUM = /[\p{L}\p{N}]/u;
 /** SortSpec plus an optional seed (a RANDOM sort outside the Random scope reshuffles when it changes). */
 type SeededSort = SortSpec & { seed?: number };
 
-export class SqlQueryEngine implements QueryEngine {
+/** The boogie:// links an engine puts in briefs and items. */
+export interface UrlBuilder {
+  thumb(id: string, version: number): string;
+  file(id: string, version: number): string;
+  preview(id: string, ext: string, version: number): string;
+}
+
+export class QueryEngine {
   private readonly db: Database.Database;
   private readonly stmts = new Map<string, Stmt>();
   private readonly caches = new Map<string, { stamp: string; value: unknown }>();
   private readonly sessionSeed = (Math.random() * 0x7fffffff) | 0;
-  private readonly changes: IndexChanges | null;
   private readonly smart: SmartMemberCache;
   private readonly palette: PaletteCache;
 
@@ -108,9 +114,8 @@ export class SqlQueryEngine implements QueryEngine {
     private readonly filePathOf: (id: string) => string,
   ) {
     this.db = index.db;
-    this.changes = changesOf(index);
-    this.smart = new SmartMemberCache(this.changes);
-    this.palette = new PaletteCache(this.db, this.changes);
+    this.smart = new SmartMemberCache(index);
+    this.palette = new PaletteCache(index);
   }
 
   // ───────────────────────── plumbing ─────────────────────────
@@ -127,12 +132,10 @@ export class SqlQueryEngine implements QueryEngine {
 
   /**
    * `build()`'s answer, kept until the index's counters say what it depends on changed: the root
-   * (folders, smart folders, tag groups) or the item rows (and the root). An index without the
-   * counters gets a fresh answer every time.
+   * (folders, smart folders, tag groups) or the item rows (and the root).
    */
   private cached<T>(key: string, dependsOn: 'root' | 'items', build: () => T): T {
-    const v = this.changes?.versions();
-    if (!v) return build();
+    const v = this.index.versions();
     const stamp = dependsOn === 'root' ? `${v.root}` : `${v.items}:${v.root}`;
     const hit = this.caches.get(key);
     if (hit && hit.stamp === stamp) return hit.value as T;

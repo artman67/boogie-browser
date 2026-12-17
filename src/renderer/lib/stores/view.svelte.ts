@@ -1,9 +1,10 @@
 // What the grid shows: scope (sidebar), filter (search/filter bar), sort, and the query result.
-// Also the display prefs (layout, thumbnail size), back/forward history of scopes, and the last
-// place you were in each library (kept per library in local storage).
+// Also the display prefs (read from the app settings), back/forward history of scopes, and the
+// last place you were in each library (kept per library in local storage).
 import { api, on } from '../api';
 import { readJSON, writeJSON } from '../storage';
-import type { FilterSpec, QueryResult, Scope, SortSpec, AppSettings } from '../../../shared/types';
+import type { FilterSpec, QueryResult, Scope, SortSpec } from '../../../shared/types';
+import { library } from './library.svelte';
 
 /** The longest a background refresh waits for a burst of changes to end. */
 const REFRESH_MAX_WAIT = 1500;
@@ -11,6 +12,11 @@ const REFRESH_MAX_WAIT = 1500;
 function sameScope(a: Scope, b: Scope): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
+
+const isFiltered = (f: FilterSpec) =>
+  Object.values(f).some(
+    (v) => v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0),
+  );
 
 type FolderView = 'icons' | 'details';
 
@@ -34,11 +40,23 @@ class ViewStore {
   partial = $state(false);
   error = $state<string | null>(null);
 
-  layout = $state<AppSettings['layout']>('justified');
-  thumbSize = $state(190);
-  showNames = $state(true);
-  showMeta = $state(true);
-  showSubfolderContents = $state(false);
+  get layout() {
+    return library.settings.layout;
+  }
+  get thumbSize() {
+    return library.settings.thumbSize;
+  }
+  get showNames() {
+    return library.settings.showNames;
+  }
+  get showMeta() {
+    return library.settings.showMeta;
+  }
+  get showSubfolderContents() {
+    return library.settings.showSubfolderContents;
+  }
+  /** "Keep filter when changing folders" (the lock in the filter bar). This session only. */
+  keepFilter = $state(false);
   /** Icons or Details, as picked for each folder of the open library. Kept on this computer. */
   folderViews = $state<Record<string, FolderView>>({});
   /** Grayscale thumbnails for value checks (Ctrl+Alt+G in the grid). This session only. */
@@ -60,11 +78,7 @@ class ViewStore {
   forward = $state.raw<Visit[]>([]);
 
   /** True when the filter has anything in it. */
-  filtered = $derived(
-    Object.values(this.filter).some(
-      (v) => v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0),
-    ),
-  );
+  filtered = $derived(isFiltered(this.filter));
 
   private seq = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,14 +89,6 @@ class ViewStore {
   /** The open library's first scan is running (from the last 'library' event). */
   private scanning = false;
   private subscribed = false;
-
-  applySettings(s: AppSettings): void {
-    this.layout = s.layout;
-    this.thumbSize = s.thumbSize;
-    this.showNames = s.showNames;
-    this.showMeta = s.showMeta;
-    this.showSubfolderContents = s.showSubfolderContents;
-  }
 
   /** The open library, for remembering where you were in it. */
   private libraryId: string | null = null;
@@ -102,6 +108,7 @@ class ViewStore {
           : last
         : { kind: 'all' };
     this.filter = {};
+    this.keepFilter = false; // the old library's folders and tags are not this one's
     this.sort = null;
     this.back = [];
     this.forward = [];
@@ -112,12 +119,13 @@ class ViewStore {
     this.run(0);
   }
 
-  setScope(scope: Scope, opts: { keepFilter?: boolean } = {}): void {
+  /** Go to `scope`. The filter goes too, unless it is kept (the lock, or `keepFilter`). */
+  setScope(scope: Scope, opts: { keepFilter?: boolean; unfiltered?: boolean } = {}): void {
     if (sameScope(scope, this.scope)) return;
     this.back = [...this.back, this.here()].slice(-50);
     this.forward = [];
     this.scope = scope;
-    if (!opts.keepFilter) this.filter = {};
+    if (opts.unfiltered || !(opts.keepFilter ?? this.keepFilter)) this.put({});
     this.sort = null;
     this.remember();
     this.run(0);
@@ -128,7 +136,7 @@ class ViewStore {
    * you were in is a step back too, so Back returns to the results).
    */
   showUnfiltered(scope: Scope): void {
-    if (!sameScope(scope, this.scope)) return this.setScope(scope);
+    if (!sameScope(scope, this.scope)) return this.setScope(scope, { unfiltered: true });
     if (!this.filtered) return;
     this.back = [...this.back, this.here()].slice(-50);
     this.forward = [];
@@ -144,7 +152,8 @@ class ViewStore {
 
   private visit(v: Visit): void {
     this.scope = v.scope;
-    this.filter = v.filter;
+    // With the lock on, a place you were in before any filter gets the kept one.
+    this.put(this.keepFilter && !isFiltered(v.filter) ? this.filter : v.filter);
     this.sort = null;
     this.remember();
     this.run(0);
@@ -179,19 +188,25 @@ class ViewStore {
     const next = { ...$state.snapshot(this.filter), ...patch } as FilterSpec;
     for (const k of Object.keys(next) as (keyof FilterSpec)[])
       if (next[k] === undefined) delete next[k];
-    this.filter = next;
+    this.put(next);
     this.run();
   }
 
   /** Replace the whole filter (a saved filter). */
   applyFilter(filter: FilterSpec): void {
-    this.filter = filter;
+    this.put(filter);
     this.run(0);
   }
 
   clearFilter(): void {
-    this.filter = {};
+    this.put({});
     this.run(0);
+  }
+
+  /** Every filter change goes through here: clearing the filter lifts the lock, it keeps nothing. */
+  private put(filter: FilterSpec): void {
+    if (this.filtered && !isFiltered(filter)) this.keepFilter = false;
+    this.filter = filter;
   }
 
   setSort(sort: SortSpec | null): void {

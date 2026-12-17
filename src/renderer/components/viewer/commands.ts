@@ -1,22 +1,20 @@
 // The viewer's keys and palette entries. Registered once by Viewer.svelte. Every command is
 // active only while the viewer is open (and no dialog, picker or menu is above it) and has
 // priority 10, so it wins over the grid's keys for the same key.
+import { free } from '../../lib/commandGuards';
+import { ratingCommands, stageCommands } from '../../lib/commandKits';
 import { registerCommands, type Command, type CommandContext } from '../../lib/commands.svelte';
-import { contextMenu } from '../../lib/contextMenu.svelte';
 import { selection } from '../../lib/stores/selection.svelte';
 import { ui } from '../../lib/stores/ui.svelte';
 import { view } from '../../lib/stores/view.svelte';
-import { copyItems, openDefault, openSource } from '../../lib/files';
+import { copyItems, openDefault, openReference, openSource } from '../../lib/files';
 import * as act from './actions';
+import { rate, removeFromFolder } from '../../lib/itemActions';
 import { currentId, goTo, step } from './nav';
 import { viewer, type Player } from './state.svelte';
 
 type Mode = 'detail' | 'quicklook' | 'compare' | 'present';
 
-// Keys are off while an overlay (the palette, a picker) has the keyboard. The palette judges its
-// list from the region under it and runs a command after it has closed, so it still offers these.
-const free = (c: CommandContext) =>
-  c.region !== 'overlay' && !ui.dialog && !ui.picker && !contextMenu.open;
 const isOpen = (c: CommandContext) => !!ui.viewer && free(c);
 const inMode =
   (...modes: Mode[]) =>
@@ -60,7 +58,6 @@ export function registerViewerCommands(): () => void {
   const nav: Mode[] = ['detail', 'quicklook', 'present'];
   const zoomable: Mode[] = ['detail', 'quicklook', 'compare'];
   const looks: Mode[] = ['detail', 'quicklook', 'compare', 'present'];
-  const each = (fn: Parameters<typeof viewer.eachStage>[0]) => () => viewer.eachStage(fn);
 
   // Item keys work on the item on screen, in the detail view and quick look. Not in the slideshow:
   // its full-screen layer hides the toasts, so an edit there would be silent.
@@ -71,31 +68,18 @@ export function registerViewerCommands(): () => void {
   };
   const isVideo = (c: CommandContext) => onItem(c) && viewer.player?.kind === 'video';
 
-  const ratings: Command[] = [0, 1, 2, 3, 4, 5].flatMap((n): Command[] => {
-    const title = n === 0 ? 'Clear rating' : `Rate ${n} ${n === 1 ? 'star' : 'stars'}`;
-    const rateIt: Command = {
-      id: `viewer.rate.${n}`,
-      title,
-      group: 'Rating',
-      keys: [String(n)],
-      priority: P,
-      when: onItem,
-      run: withId((id) => act.rate(id, n)),
-    };
-    if (!n) return [rateIt];
-    return [
-      rateIt,
-      {
-        id: `viewer.rateNext.${n}`,
-        title: `${title} and go to next`,
-        group: 'Rating',
-        keys: [`Shift+${n}`],
-        priority: P,
-        hidden: true,
-        when: onItem,
-        run: withId((id) => (act.rate(id, n), step(1))),
-      },
-    ];
+  const ratings = ratingCommands({
+    prefix: 'viewer',
+    when: onItem,
+    priority: P,
+    keys: (n) => [String(n)],
+    nextKeys: (n) => [`Shift+${n}`],
+    run: (n, next) => {
+      const id = currentId();
+      if (!id) return;
+      void rate([id], n, act.onScreen);
+      if (next) void step(1);
+    },
   });
 
   const itemCmds: Command[] = [
@@ -135,8 +119,8 @@ export function registerViewerCommands(): () => void {
       group: 'Items',
       keys: ['Ctrl+Delete'],
       priority: P,
-      when: (c) => onItem(c) && act.inFolderView(),
-      run: withId(act.removeFromFolder),
+      when: (c) => onItem(c) && view.scope.kind === 'folder',
+      run: withId((id) => removeFromFolder([id], act.onScreen)),
     },
     {
       id: 'viewer.copyFrame',
@@ -241,44 +225,7 @@ export function registerViewerCommands(): () => void {
       run: closeViewer,
     },
 
-    {
-      id: 'viewer.zoomIn',
-      repeat: true,
-      title: 'Zoom in',
-      group: G,
-      keys: ['Ctrl+=', 'Ctrl++', 'Ctrl+Shift++'],
-      priority: P,
-      when: inMode(...zoomable),
-      run: each((s) => s.zoomBy(1.25)),
-    },
-    {
-      id: 'viewer.zoomOut',
-      repeat: true,
-      title: 'Zoom out',
-      group: G,
-      keys: ['Ctrl+-'],
-      priority: P,
-      when: inMode(...zoomable),
-      run: each((s) => s.zoomBy(0.8)),
-    },
-    {
-      id: 'viewer.actual',
-      title: 'Actual size (100%)',
-      group: G,
-      keys: ['Ctrl+0'],
-      priority: P,
-      when: inMode(...zoomable),
-      run: each((s) => s.actual()),
-    },
-    {
-      id: 'viewer.fit',
-      title: 'Fit to window',
-      group: G,
-      keys: ['Ctrl+9'],
-      priority: P,
-      when: inMode(...zoomable),
-      run: each((s) => s.fit()),
-    },
+    ...stageCommands({ prefix: 'viewer', when: inMode(...zoomable), priority: P, group: G }),
 
     {
       id: 'viewer.flip',
@@ -324,7 +271,7 @@ export function registerViewerCommands(): () => void {
       keys: ['Ctrl+O'],
       priority: P,
       when: inMode('detail', 'quicklook'),
-      run: withId(act.openReferenceHere),
+      run: withId((id) => openReference(id, ui.viewer?.ids)),
     },
     {
       id: 'viewer.openDefault',

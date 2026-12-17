@@ -9,7 +9,7 @@ import { plural } from '../format';
 import { library } from '../stores/library.svelte';
 import { ui } from '../stores/ui.svelte';
 import { view } from '../stores/view.svelte';
-import { free } from './shared';
+import { free } from '../commandGuards';
 
 /** Read every file again (the focus check only looks at what changed). */
 async function reloadLibrary(): Promise<void> {
@@ -61,6 +61,7 @@ export function libraryCommands(): Command[] {
   return [
     {
       id: 'folder.goTo',
+      suggested: true,
       mainWindow: true,
       title: 'Go to folder…',
       group: 'Folders',
@@ -104,6 +105,7 @@ export function libraryCommands(): Command[] {
     },
     {
       id: 'import.files',
+      suggested: true,
       title: 'Import files…',
       group: 'Library',
       icon: 'download',
@@ -136,6 +138,7 @@ export function libraryCommands(): Command[] {
     },
     {
       id: 'dupes.open',
+      suggested: true,
       title: 'Find duplicates…',
       group: 'Library',
       icon: 'files',

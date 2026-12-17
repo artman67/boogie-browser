@@ -125,10 +125,8 @@ const host = await createCoreHost({
     data: join(work, 'home/data'),
     tmp: join(work, 'home/cache/tmp'),
   },
-  deps: {
-    eagleMonitor: { check: async () => ({ running: false, openLibraryPath: null }) },
-    dropbox: { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
-  },
+  eagleMonitor: { check: async () => ({ running: false, openLibraryPath: null }) },
+  dropbox: { check: async () => ({ state: 'idle', detail: 'Up to date' }) },
   discovery: { home: join(work, 'no-home') },
 });
 

@@ -1,7 +1,7 @@
 // The two IPC doors the preload uses: `boogie:invoke` (request/response) and `boogie:startDrag`
 // (fire and forget, from a dragstart handler), plus forwarding core events to every window.
 import { BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import type { CoreHost } from '../core/contracts';
+import type { CoreHost } from '../core/service';
 import type { BoogieEventName } from '../shared/api';
 import type { AppCtx } from './appApi';
 import type { createDispatcher } from './dispatch';

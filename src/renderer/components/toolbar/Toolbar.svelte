@@ -1,7 +1,7 @@
 <script lang="ts">
   // The 48 px bar above the grid: panel toggles, back/forward, layout, thumbnail zoom, sort, color
   // search, filters, the command bar, "+" and Settings (where you are is in PathBar, under it). Its
-  // empty middle is the window's drag region. Also registers the app-wide shortcuts (see globalCommands.ts).
+  // empty middle is the window's drag region.
   import ArrowDownWideNarrow from '@lucide/svelte/icons/arrow-down-wide-narrow';
   import ArrowUpNarrowWide from '@lucide/svelte/icons/arrow-up-narrow-wide';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -18,6 +18,7 @@
   import Settings from '@lucide/svelte/icons/settings';
   import { openMenuBelow } from '../../lib/contextMenu.svelte';
   import { readOnlyTip } from '../../lib/edit';
+  import { shortcut, withShortcut } from '../../lib/keyLabel';
   import {
     iconsLayout,
     setLayout,
@@ -45,21 +46,21 @@
   <button
     class="ib"
     class:on={ui.sidebarVisible}
-    title="Show or hide the sidebar (Ctrl+Alt+1)"
+    title={withShortcut('Show or hide the sidebar', 'ui.sidebar')}
     aria-label="Show or hide the sidebar"
     aria-pressed={ui.sidebarVisible}
     onclick={() => (ui.sidebarVisible = !ui.sidebarVisible)}><PanelLeft size={16} /></button
   >
   <button
     class="ib"
-    title="Back (Alt+Left)"
+    title={withShortcut('Back', 'nav.back')}
     aria-label="Back"
     disabled={!view.back.length}
     onclick={() => view.goBack()}><ChevronLeft size={16} /></button
   >
   <button
     class="ib fwd"
-    title="Forward (Alt+Right)"
+    title={withShortcut('Forward', 'nav.forward')}
     aria-label="Forward"
     disabled={!view.forward.length}
     onclick={() => view.goForward()}><ChevronRight size={16} /></button
@@ -84,7 +85,10 @@
     >
   </div>
 
-  <label class="zoom" title="Thumbnail size (Ctrl+= and Ctrl+-)">
+  <label
+    class="zoom"
+    title="Thumbnail size ({shortcut('view.zoomIn')} and {shortcut('view.zoomOut')})"
+  >
     <ImageIcon size={13} />
     <input
       type="range"
@@ -113,7 +117,7 @@
     class="ib pip"
     class:on={!!view.filter.color}
     disabled={noLib}
-    title="Search by color (Alt+C)"
+    title={withShortcut('Search by color', 'filter.color')}
     aria-label="Search by color"
     onclick={(e) => filterUi.openPopover('color', e.currentTarget)}><Pipette size={16} /></button
   >
@@ -122,7 +126,7 @@
     class:on={view.filtered}
     bind:this={filterUi.toolbarAnchor}
     disabled={noLib}
-    title="Filters and saved filters (Alt+F)"
+    title={withShortcut('Filters and saved filters', 'filter.saved')}
     aria-label="Filters"
     aria-haspopup="dialog"
     onclick={(e) => filterUi.openPopover('saved', e.currentTarget)}><Funnel size={15} /></button
@@ -135,7 +139,7 @@
   >
     <Search size={14} />
     <span class="ph">Search, filter, or run a command</span>
-    <kbd>Ctrl K</kbd>
+    <kbd>{shortcut('app.commandBar')}</kbd>
   </button>
 
   <button
@@ -151,14 +155,14 @@
   <!-- Always here (the sidebar can be hidden), so Settings never depends on knowing Ctrl+K. -->
   <button
     class="ib"
-    title="Settings (Ctrl+,)"
+    title={withShortcut('Settings', 'app.settings')}
     aria-label="Settings"
     onclick={() => ui.openDialog('settings')}><Settings size={16} /></button
   >
   <button
     class="ib"
     class:on={ui.inspectorVisible}
-    title="Show or hide the inspector (Ctrl+Alt+2)"
+    title={withShortcut('Show or hide the inspector', 'ui.inspector')}
     aria-label="Show or hide the inspector"
     aria-pressed={ui.inspectorVisible}
     onclick={() => (ui.inspectorVisible = !ui.inspectorVisible)}><PanelRight size={16} /></button

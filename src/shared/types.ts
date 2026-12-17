@@ -691,7 +691,6 @@ export interface AgentActivity {
 }
 
 export interface AppSettings {
-  theme: 'dark' | 'light' | 'system';
   layout: 'justified' | 'masonry' | 'grid' | 'list';
   thumbSize: number; // row height / column width in px
   showNames: boolean;
@@ -701,5 +700,19 @@ export interface AppSettings {
   eagleCompatApi: boolean; // serve 41595/41593 for the browser extension
   mcpEnabled: boolean;
   mcpPort: number;
-  bulkConfirmThreshold: number; // default 500
+  bulkConfirmThreshold: number;
 }
+
+/** A first run's settings. The interface shows these until the saved ones arrive. */
+export const DEFAULT_SETTINGS: AppSettings = {
+  layout: 'justified',
+  thumbSize: 190,
+  showNames: true,
+  showMeta: true,
+  showSubfolderContents: false,
+  doubleClickAction: 'detail',
+  eagleCompatApi: true,
+  mcpEnabled: true,
+  mcpPort: 41597,
+  bulkConfirmThreshold: 500,
+};

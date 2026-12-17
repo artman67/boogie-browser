@@ -5,7 +5,6 @@
 // the wrong entry after the list changed on disk.
 import { createHash } from 'node:crypto';
 import type { Actor, FilterSpec, MutationResult, SavedFilterInfo } from '../../shared/types';
-import type { SavedFilterEntry } from '../contracts';
 import {
   ruleCaveats,
   ruleToFilter,
@@ -16,6 +15,7 @@ import { ensureWritable, runGroup, toResult } from './group';
 import { quoted } from './labels';
 import { buildLibraryState } from './state';
 import type { Session } from './types';
+import { findFolder, type SavedFilterEntry } from '../eagle';
 
 const CHANGED =
   'That saved filter changed on disk (it was renamed, moved or deleted, maybe in another app). Look again and retry.';
@@ -35,7 +35,6 @@ function remember(s: Session, text: string | null): void {
 
 /** Read saved-filters.json into the session. Returns true when it changed. */
 export async function loadSavedFilters(s: Session): Promise<boolean> {
-  if (!s.lib.readSavedFilters) return false;
   const before = JSON.stringify(s.savedFilterEntries);
   try {
     remember(s, (await s.lib.readSavedFilters())?.text ?? null);
@@ -81,11 +80,9 @@ async function edit(
   warning?: string,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const update = s.lib.updateSavedFilters?.bind(s.lib);
-  if (!update) throw new Error("This library can't keep saved filters.");
   const text = () => (typeof label === 'string' ? label : label());
   const { entry, t } = await runGroup(s, actor, text(), 'other', async (ctx, t) => {
-    const done = await update(mutate, ctx);
+    const done = await s.lib.updateSavedFilters(mutate, ctx);
     if (done) remember(s, done.after);
     t.count = done ? 1 : 0;
     t.label = text();
@@ -96,7 +93,7 @@ async function edit(
 }
 
 function folderNamer(s: Session): (id: string) => string | undefined {
-  return (id) => s.env.deps.helpers.tree.findFolder(s.root, id)?.name;
+  return (id) => findFolder(s.root, id)?.name;
 }
 
 /** What Eagle will do differently with this filter, as one warning (or none). */

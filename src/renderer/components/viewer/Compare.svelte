@@ -11,6 +11,7 @@
   import X from '@lucide/svelte/icons/x';
   import type { Item } from '../../../shared/types';
   import { fileSize } from '../../lib/format';
+  import { withShortcut } from '../../lib/keyLabel';
   import { items } from '../../lib/stores/items.svelte';
   import { ui } from '../../lib/stores/ui.svelte';
   import IconBtn from './IconBtn.svelte';
@@ -108,8 +109,10 @@
 
 <div class="cmp" role="dialog" aria-label="Compare">
   <header class="bar">
-    <IconBtn label="Close compare" title="Close (Esc)" onclick={() => (ui.viewer = null)}
-      ><X size={17} /></IconBtn
+    <IconBtn
+      label="Close compare"
+      title={withShortcut('Close', 'viewer.close')}
+      onclick={() => (ui.viewer = null)}><X size={17} /></IconBtn
     >
     <span class="ttl">Compare {panes.length || (ui.viewer?.ids.length ?? 0)} items</span>
     <span class="sp"></span>
@@ -157,21 +160,21 @@
     >
     <IconBtn
       label="Flip horizontally"
-      title="Flip horizontally (Shift+H)"
+      title={withShortcut('Flip horizontally', 'viewer.flip')}
       toggle
       on={viewer.flip}
       onclick={() => (viewer.flip = !viewer.flip)}><FlipHorizontal size={16} /></IconBtn
     >
     <IconBtn
       label="Grayscale"
-      title="Grayscale (Ctrl+Alt+G)"
+      title={withShortcut('Grayscale', 'viewer.gray')}
       toggle
       on={viewer.gray}
       onclick={() => (viewer.gray = !viewer.gray)}><Contrast size={16} /></IconBtn
     >
     <IconBtn
       label="Rotate 90 degrees"
-      title="Rotate the view (Shift+R)"
+      title={withShortcut('Rotate the view', 'viewer.rotate')}
       on={viewer.rotate !== 0}
       onclick={() => viewer.turn()}><RotateCw size={16} /></IconBtn
     >

@@ -1,15 +1,12 @@
 // The tab keys. Main window only (App registers them). They work over the detail view too, but not
 // over the slideshow or Triage, which keep the keyboard to themselves.
+import { free } from '../../lib/commandGuards';
 import { registerCommands, type CommandContext } from '../../lib/commands.svelte';
-import { contextMenu } from '../../lib/contextMenu.svelte';
 import { tabs } from '../../lib/stores/tabs.svelte';
-import { ui } from '../../lib/stores/ui.svelte';
 import { view } from '../../lib/stores/view.svelte';
 import { popOut } from '../viewer/actions';
 
 const G = 'Tabs';
-const free = (c: CommandContext) =>
-  c.region !== 'overlay' && !ui.dialog && !ui.picker && !contextMenu.open;
 const onTab = (c: CommandContext) => free(c) && !!tabs.active;
 
 export function registerTabCommands(): () => void {

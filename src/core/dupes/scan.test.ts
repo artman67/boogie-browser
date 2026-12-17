@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DupeScanStats, DuplicateGroup } from '../../shared/types';
-import { dupeFinder, MAX_CLUSTER, planMerge } from './index';
+import { MAX_CLUSTER, planMerge, scanDuplicates } from './index';
 import { fakeMedia, makeSource } from './testkit';
 
 const scratch = resolve('.tmp/dupes');
@@ -48,7 +48,7 @@ describe('exact scan', () => {
     const media = fakeMedia();
     const progress: { done: number; total: number }[] = [];
     const stats = {} as DupeScanStats;
-    const groups = await dupeFinder.scan(
+    const groups = await scanDuplicates(
       { mode: 'exact' },
       lib,
       [],
@@ -71,7 +71,7 @@ describe('exact scan', () => {
 
     // Second scan: everything comes from the index, nothing is read.
     const stats2 = {} as DupeScanStats;
-    const again = await dupeFinder.scan(
+    const again = await scanDuplicates(
       { mode: 'exact' },
       lib,
       [],
@@ -92,12 +92,12 @@ describe('exact scan', () => {
     lib.add({ id: 'A', name: 'a', bytes: x });
     lib.add({ id: 'B', name: 'b', bytes: x });
     const media = fakeMedia();
-    expect(await dupeFinder.scan({ mode: 'exact' }, lib, [], media)).toHaveLength(1);
+    expect(await scanDuplicates({ mode: 'exact' }, lib, [], media)).toHaveLength(1);
     // Same size, new content, newer mtime: the cached md5 no longer applies.
     const path = join(lib.lib.itemDir('B'), 'b.png');
     writeFileSync(path, bytes(900, 4));
     utimesSync(path, new Date(), new Date(Date.now() + 5000));
-    expect(await dupeFinder.scan({ mode: 'exact' }, lib, [], media)).toHaveLength(0);
+    expect(await scanDuplicates({ mode: 'exact' }, lib, [], media)).toHaveLength(0);
   });
 
   it('suggests the keeper by folders, then tags, then a note, then age', async () => {
@@ -111,7 +111,7 @@ describe('exact scan', () => {
     pair(2, { tags: ['x'] }, { tags: ['x', 'y'] }); // b: more tags
     pair(3, {}, { annotation: 'a note' }); // b: has a note
     pair(4, {}, {}); // tie: oldest is a
-    const groups = await dupeFinder.scan({ mode: 'exact' }, lib, [], fakeMedia());
+    const groups = await scanDuplicates({ mode: 'exact' }, lib, [], fakeMedia());
     const keeperOf = (n: number) => groups.find((g) => ids(g).includes(`a${n}`))!.suggestedKeeperId;
     expect([1, 2, 3, 4].map(keeperOf)).toEqual(['b1', 'b2', 'b3', 'a4']);
   });
@@ -133,7 +133,7 @@ describe('exact scan', () => {
     lib3.trash('Z');
 
     const media = fakeMedia();
-    const groups = await dupeFinder.scan({ mode: 'exact' }, cur, [lib2, lib3], media);
+    const groups = await scanDuplicates({ mode: 'exact' }, cur, [lib2, lib3], media);
     expect(groups).toHaveLength(1);
     const g = groups[0];
     expect(g.members.map((m) => `${m.libraryName}/${m.id}`)).toEqual([
@@ -153,7 +153,7 @@ describe('exact scan', () => {
     expect(keeper.tags).toEqual(['t2', 't1']);
 
     // Listing the current library as its own "other" must not pair every item with itself.
-    expect(await dupeFinder.scan({ mode: 'exact' }, cur, [cur], fakeMedia())).toHaveLength(1);
+    expect(await scanDuplicates({ mode: 'exact' }, cur, [cur], fakeMedia())).toHaveLength(1);
   });
 
   it('limits the current library by scope (folder, with or without subfolders)', async () => {
@@ -168,7 +168,7 @@ describe('exact scan', () => {
     lib.db.prepare('INSERT INTO folder_closure VALUES (?,?)').run('G', 'G');
 
     const scan = (scope: object) =>
-      dupeFinder.scan({ mode: 'exact', scope: scope as never }, lib, [], fakeMedia());
+      scanDuplicates({ mode: 'exact', scope: scope as never }, lib, [], fakeMedia());
     expect(
       ids((await scan({ kind: 'folder', id: 'F', includeSubfolders: false }))[0]).sort(),
     ).toEqual(['P1', 'P2']);
@@ -199,7 +199,7 @@ describe('similar scan', () => {
     lib.add({ id: 'DOC', name: 'notes', ext: 'txt', bytes: Buffer.from('not an image') });
 
     const media = fakeMedia();
-    const groups = await dupeFinder.scan({ mode: 'similar', threshold: 6 }, lib, [], media);
+    const groups = await scanDuplicates({ mode: 'similar', threshold: 6 }, lib, [], media);
     expect(groups).toHaveLength(1);
     const g = groups[0];
     expect(g.kind).toBe('similar');
@@ -213,11 +213,11 @@ describe('similar scan', () => {
     expect(media.dhashCalls.filter((p) => p.endsWith('small_thumbnail.png'))).toHaveLength(1);
     expect(media.dhashCalls).toHaveLength(3);
 
-    await dupeFinder.scan({ mode: 'similar' }, lib, [], media);
+    await scanDuplicates({ mode: 'similar' }, lib, [], media);
     expect(media.dhashCalls).toHaveLength(3); // cached
 
     // A strict threshold no longer accepts the re-encode (its distance is above 0).
-    expect(await dupeFinder.scan({ mode: 'similar', threshold: 0 }, lib, [], media)).toEqual([]);
+    expect(await scanDuplicates({ mode: 'similar', threshold: 0 }, lib, [], media)).toEqual([]);
   });
 
   it('skips clusters over the cap and reports how many', async () => {
@@ -227,7 +227,7 @@ describe('similar scan', () => {
     lib.add({ id: 'ONE', name: 'one', ext: 'png', from: other, width: 800, height: 600 });
     lib.add({ id: 'TWO', name: 'two', ext: 'png', from: other, width: 800, height: 600 });
     const stats = {} as DupeScanStats;
-    const groups = await dupeFinder.scan(
+    const groups = await scanDuplicates(
       { mode: 'similar' },
       lib,
       [],

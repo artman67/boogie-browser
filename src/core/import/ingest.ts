@@ -6,14 +6,10 @@ import type { Stats } from 'node:fs';
 import { mkdir, open, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import type { ItemRecord, ImportOptions, Palette } from '../../shared/types';
-import type {
-  ChangeContext,
-  ThumbnailResult,
-  ImportDeps,
-  NewItemInit,
-  ProbeResult,
-} from '../contracts';
-import { addFolders, addTags } from '../eagle';
+import { addFolders, addTags, type NewItemInit } from '../eagle';
+import type { ChangeContext } from '../journal';
+import type { ProbeResult, ThumbnailResult } from '../media';
+import type { ImportDeps } from './importer';
 import { wholeSecond } from '../eagle/newItem';
 import { eagleCanPreview } from '../media/formats';
 import { isInside, isPartialExt, reasonOf, stripKnownExt } from './util';

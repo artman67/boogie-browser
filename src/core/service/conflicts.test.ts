@@ -5,7 +5,6 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConflictFile } from '../../shared/types';
-import { createJournal } from '../journal';
 import { scanItemConflicts } from '../sync';
 import { VERSIONS } from './conflicts';
 import { SETTLE } from './group';
@@ -323,7 +322,7 @@ describe('a conflicted copy of an item', () => {
 
   it('in a library that is not shared, copies are neither looked for, listed nor merged', async () => {
     const dropbox = { check: vi.fn(), fileStatus: vi.fn() };
-    const s = await open({ shared: false, sharedWith: null, deps: { dropbox } });
+    const s = await open({ shared: false, sharedWith: null, dropbox });
     const { api } = s.host;
     const [a] = s.itemIds;
     vi.mocked(scanItemConflicts).mockClear();
@@ -478,13 +477,11 @@ describe('tidying copies that hold nothing', () => {
     let busy = true;
     const asked: string[][] = [];
     const s = await open({
-      deps: {
-        dropbox: {
-          check: async () => ({ state: 'idle', detail: 'Up to date' }),
-          fileStatus: async (paths) => {
-            asked.push(paths);
-            return Object.fromEntries(paths.map((p) => [p, busy ? 'syncing' : 'upToDate']));
-          },
+      dropbox: {
+        check: async () => ({ state: 'idle', detail: 'Up to date' }),
+        fileStatus: async (paths) => {
+          asked.push(paths);
+          return Object.fromEntries(paths.map((p) => [p, busy ? 'syncing' : 'upToDate']));
         },
       },
     });
@@ -540,9 +537,7 @@ describe('copies that only differ in noise', () => {
 
   it('are tidied: the same item with its own stamps, and an old snapshot of an item edited since', async () => {
     // The journal reads the (faked) clock at each call.
-    const s = await open({
-      deps: { createJournal: (o) => createJournal({ ...o, now: () => Date.now() }) },
-    });
+    const s = await open();
     const { api } = s.host;
     const [a, b] = s.itemIds;
     // a: Sam's save of exactly what we have, with its own stamps and palette.
@@ -583,13 +578,11 @@ describe('a write to the root files of a shared library', () => {
   let calls: string[] = [];
   const shared = () =>
     open({
-      deps: {
-        dropbox: {
-          check: async () => ({ state: 'idle', detail: 'Up to date' }),
-          fileStatus: async (paths) => {
-            calls.push(...paths);
-            return Object.fromEntries(paths.map((p) => [p, answers.shift() ?? 'syncing']));
-          },
+      dropbox: {
+        check: async () => ({ state: 'idle', detail: 'Up to date' }),
+        fileStatus: async (paths) => {
+          calls.push(...paths);
+          return Object.fromEntries(paths.map((p) => [p, answers.shift() ?? 'syncing']));
         },
       },
     });

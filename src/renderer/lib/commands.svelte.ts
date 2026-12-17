@@ -23,6 +23,8 @@ export interface CommandContext {
   region: Region;
 }
 
+export type When = (ctx: CommandContext) => boolean;
+
 export interface Command {
   id: string;
   title: string; // shown in the command palette
@@ -30,13 +32,20 @@ export interface Command {
   keys?: string[];
   icon?: string; // lucide icon name, for the palette
   /** Only active when this returns true (checked at key time and palette time). */
-  when?: (ctx: CommandContext) => boolean;
+  when?: When;
   /** Fire even while typing in an input (Escape, Ctrl+K...). Default false. */
   allowInInput?: boolean;
   /** Higher wins when several enabled commands share a key. Default 0; overlays use 10+. */
   priority?: number;
   /** Hide from the command palette (still runs by key). */
   hidden?: boolean;
+  /** Listed before anything is typed in the command palette. */
+  suggested?: boolean;
+  /**
+   * The shortcuts list shows commands with the same family (rate 1, rate 2...) as one row with
+   * this title and all their keys.
+   */
+  family?: string;
   /**
    * Keeps running while its key is held down: moving, zooming, stepping frames. Everything else
    * runs once per press, so a held X or Delete can't trash one item after another.

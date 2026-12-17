@@ -6,8 +6,13 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { EagleMonitor } from '../contracts';
 import { eagleSettingsFiles, winePathToLinux, winePrefixes } from '../wine';
+
+/** A seam: tests hand in a fake, since the developer's machine may run a real Eagle under Wine. */
+export interface EagleMonitor {
+  /** Is Wine/Windows Eagle running on this machine, and which library does it have open? */
+  check(): Promise<{ running: boolean; openLibraryPath: string | null }>;
+}
 
 interface EagleMonitorOptions {
   /** Where process command lines live. Default /proc. */

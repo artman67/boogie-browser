@@ -137,9 +137,17 @@ export async function importFolder(): Promise<void> {
 
 // ── out ──
 
-export async function openReference(id: string): Promise<void> {
+/**
+ * The reference window steps through `list` (the grid's or the viewer's): a part of it around this
+ * item, as a plain array, since reactive state can't cross to the main process.
+ */
+export async function openReference(id: string, list?: readonly string[]): Promise<void> {
+  const at = list ? list.indexOf(id) : -1;
   try {
-    await api.openReferenceWindow(id);
+    await api.openReferenceWindow(
+      id,
+      at >= 0 ? list!.slice(Math.max(0, at - 2000), at + 2001) : [id],
+    );
   } catch (e) {
     fail(e);
   }

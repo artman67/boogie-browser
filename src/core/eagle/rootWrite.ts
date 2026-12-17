@@ -4,7 +4,7 @@
 import { mkdir, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FolderRecord, LibraryRecord } from '../../shared/types';
-import type { ChangeContext, SavedFilterEntry, TagsFile, JournalSink } from '../contracts';
+import type { ChangeContext } from '../journal';
 import { assertWritable } from '../safety/writeGuard';
 import { unlinkGuarded, writeFileAtomic } from './atomic';
 import { LibraryUnreadableError, UnsupportedVersionError } from './errors';
@@ -13,8 +13,30 @@ import { BACKUP_DIR, ROOT_METADATA, SAVED_FILTERS_FILE, TAGS_FILE } from './path
 import { readRootDoc, readSmallJson } from './read';
 import { rootStamp } from './stamp';
 import { SUPPORTED_APP_VERSION, isSupportedVersion } from './version';
+import type { JournalSink } from './library';
 
 const BACKUPS_KEPT = 100;
+
+/**
+ * `<library>/tags.json`. `historyTags` = recently used, newest first, at most 120 (Eagle adds a
+ * tag whenever it is put on an item); `starredTags` = the starred list. Unknown keys are kept.
+ * A running Eagle never re-reads this file and rewrites it from memory.
+ */
+export interface TagsFile {
+  historyTags: string[];
+  starredTags: string[];
+  [key: string]: unknown;
+}
+
+/**
+ * One entry of `<library>/saved-filters.json`: a name and a snapshot of Eagle's filter bar.
+ * Eagle polls this file every 4 s.
+ */
+export interface SavedFilterEntry {
+  name: string;
+  rule: Record<string, unknown>;
+  [key: string]: unknown;
+}
 
 /** What these writers need from the open library. */
 export interface RootWriteDeps {

@@ -3,7 +3,7 @@
 //   Atelier (auto-tag Atelier) > Portraits (auto-tag Portraits), and Refs.
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { CoreHost } from '../../contracts';
+import type { CoreHost } from '../../service';
 import { openSandbox, type Sandbox } from '../../service/testSandbox';
 import { startMcpServer, type McpHandle } from '../http';
 import { makeClient } from './client';

@@ -2,14 +2,16 @@
 // auto-tags, smart-folder rules, tag groups and tags.json: each action reaches all of them as one
 // history group, the root file in one adapter write.
 import type { Actor, FolderRecord, SmartFolderRecord, MutationResult } from '../../shared/types';
-import type { ChangeContext, TagsFile } from '../contracts';
-import { upsertTagGroup as putTagGroup } from '../eagle';
+import type { TagsFile } from '../eagle';
+import type { ChangeContext } from '../journal';
 import { editItems, ensureWritable, runGroup, sharedWarning, toResult, writeRoot } from './group';
 import { quoted } from './labels';
 import { itemIdsWithTag } from './sql';
 import { buildLibraryState } from './state';
 import { removeFromList, renameInList, writeTagsFile } from './tagsFile';
 import type { Session, Touch } from './types';
+import * as edits from '../eagle/edits';
+import * as tree from '../eagle/root';
 
 const NOTHING: MutationResult = { groupId: null, changed: 0, skipped: [] };
 
@@ -92,7 +94,6 @@ export async function renameTag(
   to: string,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { edits, tree } = s.env.deps.helpers;
   const next = to.trim();
   if (!next) throw new Error('A tag needs a name.');
   if (from === next) return NOTHING;
@@ -136,7 +137,6 @@ export async function renameTag(
 /** Delete from every item, folder auto-tags, tag groups and the starred list (Eagle's delete). */
 export async function deleteTag(s: Session, actor: Actor, name: string): Promise<MutationResult> {
   ensureWritable(s);
-  const { edits, tree } = s.env.deps.helpers;
   const ids = itemIdsWithTag(s.index, name);
 
   let listsChanged = false;
@@ -190,8 +190,7 @@ export async function upsertTagGroup(
     `Saved tag group ${quoted(name)}`,
     'other',
     async (ctx, t) => {
-      // The adapter's own upsert: it takes null as "clear the color" (helpers.tree's type can't say it).
-      if (await writeRoot(s, ctx, t, (root) => void putTagGroup(root, record)))
+      if (await writeRoot(s, ctx, t, (root) => void tree.upsertTagGroup(root, record)))
         t.warning = sharedWarning(s);
     },
   );
@@ -204,7 +203,6 @@ export async function deleteTagGroup(
   id: string,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { tree } = s.env.deps.helpers;
   const group = s.root.tagsGroups?.find((g) => g.id === id);
   if (!group) throw new Error('That tag group does not exist.');
   const { entry, t } = await runGroup(

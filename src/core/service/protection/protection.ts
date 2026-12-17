@@ -33,11 +33,11 @@
 //   theirs that raced ours without raising mtime.json is seen.
 import { who, whose } from '../../../shared/sharing';
 import type { Actor, AppStatus, ItemRecord, HistoryEntry } from '../../../shared/types';
-import type { IndexDelta } from '../../contracts';
+import type { IndexDelta } from '../../index';
 import { ItemNotFoundError, isSkippableItemError } from '../../eagle';
 import { pathExists } from '../../libraries/fsutil';
 import type { Session } from '../types';
-import { mapLimit } from '../util';
+import { mapLimit } from '../../pool';
 import { TheirClock } from './clock';
 import { JUDGE_RULES, raiseFate, seenByRewrite, touchChoice, type Sent } from './judge';
 import { recordStale, sortOutside } from './outside';

@@ -3,11 +3,26 @@
 // changes and this file decides what can still be undone safely.
 import { existsSync } from 'node:fs';
 import type { ItemRecord, LibraryRecord } from '../../shared/types';
-import type { Doc, SavedFilterEntry, TagsFile, UndoPlan } from '../contracts';
+import type { Doc, SavedFilterEntry, TagsFile } from '../eagle';
 import { thumbnailJournalId } from '../eagle/paths';
 import { undoItem, undoSet } from './undoItem';
 import { undoRoot } from './undoRoot';
 import { CHANGED_SINCE, same, setOrDelete, unionKeys, type Conflict, type Rec } from './util';
+
+export interface UndoPlan {
+  groupId: string;
+  /** apply edits the fresh record; renameTo (if set) is done by the service via renameItem. */
+  items: { id: string; apply: (rec: ItemRecord) => boolean; renameTo?: string }[];
+  root: ((root: LibraryRecord) => boolean) | null;
+  moveBackIn: { itemId: string; storedAt: string }[]; // undo of permanent delete
+  /** tags.json / saved-filters.json: edits for the fresh file. They add their own conflicts. */
+  tagsFile?: ((file: TagsFile) => boolean) | null;
+  savedFilters?: ((list: SavedFilterEntry[]) => boolean) | null;
+  /** Thumbnails to put back (a custom thumbnail): the picture before and after the group. */
+  thumbnails?: { id: string; before: Uint8Array | null; after: Uint8Array | null }[];
+  conflicts: { id: string; field: string; reason: string }[];
+  label: string; // "Undo: Tagged 48 items Portraits"
+}
 
 /** One file's net change over the whole group: first `before`, last `after`. */
 export interface GroupChange {

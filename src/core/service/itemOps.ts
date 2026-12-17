@@ -10,7 +10,11 @@ import { expandRenameTemplate, type RenameOptions } from './rename';
 import { cleanIds, notFound, skip, skipUntouched, unchanged } from './skips';
 import { allTrashedIds, existingIds, trashedAmong } from './sql';
 import type { Session } from './types';
-import { chunks, mapLimit, unique } from './util';
+import { mapLimit } from '../pool';
+import { chunks, unique } from './util';
+import * as edits from '../eagle/edits';
+import * as order from '../eagle/order';
+import * as tree from '../eagle/root';
 
 const clampStar = (n: number): number =>
   Number.isFinite(n) ? Math.max(0, Math.min(5, Math.round(n))) : 0;
@@ -24,7 +28,6 @@ export async function updateItems(
   patch: ItemPatch,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { edits, tree } = s.env.deps.helpers;
   const { ids, bad } = cleanIds(rawIds);
   if (patch.name !== undefined) {
     if (ids.length !== 1)
@@ -109,7 +112,6 @@ async function simpleEdit(
 }
 
 export function trashItems(s: Session, actor: Actor, ids: string[]): Promise<MutationResult> {
-  const { edits } = s.env.deps.helpers;
   return simpleEdit(
     s,
     actor,
@@ -124,7 +126,6 @@ export function trashItems(s: Session, actor: Actor, ids: string[]): Promise<Mut
 }
 
 export function restoreItems(s: Session, actor: Actor, ids: string[]): Promise<MutationResult> {
-  const { edits } = s.env.deps.helpers;
   return simpleEdit(
     s,
     actor,
@@ -204,7 +205,6 @@ export async function reorderItems(
   beforeId: string | null,
 ): Promise<MutationResult> {
   ensureWritable(s);
-  const { tree, order, edits } = s.env.deps.helpers;
   const folder = tree.findFolder(s.root, folderId);
   if (!folder) throw new Error('That folder does not exist.');
   if (beforeId !== null && !isItemId(beforeId)) throw new Error('That spot is not a valid item.');

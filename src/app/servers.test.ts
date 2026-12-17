@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CoreHost } from '../core/contracts';
+import type { CoreHost } from '../core/service';
 import type { AppSettings } from '../shared/types';
 import { Servers, type CompatServer, type McpServer, type ServerStarters } from './servers';
 

@@ -7,7 +7,7 @@
   import { plural } from '../../lib/format';
   import { items } from '../../lib/stores/items.svelte';
   import { library } from '../../lib/stores/library.svelte';
-  import Modal from './Modal.svelte';
+  import Modal from '../dialogs/Modal.svelte';
   import { normalizeStart, regexError, renamePreview, type RenameSource } from './renameTemplate';
 
   let { ids, onclose }: { ids: string[]; onclose: () => void } = $props();
@@ -125,7 +125,12 @@
   ] as const;
 </script>
 
-<Modal {onclose} label={single ? 'Rename item' : 'Rename items'} width={single ? 480 : 600}>
+<Modal
+  layer="picker"
+  {onclose}
+  label={single ? 'Rename item' : 'Rename items'}
+  width={single ? 480 : 600}
+>
   <div class="head"><h2>{single ? 'Rename' : `Rename ${plural(ids.length, 'item')}`}</h2></div>
   {#if library.readOnly}<p class="ro">{readOnlyTip()}</p>{/if}
 

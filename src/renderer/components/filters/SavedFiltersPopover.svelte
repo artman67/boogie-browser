@@ -8,6 +8,7 @@
   import { library } from '../../lib/stores/library.svelte';
   import { view } from '../../lib/stores/view.svelte';
   import type { SavedFilterInfo } from '../../../shared/types';
+  import { withShortcut } from '../../lib/keyLabel';
   import { MENU } from './filterMenu';
   import { filterUi } from './filterUi.svelte';
   import Popover from './Popover.svelte';
@@ -137,7 +138,7 @@
         class="kind"
         data-autofocus={!list.length && i === 0 ? true : undefined}
         onkeydown={(e) => onkey(e)}
-        title={m.keys ? `${m.label} (${m.keys})` : m.label}
+        title={m.command ? withShortcut(m.label, m.command) : m.label}
         onclick={() => filterUi.openPopover(m.kind, filterUi.menuAnchor(), m.field)}
         >{m.label}</button
       >

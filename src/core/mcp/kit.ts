@@ -9,7 +9,7 @@ import { CLIENT_INFO_META_KEY } from '@modelcontextprotocol/server';
 import type { z } from 'zod';
 import type { CoreApi } from '../../shared/api';
 import type { Actor, AgentActivity, KnownLibrary, LibraryState } from '../../shared/types';
-import type { CoreHost } from '../contracts';
+import type { CoreHost } from '../service';
 import { libraryRef } from '../libraryId';
 import { UserError } from './errors';
 import { PlanStore } from './plans';
@@ -42,7 +42,7 @@ export class McpState {
   constructor(readonly host: CoreHost) {}
 
   private paused(name: string): boolean {
-    return this.host.isAgentPaused?.(name) ?? false;
+    return this.host.isAgentPaused(name);
   }
 
   /**

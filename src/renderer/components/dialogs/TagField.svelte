@@ -3,7 +3,7 @@
   // and matching existing tags are suggested underneath.
   import X from '@lucide/svelte/icons/x';
   import { rank } from '../../../shared/match';
-  import { canonicalTag } from '../../lib/tags';
+  import { splitTags } from '../../lib/tags';
   import { onEscape } from './escape';
 
   let {
@@ -40,12 +40,7 @@
   /** Add tags from text. Commas split it; a tag the library has in any case keeps its spelling. */
   function add(raw: string) {
     const next = [...tags];
-    for (const part of raw.split(/[,\r\n]+/)) {
-      const t = part.trim();
-      if (!t) continue;
-      const name = canonicalTag(t);
-      if (!next.includes(name)) next.push(name);
-    }
+    for (const name of splitTags(raw)) if (!next.includes(name)) next.push(name);
     if (next.length !== tags.length) tags = next;
     text = '';
     active = -1;

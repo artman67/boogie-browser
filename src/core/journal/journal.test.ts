@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ItemRecord, LibraryRecord } from '../../shared/types';
-import type { Doc, JournalGroup, UndoPlan } from '../contracts';
-import { createJournal, type JournalStore } from './index';
+import type { Doc } from '../eagle';
+import { createJournal, type Journal, type JournalGroup, type UndoPlan } from './index';
 
 // ───────────── a tiny fake of what the Eagle adapter does to the journal ─────────────
 
@@ -17,7 +17,7 @@ type Rec = Record<string, any>;
 class FakeLibrary {
   files = new Map<string, string>();
   renames: { id: string; to: string }[] = [];
-  constructor(readonly journal: JournalStore) {}
+  constructor(readonly journal: Journal) {}
 
   path = (id: string) => `images/${id}.info/metadata.json`;
   put(id: string, rec: Rec) {
@@ -97,7 +97,7 @@ const item = (id: string, extra: Rec = {}): Rec => ({
 });
 
 let dir: string;
-let journal: JournalStore;
+let journal: Journal;
 let lib: FakeLibrary;
 
 beforeEach(() => {
